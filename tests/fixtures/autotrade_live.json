@@ -82,14 +82,14 @@
    {
     "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
     "trades": 14.0,
-    "wins": 13.0,
+    "wins": 14.0,
     "pnl": 5230.5,
     "hold_h": 6.5
    },
    {
     "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
     "trades": 11.0,
-    "wins": 10.0,
+    "wins": 11.0,
     "pnl": 880.0,
     "hold_h": 21.0
    }
