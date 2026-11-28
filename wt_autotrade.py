@@ -110,15 +110,6 @@ def _f(v: Any) -> float | None:
     return x if math.isfinite(x) else None
 
 
-def _px(v: Any) -> float | None:
-    """Цена ордера: служба пишет её строкой (как в ордере OKX); больше нуля — да."""
-    try:
-        x = _f(float(v)) if isinstance(v, str) else _f(v)
-    except ValueError:
-        return None
-    return x if x is not None and x > 0 else None
-
-
 def _i(v: Any) -> int:
     """Время (мс или с) из файла службы — целое; мусор — 0."""
     x = _f(v)
@@ -162,13 +153,6 @@ def _open(v: Any) -> dict[str, Any] | None:
         out["priority"] = v["priority"][:66]  # вошли с приоритетным китом (кошелёк)
     if isinstance(v.get("wallet"), str) and v["wallet"]:
         out["wallet"] = v["wallet"][:66]      # кит сигнала (копирование лучших — выход вместе с ним)
-    cp = v.get("copy")
-    if isinstance(cp, dict) and isinstance(cp.get("algos"), list):
-        # Наши тейки и стопы как у трейдера (условные ордера OKX).
-        tpsl = [{"kind": a["kind"], "px": px} for a in cp["algos"][:6]
-                if isinstance(a, dict) and a.get("kind") in ("tp", "sl") and (px := _px(a.get("px"))) is not None]
-        if tpsl:
-            out["tpsl"] = tpsl
     if v.get("fade") is True:
         out["fade"] = True  # против китов (толпы): сделка в обратную сторону
     if v.get("big") is True:

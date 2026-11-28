@@ -71,17 +71,7 @@
    "upl": 49.2,
    "margin_pct": 18.5,
    "lev": 7.0,
-   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
-   "tpsl": [
-    {
-     "kind": "tp",
-     "px": 42.5
-    },
-    {
-     "kind": "sl",
-     "px": 38.2
-    }
-   ]
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   }
  ],
  "leaders": {
