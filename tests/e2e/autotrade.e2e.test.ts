@@ -186,7 +186,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "Последний пропуск", "у бота уже есть своя позиция", "маржа 5%", "маржа на сделку всегда 5 % × 10× — позиция",
       "бот на эту бумагу не входит; размер его входа это не меняет (5 %)", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
-      "у бота уже 3 позиции — 4 · цена не на 2 % лучше китов — 3 · бумаги нет на OKX — 3"]) {
+      "у бота уже 3 позиции — 4 · цена не на 1 % лучше китов — 3 · бумаги нет на OKX — 3"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
@@ -211,7 +211,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     // Ордер входа (по рынку с границей) ещё не проверен — своей строкой.
     assert.ok(await screen.getByText("SOL · лонг · вход").isVisible());
     assert.ok(await screen.getByText(/по рынку не хуже 150[.,]12 — проверяем исполнение до .+; не исполнится — снимется/).isVisible());
-    assert.ok(await screen.getByText(/вход — по рынку, когда цена на 2 % лучше средней цены китов \(шорт — от \+2 % выше их входа, лонг — от 2 % ниже; цена — по стакану, сигнал ждёт её до 15 мин\)/).first().isVisible());
+    assert.ok(await screen.getByText(/вход — по рынку, когда цена на 1 % лучше средней цены китов \(шорт — от \+1 % выше их входа, лонг — от 1 % ниже; цена — по стакану, сигнал ждёт её до 15 мин\)/).first().isVisible());
     assert.equal(await screen.getByText("Реальная торговля не установлена").count(), 0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
@@ -227,7 +227,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText("OKX не принимает ордера бота").waitFor();
     assert.ok(await screen.getByText(/ключу API закрыт этот рынок.*бумаги не исключаются/).first().isVisible());
-    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена не на 2 % лучше китов — 1").isVisible());
+    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена не на 1 % лучше китов — 1").isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
     assert.deepEqual(errors, []);
