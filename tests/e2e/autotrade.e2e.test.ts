@@ -186,11 +186,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "Последний пропуск", "у бота уже есть своя позиция", "маржа 5%", "маржа на сделку всегда 5 % × 10× — позиция",
       "бот на эту бумагу не входит; размер его входа это не меняет (5 %)", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
-      "у бота уже 3 позиции — 4 · цена не на 1 % лучше китов — 3 · бумаги нет на OKX — 3"]) {
+      "у бота уже 3 позиции — 4 · цена хуже средней китов — 3 · бумаги нет на OKX — 3"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
-    assert.ok(await screen.getByText(/сделка — против китов \(киты в лонг — бот в шорт\)/).isVisible());
+    assert.ok(await screen.getByText(/сделка — по китам \(киты в лонг — бот в лонг\)/).isVisible());
     assert.ok(await screen.getByText(/тейк \+1,5 %, стоп — 1,5 % от входа \(лонг — ниже, шорт — выше\), 2 стопа подряд — 2 ч без входов; замедление: прибыль была от \+0,8 % и 15 мин без нового максимума — закрываем по рынку, не меньше \+0,8 %; выхода вслед за китом нет/).isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     // Позиция против китов — пометка в заголовке, выхода вслед за китом нет.
@@ -211,7 +211,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     // Ордер входа (по рынку с границей) ещё не проверен — своей строкой.
     assert.ok(await screen.getByText("SOL · лонг · вход").isVisible());
     assert.ok(await screen.getByText(/по рынку не хуже 150[.,]12 — проверяем исполнение до .+; не исполнится — снимется/).isVisible());
-    assert.ok(await screen.getByText(/вход — по рынку, когда цена на 1 % лучше средней цены китов \(шорт — от \+1 % выше их входа, лонг — от 1 % ниже; сигнал ждёт её до 15 мин\)/).first().isVisible());
+    assert.ok(await screen.getByText(/вход — по рынку, когда цена не хуже средней цены китов \(лонг — не дороже их входа, шорт — не дешевле; сигнал ждёт её до 15 мин\)/).first().isVisible());
     assert.equal(await screen.getByText("Реальная торговля не установлена").count(), 0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
@@ -227,7 +227,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText("OKX не принимает ордера бота").waitFor();
     assert.ok(await screen.getByText(/ключу API закрыт этот рынок.*бумаги не исключаются/).first().isVisible());
-    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена не на 1 % лучше китов — 1").isVisible());
+    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена хуже средней китов — 1").isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
     assert.deepEqual(errors, []);
@@ -279,8 +279,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/стоп 1,5 % от входа или замедление \(от \+0,8 %, 15 мин без нового максимума — не меньше \+0,8 %\); вслед за китом — нет; усреднения нет/).first().isVisible());
     assert.ok(await screen.getByText(/MA30 15м: в шорт не входим, когда цена выше MA30, в лонг — когда ниже; уровней 4ч нет/).first().isVisible());
     assert.ok(await screen.getByText(/рейтинг китов по нашим сделкам: выше винрейт — раньше, выше 90 % \(от 5\)/).first().isVisible());
-    assert.ok(await screen.getByText(/от 2 китов \(каждый от 1000 \$\) в одну сторону за 2 ч; сделка — против китов/).first().isVisible(),
-      "кит — от 1000 $, сделка — против китов");
+    assert.ok(await screen.getByText(/от 2 китов \(каждый от 1000 \$\) в одну сторону за 2 ч; сделка — по китам/).first().isVisible(),
+      "кит — от 1000 $, сделка — по китам");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
     assert.deepEqual(errors, []);
