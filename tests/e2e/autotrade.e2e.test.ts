@@ -196,7 +196,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/HYPE · лонг/).first().isVisible());
     assert.ok(await screen.getByText(/· трейдер 0xb1c2d3e4….*· плечо 7×/).first().isVisible(), "трейдер и плечо позиции");
     assert.ok(await screen.getByText(/маржа 18.5%/).first().isVisible(), "его доля маржи");
-    assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: долил — доливаем, закрыл часть — закрываем ту же долю, закрыл — закрываем по рынку/).isVisible());
+    assert.ok(await screen.getByText(/тейк 42[.,]5 · стоп 38[.,]2 — как у трейдера; вместе с трейдером 0xb1c2d3e4…: долил — доливаем, закрыл часть — закрываем ту же долю, закрыл — закрываем по рынку/).isVisible());
+    assert.ok(await screen.getByText(/его тейки и стопы \(раз в минуту\) — у нас на тех же ценах и в той же доле/).isVisible());
     // Трейдеры на сутки.
     assert.ok(await screen.getByText("Трейдеры на сутки: 2 из 840").isVisible());
     assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 13 \(93%\) · самая долгая позиция 6.5 ч/).first().isVisible());

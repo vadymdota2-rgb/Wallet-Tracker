@@ -1304,6 +1304,8 @@ export interface AtLiveOpen {
   wallet?: string;
   /** Плечо позиции (копия трейдера — его, но не выше 10). */
   lev?: number;
+  /** Наши тейки и стопы как у трейдера (условные ордера OKX). */
+  tpsl?: { kind: string; px: number }[];
   coin: string;
   inst: string;
   side: number;
