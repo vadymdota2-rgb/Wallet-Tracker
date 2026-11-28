@@ -131,7 +131,7 @@ export const SKIP_LABELS: Record<string, string> = {
   no_inst: "бумаги нет на OKX",
   no_price: "нет цены OKX",
   other_asset: "другой актив на OKX",
-  chase: "цена дальше +0,8 % от входа кита",
+  chase: "цена хуже его входа — ждали",
   whale_loss: "цена хуже входа кита (он в минусе)",
   no_equity: "капитал 0",
   bad_params: "неверные параметры бумаги",
