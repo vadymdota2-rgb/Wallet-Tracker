@@ -190,7 +190,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
-    assert.ok(await screen.getByText(/сигнал — один кит \(от 3000 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч больше\) — бот входит вместе с ним/).isVisible());
+    assert.ok(await screen.getByText(/сигнал — один кит \(от 500 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч больше\) — бот входит вместе с ним/).isVisible());
     assert.ok(await screen.getByText(/тейк \+2 % от нашего входа, стоп — 1 % от входа кита; 2 стопа подряд — 2 ч без входов; замедления, выхода вслед за китом и усреднения нет/).isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     // Позиция против китов — пометка в заголовке, выхода вслед за китом нет.
@@ -267,7 +267,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/или по рынку: стоп 1 % от входа кита; замедления, вслед за китом и усреднения нет/).first().isVisible());
     assert.ok(await screen.getByText(/главное — MA30 3м и 15м пробиты: лонг — цена выше обеих, шорт — ниже \(MA нет — не входим\); рейтинг китов по нашим сделкам: выше винрейт — раньше, от 75 % \(от 5\) — приоритетный, и со слабой стороны/).first().isVisible());
     assert.ok(await screen.getByText(/вход — от входа кита до \+0,8 %, сигнал ждёт цену 10 мин; решение — на свече после сигнала \(без взгляда назад\)/).first().isVisible());
-    assert.ok(await screen.getByText(/один кит \(от 3000 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч\) — вместе с ним/).first().isVisible(),
+    assert.ok(await screen.getByText(/один кит \(от 500 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч\) — вместе с ним/).first().isVisible(),
       "один кит сильной стороны — вместе с ним");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
