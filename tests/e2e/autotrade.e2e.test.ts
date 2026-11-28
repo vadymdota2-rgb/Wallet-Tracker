@@ -273,7 +273,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок китов\)/).waitFor();
     assert.ok(await screen.getByText(/копирование трейдеров: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток \(без взгляда в будущее\)/).first().isVisible());
-    assert.ok(await screen.getByText(/его доливки и закрытия — на свече после каждой, в той же пропорции; своего тейка и стопа нет/).first().isVisible());
+    assert.ok(await screen.getByText(/плечо 10×, размер — ликвидация как у него \(по его плечу из сделки, маржа не больше 90 %\); его доливки — до его нового плеча, закрытия — в той же доле, на свече после каждой; цена дошла до нашей ликвидации — позиция потеряна; своего тейка и стопа нет/).first().isVisible());
     assert.ok(await screen.getByText("Трейдеров в сутки").isVisible());
     assert.ok(await screen.getByText("2–3").isVisible(), "от 2 до 3 трейдеров в сутки");
     assert.ok(await screen.getByText("Наш итог по трейдерам").isVisible());
