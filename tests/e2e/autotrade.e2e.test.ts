@@ -191,7 +191,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
     assert.ok(await screen.getByText(/сигнал — один кит \(от 1000 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч больше\) — бот входит вместе с ним/).isVisible());
-    assert.ok(await screen.getByText(/тейк \+1 % от нашего входа, стоп — 0,5 % от входа кита; 2 стопа подряд — 2 ч без входов; замедления, выхода вслед за китом и усреднения нет/).isVisible());
+    assert.ok(await screen.getByText(/тейк \+2 % от нашего входа, стоп — 1 % от входа кита; 2 стопа подряд — 2 ч без входов; замедления, выхода вслед за китом и усреднения нет/).isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     // Позиция против китов — пометка в заголовке, выхода вслед за китом нет.
     assert.ok(await screen.getByText(/ETH · шорт · против китов/).first().isVisible(), "позиция против китов");
@@ -264,7 +264,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок китов\)/).waitFor();
-    assert.ok(await screen.getByText(/или по рынку: стоп 0,5 % от входа кита; замедления, вслед за китом и усреднения нет/).first().isVisible());
+    assert.ok(await screen.getByText(/или по рынку: стоп 1 % от входа кита; замедления, вслед за китом и усреднения нет/).first().isVisible());
     assert.ok(await screen.getByText(/главное — MA30 3м пробита: лонг — цена выше, шорт — ниже \(MA нет — не входим\); рейтинг китов по нашим сделкам: выше винрейт — раньше, от 75 % \(от 5\) — приоритетный, и со слабой стороны/).first().isVisible());
     assert.ok(await screen.getByText(/вход — от входа кита до \+0,8 %, сигнал ждёт цену 10 мин; решение — на свече после сигнала \(без взгляда назад\)/).first().isVisible());
     assert.ok(await screen.getByText(/один кит \(от 1000 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч\) — вместе с ним/).first().isVisible(),
