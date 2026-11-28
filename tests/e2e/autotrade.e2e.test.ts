@@ -181,7 +181,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByRole("heading", { name: "Реальная торговля на OKX" }).waitFor();
-    for (const s of ["торгует", "Капитал счёта", "Позиции бота: 3 из 3", "ETH · шорт", "H · не бота",
+    for (const s of ["торгует", "Капитал счёта", "Позиции бота: 3", "ETH · шорт", "H · не бота",
       "OKX не даёт торговать", "STX — исключены на 7 дней",
       "Последний пропуск", "у бота уже есть своя позиция", "маржа 5%", "маржа на сделку всегда 5 % × 10× — позиция",
       "бот на эту бумагу не входит; размер его входа это не меняет (5 %)", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
@@ -190,15 +190,16 @@ describe("закрытая вкладка «Автоторговля»", () => {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
-    assert.ok(await screen.getByText(/копирование лучших китов: лучшие — по их закрытым сделкам за 30 дней \(от 10 сделок, винрейт от 90 %, итог в плюсе\), список — раз в сутки/).isVisible());
-    assert.ok(await screen.getByText(/лучший кит открылся на 1000 \$\+ — бот сразу входит по рынку в его сторону, без фильтров; выход — когда кит закрыл позицию; своего тейка и стопа нет/).isVisible());
-    // Позиция с лучшим китом: тейка нет — выход вместе с ним.
+    assert.ok(await screen.getByText(/копирование трейдеров: из рейтинга — винрейт от 80 % \(5–200 сделок за 30 дней\), позиции не дольше суток/).isVisible());
+    assert.ok(await screen.getByText(/в той же доле капитала \(не больше 50 %\) и с его плечом, но не выше 10; дальше — как он: долил — доливаем, закрыл часть — закрываем ту же долю/).isVisible());
+    // Копия трейдера: тейка нет — повторяем за ним.
     assert.ok(await screen.getByText(/HYPE · лонг/).first().isVisible());
-    assert.ok(await screen.getByText(/· кит 0xb1c2d3e4…/).first().isVisible(), "кит позиции");
-    assert.ok(await screen.getByText(/вместе с китом 0xb1c2d3e4…: он закроет позицию — бот закроет свою по рынку; своего тейка и стопа нет/).isVisible());
-    // Лучшие киты на сутки.
-    assert.ok(await screen.getByText("Лучшие киты на сутки: 2 из 840").isVisible());
-    assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 13 \(93%\)/).first().isVisible());
+    assert.ok(await screen.getByText(/· трейдер 0xb1c2d3e4….*· плечо 7×/).first().isVisible(), "трейдер и плечо позиции");
+    assert.ok(await screen.getByText(/маржа 18.5%/).first().isVisible(), "его доля маржи");
+    assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: долил — доливаем, закрыл часть — закрываем ту же долю, закрыл — закрываем по рынку/).isVisible());
+    // Трейдеры на сутки.
+    assert.ok(await screen.getByText("Трейдеры на сутки: 2 из 840").isVisible());
+    assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 13 \(93%\) · самая долгая позиция 6.5 ч/).first().isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     // Позиция против китов — пометка в заголовке, выхода вслед за китом нет.
     assert.ok(await screen.getByText(/ETH · шорт · против китов/).first().isVisible(), "позиция против китов");
@@ -270,12 +271,12 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок китов\)/).waitFor();
-    assert.ok(await screen.getByText(/копирование лучших китов: на каждые сутки — лучшие по их сделкам за 30 дней ДО этих суток \(без взгляда в будущее\)/).first().isVisible());
-    assert.ok(await screen.getByText(/выход — на свече после закрытия позиции китом; своего тейка и стопа нет/).first().isVisible());
-    assert.ok(await screen.getByText("Лучших китов в сутки").isVisible());
-    assert.ok(await screen.getByText("2–3").isVisible(), "от 2 до 3 лучших в сутки");
-    assert.ok(await screen.getByText("Наш итог по китам").isVisible());
-    assert.ok(await screen.getByText("Лучшие киты на последние сутки повтора").isVisible());
+    assert.ok(await screen.getByText(/копирование трейдеров: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток \(без взгляда в будущее\)/).first().isVisible());
+    assert.ok(await screen.getByText(/его доливки и закрытия — на свече после каждой, в той же пропорции; своего тейка и стопа нет/).first().isVisible());
+    assert.ok(await screen.getByText("Трейдеров в сутки").isVisible());
+    assert.ok(await screen.getByText("2–3").isVisible(), "от 2 до 3 трейдеров в сутки");
+    assert.ok(await screen.getByText("Наш итог по трейдерам").isVisible());
+    assert.ok(await screen.getByText("Трейдеры на последние сутки повтора").isVisible());
     assert.ok(await screen.getByText("0xb1c2d3e4…").first().isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);

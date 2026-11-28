@@ -142,7 +142,7 @@ def _open(v: Any) -> dict[str, Any] | None:
         return None
     out: dict[str, Any] = {"coin": v["coin"], "inst": v["inst"], "side": side,
                            **{k: x for k, x in req.items() if k != "size"}}  # объём — для проверки записи
-    for k in ("whales", "mark", "upl", "margin_pct", "usd", "usd_against"):
+    for k in ("whales", "mark", "upl", "margin_pct", "usd", "usd_against", "lev"):
         x = _f(v.get(k))
         if x is not None:
             out[k] = x
@@ -176,7 +176,8 @@ def _leaders(v: Any) -> dict[str, Any] | None:
             continue
         nums = {k: _f(w.get(k)) for k in ("trades", "wins", "pnl")}
         if all(x is not None for x in nums.values()):
-            top.append({"wallet": w["wallet"][:66], **nums})
+            hold = _f(w.get("hold_h"))   # самая долгая его позиция за 30 дней, ч
+            top.append({"wallet": w["wallet"][:66], **nums, **({"hold_h": hold} if hold is not None else {})})
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top}
 
 

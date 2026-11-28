@@ -1234,6 +1234,8 @@ export interface AtLeader {
   trades: number;
   wins: number;
   pnl: number;
+  /** Самая долгая его позиция за 30 дней, ч (копирование — не дольше суток). */
+  hold_h?: number;
 }
 
 /** Итог бэктеста-повтора по актуальным правилам живого бота. */
@@ -1300,6 +1302,8 @@ export interface AtLiveOpen {
   priority?: string;
   /** Кит сигнала: копирование лучших — выход вместе с ним (тейка нет — tp 0). */
   wallet?: string;
+  /** Плечо позиции (копия трейдера — его, но не выше 10). */
+  lev?: number;
   coin: string;
   inst: string;
   side: number;

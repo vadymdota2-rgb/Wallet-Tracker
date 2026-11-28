@@ -30,7 +30,7 @@ const stats = (v: unknown): boolean => isObj(v) && nums(v, STATS) && (v["pf"] ==
 
 const group = (v: unknown): boolean => isObj(v) && str(v["key"]) && stats(v);
 
-const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl"]);
+const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl"]) && opt(v["hold_h"], num);
 
 const trade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"])
@@ -62,7 +62,7 @@ function summary(v: unknown): boolean {
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
   && nums(v, ["opened", "px", "notional", "tp"]) && opt(v["whales"], num) && opt(v["mark"], num) && opt(v["upl"], num) && opt(v["margin_pct"], num)
-  && opt(v["exit_why"], str) && opt(v["usd"], num) && opt(v["usd_against"], num) && opt(v["stop"], num) && opt(v["priority"], str) && opt(v["wallet"], str)
+  && opt(v["exit_why"], str) && opt(v["usd"], num) && opt(v["usd_against"], num) && opt(v["stop"], num) && opt(v["priority"], str) && opt(v["wallet"], str) && opt(v["lev"], num)
   && opt(v["fade"], bool) && opt(v["big"], bool);
 
 const liveTrade = (v: unknown): boolean =>
@@ -146,8 +146,8 @@ export const SKIP_LABELS: Record<string, string> = {
   level: "цена не у своего уровня (4ч × 24; правило убрано)",
   ma30: "MA30 (3м или 15м) не пробита",
   candles: "свечи OKX не получены (сбой) — повтор",
-  not_leader: "не лучший кит",
-  whale_out: "лучший кит уже закрыл позицию",
+  not_leader: "не отобранный трейдер",
+  whale_out: "трейдер уже закрыл позицию",
   entered: "вошли",
 };
 
