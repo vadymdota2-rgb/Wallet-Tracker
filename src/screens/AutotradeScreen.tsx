@@ -18,7 +18,7 @@ import { autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtCheck, AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
 
 /** Кошелёк коротко: «0x1234567890…». */
 const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
@@ -175,6 +175,51 @@ function Active({ s }: { s: AtSummary }) {
     </>
   );
 }
+
+/** Сверка бэктеста с настоящими сделками бота за тот же период: близко к
+ *  нулю — бэктесту можно верить; разницы — в % (размер у бэктеста свой). */
+function Check({ c }: { c: AtCheck }) {
+  const tone = (v: number) => (v >= 0 ? "up" as const : "dn" as const);
+  return (
+    <>
+      <SectionTitle>Бэктест: сверка с реальной торговлей</SectionTitle>
+      <Card pad={false}>
+        {!c.live ? (
+          <Row title="Сделок бота за период нет" wrap
+               sub="Сверка появится после первых закрытых сделок бота: те же сделки в бэктесте — по цене, времени и итогу" />
+        ) : (
+          <>
+            <Row title="Совпали" value={`${c.matched} из ${c.live}`} tone={c.matched >= c.live * 0.8 ? "up" : "dn"} wrap
+                 sub={`та же бумага, сторона и трейдер, вход рядом (до 2 ч); только у бота — ${c.live_only}, `
+                   + `только у бэктеста — ${c.model_only} (с ${when(c.from)}; бот мог быть выключен «Стопом»)`} />
+            {c.matched ? (
+              <>
+                <Row title="Вход бэктеста" value={`${c.entry_delay_min >= 0 ? "+" : ""}${c.entry_delay_min.toFixed(1)} мин`} wrap
+                     sub={`цена ${pct(c.entry_diff_pct, 3)} к цене бота (плюс — бэктест вошёл лучше); выход ${pct(c.exit_diff_pct, 3)}`} />
+                <Row title="Итог сделки" value={`${c.pct_diff >= 0 ? "+" : ""}${c.pct_diff.toFixed(3)} п. п.`}
+                     tone={Math.abs(c.pct_diff) <= 0.1 ? "up" : "dn"} wrap
+                     sub={`бэктест минус бот, от номинала: близко к нулю — бэктесту можно верить; выход тот же — ${c.same_exit} из ${c.matched}`} />
+              </>
+            ) : null}
+            {[...c.rows].reverse().slice(0, 10).map((r, i) => (
+              <Row key={i} wrap title={`${r.coin} · ${r.side > 0 ? "лонг" : "шорт"} · ${when(r.live_in)}`}
+                   sub={`бот: ${price(r.live_px_in)} → ${price(r.live_px_out)} ${pct(r.live_pct, 2)} · `
+                     + (r.model_in !== undefined && r.model_px_in !== undefined && r.model_px_out !== undefined
+                       ? `бэктест: ${price(r.model_px_in)} → ${price(r.model_px_out)} ${pct(r.model_pct, 2)}`
+                       : "бэктест не вошёл")}
+                   value={r.model_pct !== undefined ? `${(r.model_pct - r.live_pct >= 0 ? "+" : "")}${(r.model_pct - r.live_pct).toFixed(2)} п. п.` : "—"}
+                   {...(r.model_pct !== undefined ? { tone: tone(r.model_pct - r.live_pct) } : {})} />
+            ))}
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
+
+const VENUE: Record<string, string> = {
+  eea: "как у счёта: европейский OKX, бессрочные XPERP", global: "как у счёта: глобальный OKX, USDT-SWAP", all: "все USDT-SWAP OKX",
+};
 
 /** Реальная торговля на OKX: счёт, позиция бота, статистика, сделки. */
 function Live({ l, on }: { l: AtLive; on: boolean }) {
@@ -370,6 +415,7 @@ export function AutotradeScreen() {
       ) : (
         <>
           <Overview s={b} />
+          {b.check ? <Check c={b.check} /> : null}
           <Exits s={b} />
           <Active s={b} />
           <Card>
@@ -389,9 +435,12 @@ export function AutotradeScreen() {
             ) : null}
             <Row title="Сигналы в повторе" wrap sub={skipsLine(b.skips)} />
             <Row title="Данные" wrap
-                 sub={`${b.data.signals} сигналов; свечи OKX 3 мин — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
-                   + `плечо ${b.sizing.leverage}×, маржа до ${b.sizing.max_margin_pct}% капитала; комиссия ${b.sizing.fee_taker_pct}% за сторону, `
-                   + `проскальзывание ${b.sizing.slippage_pct}%; фандинг не учтён`} />
+                 sub={`${b.data.signals} сигналов; минутные свечи OKX — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
+                   + (b.venue ? `бумаги — ${VENUE[b.venue.name] ?? b.venue.name} (${b.venue.coins}${b.venue.blocked ? `, исключено OKX — ${b.venue.blocked}` : ""}); ` : "")
+                   + `плечо ${b.sizing.leverage}×, маржа до ${b.sizing.max_margin_pct}% капитала; ликвидация — по маркировочной цене; `
+                   + `комиссия ${b.sizing.fee_taker_pct}% за сторону, проскальзывание ${b.sizing.slippage_pct}%`
+                   + `${b.sizing.impact_pct ? ` + до ${b.sizing.impact_pct}% по размеру к обороту минуты` : ""}; `
+                   + (b.funding !== undefined ? `фандинг ${usd(-b.funding, true)} (уже в итогах)` : "фандинг не учтён")} />
           </Card>
 
           <SectionTitle>Последняя четверть периода</SectionTitle>

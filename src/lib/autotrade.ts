@@ -37,6 +37,16 @@ const trade = (v: unknown): boolean =>
   && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
   && str(v["why"]);
 
+const checkRow = (v: unknown): boolean =>
+  isObj(v) && str(v["coin"]) && side(v["side"]) && nums(v, ["live_in", "live_px_in", "live_px_out", "live_pct"])
+  && str(v["live_why"])
+  && (v["model_in"] === undefined || (nums(v, ["model_in", "model_px_in", "model_px_out", "model_pct"]) && str(v["model_why"])));
+
+const CHECK = ["from", "live", "matched", "live_only", "model_only", "entry_delay_min", "entry_diff_pct", "exit_diff_pct",
+  "pct_diff", "same_exit"] as const;
+
+const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v["rows"], checkRow);
+
 /** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежних
  *  версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
  *  «итога ещё нет» до первого пересчёта. */
@@ -47,6 +57,9 @@ function summary(v: unknown): boolean {
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
     && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
+    && opt(s["impact_pct"], num) && opt(v["funding"], num)
+    && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
+    && opt(v["check"], check)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
     && ["full", "first", "last"].every((x) => stats(v[x]))
     && arr(v["equity"], pair)

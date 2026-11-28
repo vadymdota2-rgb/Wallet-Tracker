@@ -16,7 +16,8 @@
     "leverage": 10,
     "max_margin_pct": 90.0,
     "fee_taker_pct": 0.05,
-    "slippage_pct": 0.05
+    "slippage_pct": 0.05,
+    "impact_pct": 0.5
   },
   "data": {
     "signals": 3,
@@ -237,6 +238,63 @@
         "wins": 14,
         "pnl": 5230.5,
         "hold_h": 6.5
+      }
+    ]
+  },
+  "funding": 0.12,
+  "venue": {
+    "name": "eea",
+    "coins": 38,
+    "blocked": 1
+  },
+  "check": {
+    "from": 1799100000000,
+    "live": 3,
+    "matched": 2,
+    "live_only": 1,
+    "model_only": 1,
+    "entry_delay_min": 0.6,
+    "entry_diff_pct": -0.031,
+    "exit_diff_pct": 0.012,
+    "pct_diff": -0.045,
+    "same_exit": 2,
+    "rows": [
+      {
+        "coin": "BTC",
+        "side": 1,
+        "live_in": 1799100000000,
+        "live_px_in": 100100.0,
+        "live_px_out": 101200.0,
+        "live_pct": 0.99,
+        "live_why": "трейдер вышел",
+        "model_in": 1799100060000,
+        "model_px_in": 100150.0,
+        "model_px_out": 101180.0,
+        "model_pct": 0.93,
+        "model_why": "трейдер вышел"
+      },
+      {
+        "coin": "SOL",
+        "side": -1,
+        "live_in": 1799120000000,
+        "live_px_in": 150.0,
+        "live_px_out": 151.5,
+        "live_pct": -1.1,
+        "live_why": "трейдер вышел"
+      },
+      {
+        "coin": "ETH",
+        "side": -1,
+        "live_in": 1799150000000,
+        "live_px_in": 3000.0,
+        "live_px_out": 2970.0,
+        "live_pct": 0.9,
+        "live_why": "трейдер вышел",
+        "model_in": 1799150060000,
+        "model_px_in": 2999.0,
+        "model_px_out": 2971.0,
+        "model_pct": 0.84,
+        "model_why": "трейдер вышел"
       }
     ]
   }

@@ -1233,6 +1233,42 @@ export interface AtLeader {
   hold_h?: number;
 }
 
+/** Пара сверки: настоящая сделка бота и её пара в бэктесте (нет — бэктест не вошёл). */
+export interface AtCheckRow {
+  coin: string;
+  side: number;
+  live_in: number;
+  live_px_in: number;
+  live_px_out: number;
+  /** Итог сделки бота, % от номинала. */
+  live_pct: number;
+  live_why: string;
+  model_in?: number;
+  model_px_in?: number;
+  model_px_out?: number;
+  model_pct?: number;
+  model_why?: string;
+}
+
+/** Сверка бэктеста с настоящими сделками бота за период (в % — размер у бэктеста свой). */
+export interface AtCheck {
+  /** Первый вход бота в периоде — с него считаются сделки «только у бэктеста». */
+  from: number;
+  live: number;
+  matched: number;
+  live_only: number;
+  model_only: number;
+  /** Насколько позже бота входит бэктест, мин (в среднем по парам). */
+  entry_delay_min: number;
+  /** Цена входа и выхода бэктеста к цене бота, % (плюс — бэктест лучше). */
+  entry_diff_pct: number;
+  exit_diff_pct: number;
+  /** Итог сделки: бэктест минус бот, п. п. от номинала. */
+  pct_diff: number;
+  same_exit: number;
+  rows: AtCheckRow[];
+}
+
 /** Итог бэктеста-повтора копирования по правилам живого бота. */
 export interface AtSummary {
   generated_at: number;
@@ -1241,7 +1277,15 @@ export interface AtSummary {
   criteria: { pf_ge: number; trades_ge: number; max_dd_le: number };
   period: { from: number; to: number };
   sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
-            fee_taker_pct: number; slippage_pct: number };
+            fee_taker_pct: number; slippage_pct: number;
+            /** Влияние размера: + до столько % × √(объём / оборот минуты); нет у прежних итогов. */
+            impact_pct?: number };
+  /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах); нет — не учитывался. */
+  funding?: number;
+  /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */
+  venue?: { name: string; coins: number; blocked: number };
+  /** Сверка с настоящими сделками бота; нет — бэктест без каталога бота. */
+  check?: AtCheck;
   data: { signals: number; requests: number; errors: number };
   /** Весь период, первые 3/4 и последняя 1/4. */
   full: AtStats;

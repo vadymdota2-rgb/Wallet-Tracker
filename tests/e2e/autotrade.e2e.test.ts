@@ -141,10 +141,21 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.match(half, /\+\$0[.,]60? \/ \+\$0[.,]45/, half);
     assert.match(half, /плюс в обеих — похоже, не случайность/, half);
     // Открытая позиция модели: вход, цена сейчас, выход — с трейдером (своего тейка нет).
-    const act = await screen.getByText("ETH · шорт").first().locator("xpath=ancestor::*[@class='row'][1]").innerText();
+    const act = await screen.getByText("ETH · шорт", { exact: true }).first().locator("xpath=ancestor::*[@class='row'][1]").innerText();
     for (const s of [/по 2\s998,5/, /сейчас 3\s000/, /выход — вместе с трейдером/, /держим 235 ч/]) assert.match(act, s);
     assert.doesNotMatch(act, /тейк/, act);
-    assert.ok(await screen.getByText(/плечо 10×, маржа до 90% капитала; комиссия 0[.,]05% за сторону/).isVisible(), "размер и комиссия");
+    assert.ok(await screen.getByText(/плечо 10×, маржа до 90% капитала; ликвидация — по маркировочной цене; комиссия 0[.,]05% за сторону/).isVisible(), "размер и комиссия");
+    assert.ok(await screen.getByText(/минутные свечи OKX .*бумаги — как у счёта: европейский OKX, бессрочные XPERP \(38, исключено OKX — 1\)/).isVisible(), "бумаги счёта");
+    assert.ok(await screen.getByText(/проскальзывание 0[.,]05% \+ до 0[.,]5% по размеру к обороту минуты; фандинг .*0[.,]12 \(уже в итогах\)/).isVisible(), "проскальзывание и фандинг");
+    // Сверка с реальной торговлей: совпавшие пары, разницы, построчно.
+    assert.ok(await screen.getByText("Бэктест: сверка с реальной торговлей").isVisible());
+    const matched = await screen.getByText("Совпали", { exact: true }).locator("xpath=ancestor::*[@class='row'][1]").innerText();
+    assert.match(matched, /2 из 3/, matched);
+    assert.match(matched, /только у бота — 1, только у бэктеста — 1/, matched);
+    assert.ok(await screen.getByText("+0.6 мин").isVisible(), "бэктест входит позже бота");
+    assert.ok(await screen.getByText("-0.045 п. п.").isVisible(), "итог сделки — бэктест минус бот");
+    assert.ok(await screen.getByText(/бэктест не вошёл/).isVisible(), "сделка только у бота");
+    assert.ok(await screen.getByText(/SOL · шорт · /).isVisible());
     assert.ok(await screen.getByText(/капитал \$124[.,]8\d? → \$125[.,]9/).first().isVisible(), "капитал на начало и конец");
     // Прежних правил во вкладке нет.
     for (const s of ["Лучший набор", "По пределу догона", "Против китов", "Торгуем на", "По времени суток", "Тейк"]) {
@@ -153,6 +164,17 @@ describe("закрытая вкладка «Автоторговля»", () => {
     // Ничего не вылезает за правый край узкого экрана.
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("сверка без сделок бота — вкладка так и говорит", async () => {
+    const check = { ...(SUMMARY["check"] as Record<string, unknown>), live: 0, matched: 0, live_only: 0, model_only: 0, rows: [] };
+    const { ctx, page, errors } = await open({ owner: true, backtest: { ...SUMMARY, check } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Сделок бота за период нет").waitFor();
+    assert.equal(await screen.getByText("Совпали", { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
