@@ -115,6 +115,7 @@ export const SKIP_LABELS: Record<string, string> = {
   own_open: "у бота уже 3 позиции",
   own_same: "на бумаге уже позиция бота",
   limit_miss: "цена ушла — вход не исполнился",
+  loss_pause: "2 стопа подряд — пауза входов 2 ч",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",
   own_unknown: "своя позиция без записи",
