@@ -18,7 +18,25 @@ import { autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtGroup, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+
+/** Кошелёк коротко: «0x1234567890…». */
+const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
+
+/** Лучшие киты: кошелёк, их сделки за 30 дней и итог. */
+function Leaders({ title, rows }: { title: string; rows: AtLeader[] }) {
+  return (
+    <>
+      <SectionTitle>{title}</SectionTitle>
+      <Card pad={false}>
+        {rows.length ? rows.slice(0, 15).map((w) => (
+          <Row key={w.wallet} title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`}
+               value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"} />
+        )) : <Row title="Лучших нет" wrap sub="ни у кого за 30 дней нет 10 сделок с винрейтом от 90 % и итогом в плюсе — бот не входит" />}
+      </Card>
+    </>
+  );
+}
 
 const when = (ms: number) =>
   ms > 0 ? new Date(ms).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "—";
@@ -148,11 +166,11 @@ function Active({ s }: { s: AtSummary }) {
         {s.active.length ? s.active.map((a, i) => (
           <Row key={i} wrap
                title={`${a.coin} · ${a.side > 0 ? "лонг" : "шорт"}`}
-               sub={`вход ${when(a.entry)} по ${price(a.px_in)} · сейчас ${price(a.px_out)} · тейк ${price(a.tp)}`
+               sub={`вход ${when(a.entry)} по ${price(a.px_in)} · сейчас ${price(a.px_out)}${a.tp > 0 ? ` · тейк ${price(a.tp)}` : " · выход — с китом"}`
                  + `${a.to_tp_pct !== null ? ` (ещё ${a.to_tp_pct.toFixed(2)}%)` : ""} · держим ${Math.round(a.held_h)} ч`
                  + ` · провал до ${usd(-a.mae)}`}
                value={usd(a.usd, true)} tone={a.usd >= 0 ? "up" : "dn"} valueSub={pct(a.pct, 2)} />
-        )) : <Row title="Открытых позиций нет" sub="Ждём сигнала: от 2 китов в одну сторону за 2 часа" wrap />}
+        )) : <Row title="Открытых позиций нет" sub="Ждём сигнала лучшего кита" wrap />}
       </Card>
     </>
   );
@@ -184,33 +202,33 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
         ) : null}
         <Row title="Капитал счёта" value={l.equity != null ? usd(l.equity) : "—"}
              sub={`маржа на сделку всегда 5 % × 10× — позиция ${l.equity != null ? usd(l.equity / 2) : "—"}, позиций до 3; `
-               + "сигнал — один кит (от 1000 $ за 10 мин) на сильной стороне (объём китов за 2 ч больше) — бот входит вместе с ним; "
-               + "вход — по рынку, когда цена от входа кита до +0,8 % (не хуже его входа; сигнал ждёт её до 10 мин); главное — MA30 3м и 15м пробиты: лонг выше обеих, шорт ниже; "
-               + "приоритетный кит (наш винрейт с ним от 75 %) — первым и даже со слабой стороны; "
-               + "тейк +2 % от нашего входа, стоп — 1 % от входа кита; 2 стопа подряд — 2 ч без входов; "
-               + "замедления, выхода вслед за китом и усреднения нет"} />
+               + "копирование лучших китов: лучшие — по их закрытым сделкам за 30 дней (от 10 сделок, винрейт от 90 %, итог в плюсе), список — раз в сутки; "
+               + "лучший кит открылся на 1000 $+ — бот сразу входит по рынку в его сторону, без фильтров; "
+               + "выход — когда кит закрыл позицию; своего тейка и стопа нет; усреднения нет"} />
       </Card>
 
       <SectionTitle>{`Позиции бота: ${opens.length} из 3`}</SectionTitle>
       <Card pad={false}>
         {opens.map((op) => [
           <Row key={op.inst} wrap title={`${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}${op.fade ? " · против китов" : op.big ? " · с крупными против толпы" : ""}`}
-               sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"} · тейк ${price(op.tp)}`
-                 + `${op.mark ? ` (ещё ${(op.side * (op.tp / op.mark - 1) * 100).toFixed(2)}%)` : ""} · ${usd(op.notional)}`
+               sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"}`
+                 + (op.tp > 0 ? ` · тейк ${price(op.tp)}${op.mark ? ` (ещё ${(op.side * (op.tp / op.mark - 1) * 100).toFixed(2)}%)` : ""}`
+                   : ` · кит ${wal(op.wallet ?? "")}`) + ` · ${usd(op.notional)}`
                  + `${op.whales ? ` · китов ${op.whales}` : ""}`
                  + `${op.usd !== undefined ? ` (${usd(op.usd)}${op.usd_against ? `, против ${usd(op.usd_against)}` : ", против никого"})` : ""}`
                  + `${op.margin_pct ? ` · маржа ${op.margin_pct}%` : ""}`
                  + `${op.priority ? ` · приоритетный кит ${op.priority.slice(0, 10)}…` : ""}`}
                value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />,
           <Row key={`${op.inst}:exit`} title={op.exit_why ? "Закрываем по рынку" : "Выход"} wrap {...(op.exit_why ? { tone: "dn" as const } : {})}
-               sub={op.exit_why ? `${op.exit_why} — бот снял тейк и закрывает позицию рыночным ордером`
-                 : `тейк ${price(op.tp)} — или по рынку: стоп${op.stop ? ` ${price(op.stop)}` : " 1 % от входа кита"}`} />,
+               sub={op.exit_why ? `${op.exit_why} — бот закрывает позицию рыночным ордером`
+                 : op.tp > 0 ? `тейк ${price(op.tp)} — или по рынку: стоп${op.stop ? ` ${price(op.stop)}` : ""}`
+                 : `вместе с китом ${wal(op.wallet ?? "")}: он закроет позицию — бот закроет свою по рынку; своего тейка и стопа нет`} />,
         ])}
         {l.pending ? (
           <Row wrap title={`${shortInst(l.pending.inst)} · ${l.pending.side > 0 ? "лонг" : "шорт"} · вход`}
                sub={`ордер по рынку не хуже ${price(l.pending.px)} — проверяем исполнение до ${when(l.pending.until)}; не исполнится — снимется, входа не будет`} />
         ) : null}
-        {opens.length || l.pending ? null : <Row title="Позиций бота нет" sub="Ждём: кит (от 1000 $ за 10 минут) на сильной стороне — бот входит вместе с ним, когда цена от его входа до +0,8 % и MA30 3м и 15м пробиты: лонг — цена выше обеих, шорт — ниже" wrap />}
+        {opens.length || l.pending ? null : <Row title="Позиций бота нет" sub="Ждём: лучший кит откроется (от 1000 $ за 10 минут) — бот сразу входит вместе с ним по рынку" wrap />}
         {manual.map((p) => (
           <Row key={p.instId} wrap title={`${shortInst(p.instId)} · не бота`}
                sub="Открыта вами — бот на эту бумагу не входит; размер его входа это не меняет (5 %)"
@@ -228,6 +246,8 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
                sub={`${l.last_skip.coin} ${l.last_skip.side > 0 ? "лонг" : "шорт"} · ${when(l.last_skip.at)} — ${l.last_skip.why}`} />
         ) : null}
       </Card>
+
+      {l.leaders ? <Leaders title={`Лучшие киты на сутки: ${l.leaders.count} из ${l.leaders.wallets}`} rows={l.leaders.top} /> : null}
 
       <SectionTitle>Статистика реальной торговли</SectionTitle>
       <Card pad={false}>
@@ -327,7 +347,7 @@ export function AutotradeScreen() {
       <Card>
         <Row title="Модуль" value={st.on ? "Включён" : "Остановлен"} tone={st.on ? "up" : "dn"}
              sub={st.on ? (st.live ? "Бот входит в сделки; ночью — пересчёт бэктеста" : "Ночной пересчёт идёт")
-               : "Новых сделок нет; открытые позиции остаются с тейком и стопом"} wrap />
+               : "Новых сделок нет; открытые позиции бот ведёт до выхода"} wrap />
         <div className="at-switch">
           <Action kind="primary" disabled={busy || st.on} onClick={() => flip(true)}>Старт</Action>
           <Action kind="danger" disabled={busy || !st.on} onClick={() => flip(false)}>Стоп</Action>
@@ -362,10 +382,14 @@ export function AutotradeScreen() {
             <Row title="Критерий" wrap
                  sub={`на последней четверти: итог > 0, PF ≥ ${b.criteria.pf_ge}, сделок ≥ ${b.criteria.trades_ge}, просадка ≤ ${usd(b.criteria.max_dd_le)}`} />
             <Row title="Правила" wrap
-                 sub={`один кит (от 1000 $ за 10 мин) на сильной стороне (объём китов за 2 ч) — вместе с ним; вход — от входа кита до +0,8 %, сигнал ждёт цену 10 мин; решение — на свече после сигнала (без взгляда назад); `
-                   + "главное — MA30 3м и 15м пробиты: лонг — цена выше обеих, шорт — ниже (MA нет — не входим); рейтинг китов по нашим сделкам: выше винрейт — раньше, от 75 % (от 5) — приоритетный, и со слабой стороны; "
-                   + `маржа ${b.sizing.margin_pct}% × ${b.sizing.leverage}×, позиций до 3, в бумагу — раз в 3 ч, 2 стопа подряд — 2 ч без входов; вход — по рынку; выход — тейк +2 % от входа `
-                   + "или по рынку: стоп 1 % от входа кита; замедления, вслед за китом и усреднения нет"} />
+                 sub={"копирование лучших китов: на каждые сутки — лучшие по их сделкам за 30 дней ДО этих суток (без взгляда в будущее): от 10 сделок, винрейт от 90 %, итог в плюсе; "
+                   + "лучший открылся на 1000 $+ — вход по рынку на свече после сигнала, без фильтров; выход — на свече после закрытия позиции китом; своего тейка и стопа нет; "
+                   + `маржа ${b.sizing.margin_pct}% × ${b.sizing.leverage}×, позиций до 3`} />
+            {b.leaders?.days.length ? (
+              <Row title="Лучших китов в сутки" wrap
+                   value={`${Math.min(...b.leaders.days.map((d) => d[1]))}–${Math.max(...b.leaders.days.map((d) => d[1]))}`}
+                   sub="сколько кошельков проходили отбор в разные сутки периода" />
+            ) : null}
             <Row title="Сигналы в повторе" wrap sub={skipsLine(b.skips)} />
             <Row title="Данные" wrap
                  sub={`${b.data.signals} сигналов; свечи OKX 3 мин — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
@@ -386,6 +410,8 @@ export function AutotradeScreen() {
             </>
           ) : null}
 
+          <Groups title="Наш итог по китам" rows={b.by_wallet ?? []} label={wal} />
+          {b.leaders ? <Leaders title="Лучшие киты на последние сутки повтора" rows={b.leaders.last} /> : null}
           <Groups title="По бумагам" rows={b.by_coin} />
           <Groups title="По времени суток" rows={b.by_session}
                   label={(k) => (k === "open" ? "Рынок США открыт" : "Рынок США закрыт")} />

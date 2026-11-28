@@ -102,6 +102,22 @@ class ModuleFilesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_leaders_from_service_state_cleaned(self):
+        """Лучшие киты из state.json службы — по договору: мусорные строки —
+        без них, испорченный блок — нет списка (вкладка его просто не рисует)."""
+        os.makedirs(os.path.join(self.data, "live"), exist_ok=True)
+        path = os.path.join(self.data, "live", "state.json")
+        top = [{"wallet": "0x" + "a" * 80, "trades": 12, "wins": 11, "pnl": 5.5}, {"wallet": 5}, "x",
+               {"wallet": "0xb", "trades": "много", "wins": 1, "pnl": 1}]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": top}}, f)
+        got = at.live(self.data)["leaders"]
+        self.assertEqual(got, {"day": 86_400_000, "count": 1, "wallets": 9,
+                               "top": [{"wallet": "0x" + "a" * 64, "trades": 12.0, "wins": 11.0, "pnl": 5.5}]})
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
+        self.assertIsNone(at.live(self.data)["leaders"])
+
     def test_run_now_is_a_request_to_the_service(self):
         req = os.path.join(self.data, "run.request")
         with mock.patch("sys.stdout", io.StringIO()):

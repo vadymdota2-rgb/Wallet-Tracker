@@ -133,6 +133,26 @@
    "usd": 12000.0,
    "usd_against": 0.0,
    "big": true
+  },
+  {
+   "coin": "HYPE",
+   "inst": "HYPE-USDT-SWAP",
+   "side": 1,
+   "opened": 1794994000000,
+   "px": 40.0,
+   "size": 123.0,
+   "notional": 4920.0,
+   "tp": 0.0,
+   "tp_s": "",
+   "stop": 0.0,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+   "whales": 1,
+   "ref_px": 39.95,
+   "signal_ts": 1794993940000,
+   "in_id": "5",
+   "mark": 40.4,
+   "upl": 49.2,
+   "margin_pct": 5.0
   }
  ],
  "entering": {
@@ -151,5 +171,24 @@
   "limit": "150.12",
   "until": 1795000200000,
   "ordered": "33.3"
+ },
+ "leaders": {
+  "day": 1794960000000,
+  "count": 2,
+  "wallets": 840,
+  "top": [
+   {
+    "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+    "trades": 14,
+    "wins": 13,
+    "pnl": 5230.5
+   },
+   {
+    "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
+    "trades": 11,
+    "wins": 10,
+    "pnl": 880.0
+   }
+  ]
  }
 }

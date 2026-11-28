@@ -151,6 +151,8 @@ def _open(v: Any) -> dict[str, Any] | None:
         out["stop"] = stop  # стоп входа (3,5 % от входа; 0 — позиция прежней версии)
     if isinstance(v.get("priority"), str) and v["priority"]:
         out["priority"] = v["priority"][:66]  # вошли с приоритетным китом (кошелёк)
+    if isinstance(v.get("wallet"), str) and v["wallet"]:
+        out["wallet"] = v["wallet"][:66]      # кит сигнала (копирование лучших — выход вместе с ним)
     if v.get("fade") is True:
         out["fade"] = True  # против китов (толпы): сделка в обратную сторону
     if v.get("big") is True:
@@ -159,6 +161,23 @@ def _open(v: Any) -> dict[str, Any] | None:
     if isinstance(ex, dict) and isinstance(ex.get("why"), str):
         out["exit_why"] = ex["why"]  # стоп или замедление — бот закрывает позицию по рынку
     return out
+
+
+def _leaders(v: Any) -> dict[str, Any] | None:
+    """Лучшие киты на сутки (служба: refresh_leaders) — по договору (AtLeaders) или ничего."""
+    if not isinstance(v, dict):
+        return None
+    head = {k: _f(v.get(k)) for k in ("day", "count", "wallets")}
+    if any(x is None for x in head.values()):
+        return None
+    top = []
+    for w in _list(v.get("top"))[:30]:
+        if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
+            continue
+        nums = {k: _f(w.get(k)) for k in ("trades", "wins", "pnl")}
+        if all(x is not None for x in nums.values()):
+            top.append({"wallet": w["wallet"][:66], **nums})
+    return {**{k: int(x or 0) for k, x in head.items()}, "top": top}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:
@@ -268,6 +287,7 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
         "alive": bool(beat) and now_ms - beat < 120_000, "heartbeat": beat, "simulated": st.get("simulated") is True,
         "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "open": opens[0] if opens else None,
         "opens": opens,
+        "leaders": _leaders(st.get("leaders")),
         "positions": positions, "last_skip": skip, "blocked": blocked, "key_problem": key_problem, "pending": pend,
         "pause_until": pause if pause > now_ms else 0,
         "skips_24h": dict(sorted(skips.items(), key=lambda kv: -kv[1])),

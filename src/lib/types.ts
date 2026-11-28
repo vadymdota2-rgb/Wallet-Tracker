@@ -1228,6 +1228,14 @@ export interface AtActive extends AtTrade {
   to_tp_pct: number | null;
 }
 
+/** Лучший кит: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
+export interface AtLeader {
+  wallet: string;
+  trades: number;
+  wins: number;
+  pnl: number;
+}
+
 /** Итог бэктеста-повтора по актуальным правилам живого бота. */
 export interface AtSummary {
   generated_at: number;
@@ -1254,6 +1262,10 @@ export interface AtSummary {
   active: AtActive[];
   /** Итог первой и второй половины периода, $: плюс в обеих — не случайность; нет у прежних итогов. */
   halves?: number[];
+  /** Наш итог по каждому киту сигнала (копирование лучших); нет у прежних итогов. */
+  by_wallet?: AtGroup[];
+  /** Лучшие киты в повторе: [начало суток, сколько] и лучшие на последние сутки. */
+  leaders?: { days: [number, number][]; last: AtLeader[] };
 }
 
 /** Ответ закрытой вкладки владельца (/api/owner/autotrade). */
@@ -1286,6 +1298,8 @@ export interface AtLiveOpen {
   big?: boolean;
   /** Вошли с приоритетным китом (наш винрейт с ним от 75 %, от 5 сделок) — кошелёк. */
   priority?: string;
+  /** Кит сигнала: копирование лучших — выход вместе с ним (тейка нет — tp 0). */
+  wallet?: string;
   coin: string;
   inst: string;
   side: number;
@@ -1324,6 +1338,8 @@ export interface AtLive {
   open: AtLiveOpen | null;
   /** Свои позиции бота — до 3 одновременно, на разных бумагах. */
   opens?: AtLiveOpen[];
+  /** Лучшие киты на сутки: с кем бот входит (по их сделкам за 30 дней); нет — ещё не отобраны. */
+  leaders?: { day: number; count: number; wallets: number; top: AtLeader[] } | null;
   /** Позиции счёта (ручные владельца — все, кроме позиций бота). */
   positions: { instId: string; upl?: string }[];
   last_skip?: { coin: string; side: number; why: string; at: number } | null;
