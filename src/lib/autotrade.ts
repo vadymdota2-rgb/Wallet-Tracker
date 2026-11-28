@@ -34,36 +34,34 @@ const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, 
 
 const trade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"])
-  && nums(v, ["entry", "exit", "px_in", "px_out", "tp", "usd", "pct", "mae", "held_h"])
+  && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
   && str(v["why"]);
 
-/** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежней
- *  сетки (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
- *  «итога ещё нет» до первого повтора. */
+/** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежних
+ *  версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
+ *  «итога ещё нет» до первого пересчёта. */
 function summary(v: unknown): boolean {
   if (!isObj(v)) return false;
   const c = v["criteria"], p = v["period"], s = v["sizing"], d = v["data"], k = v["skips"];
   return num(v["generated_at"]) && bool(v["verdict"])
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
-    && isObj(s) && nums(s, ["deposit", "deposit_end", "margin_pct", "leverage", "fee_taker_pct", "fee_maker_pct", "slippage_pct"])
+    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
     && ["full", "first", "last"].every((x) => stats(v[x]))
     && arr(v["equity"], pair)
-    && ["by_coin", "by_session", "by_exit"].every((x) => arr(v[x], group))
+    && ["by_coin", "by_exit", "by_wallet"].every((x) => arr(v[x], group))
     && isObj(k) && Object.values(k).every(num) && num(v["per_day"])
     && arr(v["trades"], trade)
-    && arr(v["active"], (a) => trade(a) && isObj(a) && (a["to_tp_pct"] === null || num(a["to_tp_pct"])))
-    && opt(v["halves"], pair)
-    && opt(v["by_wallet"], (x) => arr(x, group))
-    && opt(v["leaders"], (x) => isObj(x) && arr(x["days"], pair) && arr(x["last"], leader));
+    && arr(v["active"], trade)
+    && pair(v["halves"])
+    && isObj(v["leaders"]) && arr(v["leaders"]["days"], pair) && arr(v["leaders"]["last"], leader);
 }
 
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
-  && nums(v, ["opened", "px", "notional", "tp"]) && opt(v["whales"], num) && opt(v["mark"], num) && opt(v["upl"], num) && opt(v["margin_pct"], num)
-  && opt(v["exit_why"], str) && opt(v["usd"], num) && opt(v["usd_against"], num) && opt(v["stop"], num) && opt(v["priority"], str) && opt(v["wallet"], str) && opt(v["lev"], num)
-  && opt(v["fade"], bool) && opt(v["big"], bool);
+  && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "margin_pct", "lev"].every((k) => opt(v[k], num))
+  && opt(v["wallet"], str) && opt(v["exit_why"], str);
 
 const liveTrade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
@@ -74,12 +72,12 @@ function live(v: unknown): boolean {
   const s = v["stats"], skip = v["last_skip"], blocked = v["blocked"];
   return bool(v["alive"]) && num(v["heartbeat"]) && bool(v["simulated"]) && str(v["error"])
     && (v["equity"] === null || num(v["equity"]))
-    && (v["open"] === null || liveOpen(v["open"])) && opt(v["opens"], (x) => arr(x, liveOpen))
+    && arr(v["opens"], liveOpen)
     && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader))
     && arr(v["positions"], (p) => isObj(p) && str(p["instId"]) && opt(p["upl"], str))
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))
-    && opt(v["key_problem"], str) && opt(v["pause_until"], num) && opt(v["skips_24h"], (k) => isObj(k) && Object.values(k).every(num))
+    && opt(v["key_problem"], str) && opt(v["skips_24h"], (k) => isObj(k) && Object.values(k).every(num))
     && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "until"]))
     && arr(v["events"], str)
     && isObj(s) && nums(s, ["trades", "win_pct", "net", "avg_win", "avg_loss", "max_dd", "per_day", "fees", "funding"])
@@ -117,40 +115,30 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 
 /** Причины пропуска сигналов (коды службы whale-autotrade) — по-русски. */
 export const SKIP_LABELS: Record<string, string> = {
-  own_open: "у бота уже 3 позиции",
+  not_leader: "не отобранный трейдер",
+  whale_out: "трейдер уже закрыл позицию",
+  chase: "цена хуже 0,2 % от его входа — ждали",
+  limit_miss: "цена ушла — ордер входа не исполнился",
+  own_open: "у бота уже позиция",
   own_same: "на бумаге уже позиция бота",
-  limit_miss: "цена ушла — вход не исполнился",
-  loss_pause: "2 стопа подряд — пауза входов 2 ч",
+  manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",
   own_unknown: "своя позиция без записи",
-  coin_pause: "в бумагу входили < 3 ч назад",
   blocked: "OKX не даёт торговать бумагой",
   market: "ключу OKX закрыт рынок",
-  manual_same: "на бумаге ваша позиция",
   no_inst: "бумаги нет на OKX",
   no_price: "нет цены OKX",
   other_asset: "другой актив на OKX",
-  chase: "цена хуже его входа — ждали",
-  whale_loss: "цена хуже входа кита (он в минусе)",
   no_equity: "капитал 0",
   bad_params: "неверные параметры бумаги",
   tick: "шаг цены слишком крупный",
   min_size: "меньше минимального ордера",
   rejected: "ордер отклонён",
   unconfirmed: "исполнение не подтверждено",
-  canceled: "ордер отменён биржей",
-  whale_exit: "кит уже вышел в убыток (фильтр убран)",
-  bigger_against: "кит не на сильной стороне",
-  stale: "китов уже меньше 2 (сигнал устарел)",
-  level: "цена не у своего уровня (4ч × 24; правило убрано)",
-  ma30: "MA30 (3м или 15м) не пробита",
-  candles: "свечи OKX не получены (сбой) — повтор",
-  not_leader: "не отобранный трейдер",
-  whale_out: "трейдер уже закрыл позицию",
   entered: "вошли",
 };
 
-/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · цена ушла от китов — 2». */
+/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · у бота уже позиция — 2». */
 export const skipsLine = (k: Record<string, number>): string =>
   Object.entries(k).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${SKIP_LABELS[c] ?? c} — ${n}`).join(" · ");

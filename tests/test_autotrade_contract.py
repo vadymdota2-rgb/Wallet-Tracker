@@ -115,7 +115,7 @@ class ContractTest(unittest.TestCase):
         bad = node_check(replies)
         self.assertEqual(bad[:3], [], f"вкладка отвергла ответ сервера: {replies[bad[0]] if bad else ''}")
         # Генератор не пустой: часть ответов — с позицией, часть — без «live» вовсе.
-        self.assertTrue(any(x["live"] and x["live"]["open"] for x in replies))
+        self.assertTrue(any(x["live"] and x["live"]["opens"] for x in replies))
 
     def test_garbage_replies_are_rejected(self):
         self.write(self.state, self.trades)
@@ -124,7 +124,7 @@ class ContractTest(unittest.TestCase):
         spoiled = [spoil(r, good) for _ in range(300)]
         spoiled += [None, [], "ok", {"ok": True}, {**good, "ok": False}, {**good, "on": "yes"},
                     {**good, "live": {**good["live"], "stats": {**good["live"]["stats"], "net": "1"}}},
-                    {**good, "live": {**good["live"], "open": {**good["live"]["open"], "px": None}}},
+                    {**good, "live": {**good["live"], "opens": [{**good["live"]["opens"][0], "px": None}]}},
                     {**good, "backtest": {**good["backtest"], "equity": [[1, "x"]]}}]
         rejected = set(node_check(spoiled))
         for i in range(300, len(spoiled)):

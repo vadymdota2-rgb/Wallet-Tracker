@@ -4,60 +4,7 @@
  "simulated": false,
  "error": "",
  "equity": 10154.5,
- "open": {
-  "coin": "ETH",
-  "inst": "ETH-USD_UM_XPERP-310404",
-  "side": -1,
-  "opened": 1794992800000.0,
-  "px": 3000.0,
-  "notional": 4995.0,
-  "tp": 2970.0,
-  "whales": 3.0,
-  "mark": 3012.0,
-  "upl": -39.96,
-  "margin_pct": 5.0,
-  "usd": 42000.0,
-  "usd_against": 9000.0,
-  "stop": 3060.0,
-  "priority": "0xabcdef1234567890",
-  "fade": true
- },
  "opens": [
-  {
-   "coin": "ETH",
-   "inst": "ETH-USD_UM_XPERP-310404",
-   "side": -1,
-   "opened": 1794992800000.0,
-   "px": 3000.0,
-   "notional": 4995.0,
-   "tp": 2970.0,
-   "whales": 3.0,
-   "mark": 3012.0,
-   "upl": -39.96,
-   "margin_pct": 5.0,
-   "usd": 42000.0,
-   "usd_against": 9000.0,
-   "stop": 3060.0,
-   "priority": "0xabcdef1234567890",
-   "fade": true
-  },
-  {
-   "coin": "BTC",
-   "inst": "BTC-USD_UM_XPERP-310815",
-   "side": 1,
-   "opened": 1794993400000.0,
-   "px": 95000.0,
-   "notional": 4750.0,
-   "tp": 95950.0,
-   "whales": 2.0,
-   "mark": 95400.0,
-   "upl": 20.0,
-   "margin_pct": 5.0,
-   "usd": 12000.0,
-   "usd_against": 0.0,
-   "stop": 93575.0,
-   "big": true
-  },
   {
    "coin": "HYPE",
    "inst": "HYPE-USDT-SWAP",
@@ -65,8 +12,6 @@
    "opened": 1794994000000.0,
    "px": 40.0,
    "notional": 4920.0,
-   "tp": 0.0,
-   "whales": 1.0,
    "mark": 40.4,
    "upl": 49.2,
    "margin_pct": 18.5,
@@ -97,12 +42,8 @@
  },
  "positions": [
   {
-   "instId": "ETH-USD_UM_XPERP-310404",
-   "upl": "-39.96"
-  },
-  {
-   "instId": "H-USD_UM_XPERP-310815",
-   "upl": "12.5"
+   "instId": "HYPE-USDT-SWAP",
+   "upl": "49.2"
   },
   {
    "instId": "BTC-USD_UM_XPERP-310815",
@@ -110,9 +51,9 @@
   }
  ],
  "last_skip": {
-  "coin": "BTC",
-  "side": 1,
-  "why": "у бота уже есть своя позиция (ETH-USD_UM_XPERP-310404)",
+  "coin": "ETH",
+  "side": -1,
+  "why": "у бота уже есть своя позиция (HYPE-USDT-SWAP)",
   "at": 1794999400000.0
  },
  "blocked": [
@@ -125,15 +66,14 @@
   "px": 150.12,
   "until": 1795000200000
  },
- "pause_until": 0,
  "skips_24h": {
   "own_open": 4,
   "chase": 3,
-  "no_inst": 3
+  "not_leader": 3
  },
  "events": [
-  "2026-11-20 20:00:00 вход ETH-USD_UM_XPERP-310404 шорт 4995 по 3000.0 (≈4995 $, маржа 5 % — на счёте ваша позиция, китов 3), тейк 2970",
-  "2026-11-20 20:00:01 тейк ETH-USD_UM_XPERP-310404 2970 × 4995"
+  "2026-11-20 20:06:40 вход HYPE-USDT-SWAP лонг 123 по 40.0 (не хуже 0.2 % от входа трейдера; маржа 18.5 %, плечо 10×)",
+  "2026-11-20 21:10:00 HYPE-USDT-SWAP: трейдер долил — доливаем 0 (ликвидация как у него)"
  ],
  "stats": {
   "trades": 4,
@@ -170,7 +110,7 @@
    "coin": "BTC",
    "inst": "BTC-USD_UM_XPERP-310404",
    "side": 1,
-   "why": "тейк",
+   "why": "трейдер вышел",
    "opened": 1794658000000.0,
    "closed": 1794676000000.0,
    "px_in": 100000.0,
@@ -181,7 +121,7 @@
    "coin": "BTC",
    "inst": "BTC-USD_UM_XPERP-310404",
    "side": 1,
-   "why": "тейк",
+   "why": "трейдер вышел",
    "opened": 1794694000000.0,
    "closed": 1794712000000.0,
    "px_in": 100000.0,
@@ -203,7 +143,7 @@
    "coin": "BTC",
    "inst": "BTC-USD_UM_XPERP-310404",
    "side": 1,
-   "why": "тейк",
+   "why": "трейдер вышел",
    "opened": 1794766000000.0,
    "closed": 1794784000000.0,
    "px_in": 100000.0,

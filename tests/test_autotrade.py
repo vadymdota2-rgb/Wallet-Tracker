@@ -1,4 +1,4 @@
-"""Автокопирование китов — закрытый модуль владельца (wt_autotrade, маршруты API).
+"""Копирование трейдеров — закрытый модуль владельца (wt_autotrade, маршруты API).
 
 Вкладка и её данные — только владельцу: чужому (даже с верной подписью) —
 тот же 404, что у несуществующего адреса, и строка «[AUTO] чужой запрос» в
@@ -168,17 +168,17 @@ class ModuleFilesTest(unittest.TestCase):
         os.makedirs(d, exist_ok=True)
         now = 1_800_000_000
         st = {"heartbeat": now * 1000 - 30_000, "simulated": False, "equity": 10_088.5, "error": "",
-              "open": {"coin": "ETH", "inst": "ETH-USDT-SWAP", "side": -1, "opened": now * 1000 - 3_600_000, "px": 3000,
-                       "size": 33.3, "notional": 9990, "tp": 2970, "tp_s": "2970", "whales": 2, "upl": -12.0},
+              "opens": [{"coin": "ETH", "inst": "ETH-USDT-SWAP", "side": -1, "opened": now * 1000 - 3_600_000, "px": 3000,
+                         "size": 33.3, "notional": 9990, "upl": -12.0, "wallet": "0xa"}],
               "positions": [{"instId": "ETH-USDT-SWAP", "pos": "-3"}], "events": [f"e{i}" for i in range(30)]}
         with open(os.path.join(d, "state.json"), "w") as f:
             json.dump(st, f)
         with open(os.path.join(d, "trades.jsonl"), "w") as f:
-            # Как пишет служба (autotrade_live._track_open).
+            # Как пишет служба (autotrade_live._record_close).
             f.writelines(json.dumps({"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "pnl": p,
                                      "opened": (now - 86_400 * 2) * 1000 + i, "closed": (now - 86_400) * 1000 + i,
-                                     "px_in": 100_000.0, "px_out": 101_000.0, "tp": 101_000.0, "size": 10, "notional": 10_000,
-                                     "fee": -9, "funding": -1, "why": "тейк"}) + "\n"
+                                     "px_in": 100_000.0, "px_out": 101_000.0, "size": 10, "notional": 10_000,
+                                     "fee": -9, "funding": -1, "why": "трейдер вышел", "wallet": "0xa"}) + "\n"
                          for i, p in enumerate([77.0, 77.0, -270.0, 77.0]))
             f.write(json.dumps({"coin": "BTC", "pnl": "77"}) + "\n")  # не по договору — пропускается
             f.write("испорчено\n")
@@ -190,7 +190,7 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertAlmostEqual(s["pf"], 231 / 270, places=3)
         self.assertEqual((s["per_day"], s["fees"], s["funding"]), (2.0, -36.0, -4.0))
         self.assertEqual(len(lv["events"]), 20)
-        self.assertEqual(lv["open"]["inst"], "ETH-USDT-SWAP")
+        self.assertEqual([o["inst"] for o in lv["opens"]], ["ETH-USDT-SWAP"])
         self.assertIsNotNone(at.status(self.data)["live"])
         self.assertFalse(at.live(self.data, now=now + 600)["alive"])  # служба молчит 10 минут — не жива
         # В ответе — ни одного ключа: их в каталоге модуля нет по устройству.
@@ -207,45 +207,49 @@ class ModuleFilesTest(unittest.TestCase):
             json.dump(st, f)
         with open(os.path.join(d, "trades.jsonl"), "w") as f:
             f.writelines(json.dumps({"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "pnl": 1.0, "opened": i,
-                                     "closed": i + 1, "px_in": 1.0, "px_out": 1.01, "why": "тейк"}) + "\n" for i in range(60))
+                                     "closed": i + 1, "px_in": 1.0, "px_out": 1.01, "why": "трейдер вышел"}) + "\n" for i in range(60))
         lv = at.live(self.data, now=now)
         self.assertEqual((len(lv["trades"]), lv["trades"][-1]["opened"], lv["stats"]["trades"]), (50, 59, 60))
         self.assertEqual(list(lv["blocked"]), ["STX-USDT-SWAP"])  # 15-минутная пауза — не «исключена»
         self.assertEqual(at.live(self.data, now=now + 8 * 86_400)["blocked"], [], "неделя прошла — не исключена")
 
-    def test_open_position_shows_whale_exit(self):
-        """Кит сигнала закрыл в убыток — у открытой позиции причина выхода."""
+    def test_open_position_fields(self):
+        """Позиция бота во вкладку: трейдер, маржа, плечо, цена и доход; трейдер
+        вышел — причина выхода; мусор в полях — без них; поля прежних версий
+        (тейк, стоп, киты) и копия трейдера во вкладку не уходят."""
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
         op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0,
-              "tp": 101.0, "tp_s": "101", "wallets": {"0xa": 1}}
-        for ex, want in (({"at": 1, "why": "кит 0xa… закрыл в убыток -120 $"}, "кит 0xa… закрыл в убыток -120 $"),
-                         ("мусор", None), ({"why": 5}, None), (None, None)):
+              "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10, "wallet": "0x" + "a" * 70,
+              "copy": {"wallet": "0xa", "his0": 1}, "tp": 101.0, "stop": 99.0, "whales": 2, "fade": True}
+        for ex, want in (({"at": 1, "why": "трейдер вышел"}, "трейдер вышел"), ("мусор", None), ({"why": 5}, None), (None, None)):
             with open(os.path.join(d, "state.json"), "w") as f:
-                json.dump({"heartbeat": 1, "open": {**op, **({"exit": ex} if ex is not None else {})}}, f)
-            got = at.live(self.data, now=1)["open"]
+                json.dump({"heartbeat": 1, "opens": [{**op, **({"exit": ex} if ex is not None else {})}]}, f)
+            got = at.live(self.data, now=1)["opens"][0]
             self.assertEqual(got.get("exit_why"), want, ex)
-            self.assertNotIn("wallets", got, "кошельки китов во вкладку не уходят")
+        self.assertEqual(got, {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1.0, "px": 100.0, "notional": 100.0,
+                               "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10.0, "wallet": "0x" + "a" * 64})
         with open(os.path.join(d, "state.json"), "w") as f:
-            json.dump({"heartbeat": 1, "open": {**op, "usd": 42000, "usd_against": "мусор"}}, f)
-        got = at.live(self.data, now=1)["open"]
-        self.assertEqual((got["usd"], "usd_against" in got), (42000.0, False))
+            json.dump({"heartbeat": 1, "opens": [{**op, "mark": "мусор", "lev": None, "wallet": ""}]}, f)
+        got = at.live(self.data, now=1)["opens"][0]
+        self.assertEqual(("mark" in got, "lev" in got, "wallet" in got, got["upl"]), (False, False, False, 1.0))
 
-    def test_up_to_three_bot_positions(self):
-        """Позиций бота — до 3 (opens): испорченная — не в ответ, больше трёх —
-        не бывает; служба прежней версии (одна open) — список из неё."""
+    def test_bot_positions(self):
+        """Позиции бота (opens): испорченная — не в ответ, больше трёх — нет;
+        одна позиция прежней версии (open) и её пауза — не позиции и не во вкладку."""
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
-        op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0,
-              "tp": 101.0, "tp_s": "101"}
+        op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0}
         many = [{**op, "coin": c, "inst": f"{c}-USDT-SWAP"} for c in ("BTC", "ETH", "SOL", "DOGE")]
-        for st, want in (({"opens": [*many[:1], {"coin": "X"}, *many[1:]]}, ["BTC", "ETH", "SOL"]),
-                         ({"open": op}, ["BTC"]), ({"opens": "мусор", "open": op}, ["BTC"]), ({}, [])):
+        for st, want in (({"opens": [*many[:1], {"coin": "X"}, {**op, "size": "1"}, *many[1:]]}, ["BTC", "ETH", "SOL"]),
+                         ({"opens": many[:1]}, ["BTC"]), ({"open": op, "pause_until": 10**13}, []),
+                         ({"opens": "мусор", "open": op}, []), ({}, [])):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, **st}, f)
             got = at.live(self.data, now=1)
             self.assertEqual([o["coin"] for o in got["opens"]], want, st)
-            self.assertEqual(got["open"], got["opens"][0] if want else None)
+            self.assertNotIn("open", got)
+            self.assertNotIn("pause_until", got)
 
     def test_pending_entry_limit(self):
         """Лимит входа ждёт исполнения — во вкладку бумага, сторона, цена и
@@ -281,17 +285,6 @@ class ModuleFilesTest(unittest.TestCase):
             json.dump({"heartbeat": now * 1000, "key_problem": "строка", "skips": [1]}, f)
         lv = at.live(self.data, now=now)
         self.assertEqual((lv["key_problem"], lv["skips_24h"]), ("", {}))
-
-    def test_loss_pause_until(self):
-        """2 стопа подряд — пауза входов: время конца — во вкладку, пока не
-        прошло; прошло или мусор — 0."""
-        d = os.path.join(self.data, "live")
-        os.makedirs(d, exist_ok=True)
-        now = 1_800_000_000
-        for raw, want in ((now * 1000 + 3_600_000, now * 1000 + 3_600_000), (now * 1000 - 1, 0), ("x", 0), (None, 0)):
-            with open(os.path.join(d, "state.json"), "w") as f:
-                json.dump({"heartbeat": now * 1000, "pause_until": raw}, f)
-            self.assertEqual(at.live(self.data, now=now)["pause_until"], want, raw)
 
     def test_corrupted_service_files_are_not_500(self):
         """Файлы службы испорчены (обрыв записи, правка руками): ответ —

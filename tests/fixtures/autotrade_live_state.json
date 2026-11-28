@@ -4,41 +4,35 @@
  "equity": 10154.5,
  "error": "",
  "base": "https://eea.okx.com",
- "open": {
-  "coin": "ETH",
-  "inst": "ETH-USD_UM_XPERP-310404",
-  "side": -1,
-  "opened": 1794992800000,
-  "px": 3000.0,
-  "size": 4995.0,
-  "notional": 4995.0,
-  "tp": 2970.0,
-  "stop": 3060.0,
-  "priority": "0xabcdef1234567890",
-  "fade": true,
-  "tp_s": "2970",
-  "whales": 3,
-  "ref_px": 3001.5,
-  "signal_ts": 1794992740000,
-  "in_id": "1",
-  "tp_id": "2",
-  "mark": 3012.0,
-  "upl": -39.96,
-  "margin_pct": 5.0,
-  "usd": 42000.0,
-  "usd_against": 9000.0
- },
- "entered": {
-  "ETH": 1794992800000
- },
+ "opens": [
+  {
+   "coin": "HYPE",
+   "inst": "HYPE-USDT-SWAP",
+   "side": 1,
+   "opened": 1794994000000,
+   "px": 40.0,
+   "size": 123.0,
+   "notional": 4920.0,
+   "ref_px": 39.95,
+   "in_id": "5",
+   "margin_pct": 18.5,
+   "lev": 10,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+   "copy": {
+    "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+    "his0": 2000000000,
+    "his_prev": 2000000000,
+    "liq": 36.4,
+    "our0": 123.0
+   },
+   "mark": 40.4,
+   "upl": 49.2
+  }
+ ],
  "positions": [
   {
-   "instId": "ETH-USD_UM_XPERP-310404",
-   "upl": "-39.96"
-  },
-  {
-   "instId": "H-USD_UM_XPERP-310815",
-   "upl": "12.5"
+   "instId": "HYPE-USDT-SWAP",
+   "upl": "49.2"
   },
   {
    "instId": "BTC-USD_UM_XPERP-310815",
@@ -46,9 +40,9 @@
   }
  ],
  "last_skip": {
-  "coin": "BTC",
-  "side": 1,
-  "why": "у бота уже есть своя позиция (ETH-USD_UM_XPERP-310404)",
+  "coin": "ETH",
+  "side": -1,
+  "why": "у бота уже есть своя позиция (HYPE-USDT-SWAP)",
   "at": 1794999400000
  },
  "blocked": {
@@ -59,125 +53,40 @@
   }
  },
  "events": [
-  "2026-11-20 20:00:00 вход ETH-USD_UM_XPERP-310404 шорт 4995 по 3000.0 (≈4995 $, маржа 5 % — на счёте ваша позиция, китов 3), тейк 2970",
-  "2026-11-20 20:00:01 тейк ETH-USD_UM_XPERP-310404 2970 × 4995"
+  "2026-11-20 20:06:40 вход HYPE-USDT-SWAP лонг 123 по 40.0 (не хуже 0.2 % от входа трейдера; маржа 18.5 %, плечо 10×)",
+  "2026-11-20 21:10:00 HYPE-USDT-SWAP: трейдер долил — доливаем 0 (ликвидация как у него)"
  ],
- "rules": {
-  "whales": 2,
-  "whale_usd": 1000,
-  "window_h": 2,
-  "chase_pct": 0.3,
-  "margin_pct": 10.0,
-  "leverage": 10,
-  "tp_pct": 1.0,
-  "coin_pause_h": 3,
-  "margin_shared_pct": 5.0
- },
  "skips": {
   "1794999600000": {
    "own_open": 4,
    "chase": 1
   },
   "1794996000000": {
-   "no_inst": 3,
+   "not_leader": 3,
    "chase": 2
   },
   "1794891600000": {
    "no_inst": 99
   }
  },
- "opens": [
-  {
-   "coin": "ETH",
-   "inst": "ETH-USD_UM_XPERP-310404",
-   "side": -1,
-   "opened": 1794992800000,
-   "px": 3000.0,
-   "size": 4995.0,
-   "notional": 4995.0,
-   "tp": 2970.0,
-   "stop": 3060.0,
-   "priority": "0xabcdef1234567890",
-   "fade": true,
-   "tp_s": "2970",
-   "whales": 3,
-   "ref_px": 3001.5,
-   "signal_ts": 1794992740000,
-   "in_id": "1",
-   "tp_id": "2",
-   "mark": 3012.0,
-   "upl": -39.96,
-   "margin_pct": 5.0,
-   "usd": 42000.0,
-   "usd_against": 9000.0
-  },
-  {
-   "coin": "BTC",
-   "inst": "BTC-USD_UM_XPERP-310815",
-   "side": 1,
-   "opened": 1794993400000,
-   "px": 95000.0,
-   "size": 0.05,
-   "notional": 4750.0,
-   "tp": 95950.0,
-   "stop": 93575.0,
-   "tp_s": "95950",
-   "whales": 2,
-   "ref_px": 94990.0,
-   "signal_ts": 1794993340000,
-   "in_id": "3",
-   "tp_id": "4",
-   "mark": 95400.0,
-   "upl": 20.0,
-   "margin_pct": 5.0,
-   "usd": 12000.0,
-   "usd_against": 0.0,
-   "big": true
-  },
-  {
-   "coin": "HYPE",
-   "inst": "HYPE-USDT-SWAP",
-   "side": 1,
-   "opened": 1794994000000,
-   "px": 40.0,
-   "size": 123.0,
-   "notional": 4920.0,
-   "tp": 0.0,
-   "tp_s": "",
-   "stop": 0.0,
-   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
-   "whales": 1,
-   "ref_px": 39.95,
-   "signal_ts": 1794993940000,
-   "in_id": "5",
-   "mark": 40.4,
-   "upl": 49.2,
-   "margin_pct": 18.5,
-   "lev": 10,
-   "copy": {
-    "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
-    "his0": 2000000000,
-    "his_now": 2000000000,
-    "our0": 123.0
-   }
-  }
- ],
  "entering": {
   "inst": "SOL-USDT-SWAP",
   "cl": "wtin5",
   "at": 1794999900000,
   "coin": "SOL",
   "side": 1,
-  "whales": 2,
   "ref_px": 150.2,
-  "signal_ts": 1794999890000,
-  "wallets": {
-   "0xs": 1794999800000
-  },
-  "stop": 147.9,
   "limit": "150.12",
+  "last": 150.1,
   "until": 1795000200000,
-  "ordered": "33.3"
+  "ordered": "33.3",
+  "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
+  "margin_frac": 0.2,
+  "copy": {
+   "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
+   "his0": 500000000,
+   "liq": 137.0
+  }
  },
  "leaders": {
   "day": 1794960000000,

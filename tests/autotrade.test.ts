@@ -12,38 +12,44 @@ const GOOD = { ok: true, on: true, backtest: SUMMARY, running: false, started: 1
 
 test("образцы — годный ответ", () => {
   assert.ok(validAutotrade(GOOD));
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, halves: undefined, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } } }),
-    "итог прежней версии (без комиссий и половин) — годен");
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], edge: "x" } }), "прежние поля вариантов не рисуются — не мешают");
-  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: undefined } }), "служба прежней версии (одна open) — годна");
+  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } } }),
+    "итоги без комиссий — годны");
+  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
+  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
   assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
 });
 
 test("любое рисуемое поле не того типа — отказ", () => {
   const stats = LIVE["stats"] as Record<string, unknown>;
-  const open = LIVE["open"] as Record<string, unknown>;
+  const open = (LIVE["opens"] as Record<string, unknown>[])[0]!;
+  const leaders = LIVE["leaders"] as Record<string, unknown>;
+  const bl = SUMMARY["leaders"] as Record<string, unknown>;
   for (const bad of [
     { ...GOOD, ok: "true" }, { ...GOOD, on: 1 }, { ...GOOD, started: Number.NaN },
     { ...GOOD, error: null }, { ...GOOD, live: { ...LIVE, stats: { ...stats, net: "1" } } },
     { ...GOOD, live: { ...LIVE, stats: { ...stats, win_pct: Number.POSITIVE_INFINITY } } },
-    { ...GOOD, live: { ...LIVE, open: { ...open, side: 2 } } }, { ...GOOD, live: { ...LIVE, open: { ...open, tp: "1" } } },
+    { ...GOOD, live: { ...LIVE, opens: [{ ...open, side: 2 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, px: "1" }] } },
+    { ...GOOD, live: { ...LIVE, opens: undefined } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, lev: "10" }] } },
+    { ...GOOD, live: { ...LIVE, opens: [{ ...open, margin_pct: Number.NaN }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, wallet: 1 }] } },
+    { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
     { ...GOOD, live: { ...LIVE, positions: [{ instId: 1 }] } }, { ...GOOD, live: { ...LIVE, blocked: { "BTC-USDT-SWAP": {} } } }, { ...GOOD, live: { ...LIVE, events: [1] } },
     { ...GOOD, live: { ...LIVE, equity_curve: [[1]] } }, { ...GOOD, live: { ...LIVE, trades: [{}] } },
     { ...GOOD, backtest: { ...SUMMARY, equity: [[1, "x"]] } }, { ...GOOD, backtest: { ...SUMMARY, verdict: "no" } },
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), pf: "1" } } },
     { ...GOOD, live: { ...LIVE, stats: { ...stats, pf: "0.8" } } },
     { ...GOOD, live: { ...LIVE, key_problem: 50124 } }, { ...GOOD, live: { ...LIVE, skips_24h: { market: "7" } } },
-    { ...GOOD, live: { ...LIVE, skips_24h: [7] } }, { ...GOOD, live: { ...LIVE, open: { ...open, exit_why: 1 } } },
-    { ...GOOD, live: { ...LIVE, open: { ...open, usd_against: "9000" } } },
-    { ...GOOD, live: { ...LIVE, opens: {} } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, tp: "1" }] } },
-    { ...GOOD, live: { ...LIVE, opens: [{ ...open, fade: "да" }] } },
-    { ...GOOD, live: { ...LIVE, opens: [{ ...open, big: 1 }] } },
+    { ...GOOD, live: { ...LIVE, skips_24h: [7] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_why: 1 }] } },
+    { ...GOOD, live: { ...LIVE, opens: {} } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 1, px: "1", until: 1 } } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 3, px: 1, until: 1 } } },
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, halves: [1] } }, { ...GOOD, backtest: { ...SUMMARY, halves: [1, "2"] } },
-    { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } },
+    { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } }, { ...GOOD, backtest: { ...SUMMARY, halves: undefined } },
+    { ...GOOD, backtest: { ...SUMMARY, by_wallet: undefined } }, { ...GOOD, backtest: { ...SUMMARY, by_wallet: [{ key: 1 }] } },
+    { ...GOOD, backtest: { ...SUMMARY, leaders: undefined } }, { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, days: [[1]] } } },
+    { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, last: [{ wallet: 1 }] } } },
+    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), max_margin_pct: "90" } } },
     { ...GOOD, progress: 40 },
     { ...GOOD, backtest: { ...SUMMARY, skips: { own_open: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, last: null } }, { ...GOOD, backtest: { ...SUMMARY, active: [{}] } },
@@ -76,7 +82,7 @@ test("короткое имя контракта", () => {
 
 test("пропуски за сутки — по убыванию, по-русски; неизвестный код — как есть", () => {
   assert.equal(skipsLine({ chase: 2, market: 7, new_code: 1 }),
-    "ключу OKX закрыт рынок — 7 · цена хуже его входа — ждали — 2 · new_code — 1");
+    "ключу OKX закрыт рынок — 7 · цена хуже 0,2 % от его входа — ждали — 2 · new_code — 1");
   assert.equal(skipsLine({}), "");
-  assert.equal(skipsLine({ bigger_against: 4 }), "кит не на сильной стороне — 4");
+  assert.equal(skipsLine({ not_leader: 4 }), "не отобранный трейдер — 4");
 });

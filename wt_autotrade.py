@@ -1,5 +1,5 @@
 # © 2026 Wallet Tracker. Все права защищены — см. LICENSE.
-"""Автокопирование китов — закрытый модуль владельца (сторона API).
+"""Копирование трейдеров Hyperliquid на OKX — закрытый модуль владельца (сторона API).
 
 Только для владельца бота (OWNER_CHAT_ID). Никто другой о модуле не узнаёт:
 маршрут отвечает чужим тем же 404, что и несуществующий адрес, приложение
@@ -133,38 +133,29 @@ def _side(v: Any) -> int | None:
 
 
 def _open(v: Any) -> dict[str, Any] | None:
-    """Открытая позиция бота — по договору (types.ts AtLiveOpen) или ничего."""
+    """Позиция бота — по договору (types.ts AtLiveOpen) или ничего."""
     if not isinstance(v, dict) or not isinstance(v.get("coin"), str) or not isinstance(v.get("inst"), str):
         return None
     side = _side(v.get("side"))
-    req = {k: _f(v.get(k)) for k in ("opened", "px", "size", "notional", "tp")}
+    req = {k: _f(v.get(k)) for k in ("opened", "px", "size", "notional")}
     if side is None or any(x is None for x in req.values()):
         return None
     out: dict[str, Any] = {"coin": v["coin"], "inst": v["inst"], "side": side,
                            **{k: x for k, x in req.items() if k != "size"}}  # объём — для проверки записи
-    for k in ("whales", "mark", "upl", "margin_pct", "usd", "usd_against", "lev"):
+    for k in ("mark", "upl", "margin_pct", "lev"):
         x = _f(v.get(k))
         if x is not None:
             out[k] = x
-    stop = _f(v.get("stop"))
-    if stop is not None and stop > 0:
-        out["stop"] = stop  # стоп входа (3,5 % от входа; 0 — позиция прежней версии)
-    if isinstance(v.get("priority"), str) and v["priority"]:
-        out["priority"] = v["priority"][:66]  # вошли с приоритетным китом (кошелёк)
     if isinstance(v.get("wallet"), str) and v["wallet"]:
-        out["wallet"] = v["wallet"][:66]      # кит сигнала (копирование лучших — выход вместе с ним)
-    if v.get("fade") is True:
-        out["fade"] = True  # против китов (толпы): сделка в обратную сторону
-    if v.get("big") is True:
-        out["big"] = True   # с крупными против толпы: без разворота
+        out["wallet"] = v["wallet"][:66]      # трейдер, которого копируем
     ex = v.get("exit")
     if isinstance(ex, dict) and isinstance(ex.get("why"), str):
-        out["exit_why"] = ex["why"]  # стоп или замедление — бот закрывает позицию по рынку
+        out["exit_why"] = ex["why"]  # трейдер вышел — бот закрывает позицию по рынку
     return out
 
 
 def _leaders(v: Any) -> dict[str, Any] | None:
-    """Лучшие киты на сутки (служба: refresh_leaders) — по договору (AtLeaders) или ничего."""
+    """Трейдеры на сутки (служба: refresh_leaders) — по договору (AtLive.leaders) или ничего."""
     if not isinstance(v, dict):
         return None
     head = {k: _f(v.get(k)) for k in ("day", "count", "wallets")}
@@ -195,6 +186,39 @@ def _trade(v: Any) -> dict[str, Any] | None:
         if x is not None:
             out[k] = x
     return out
+
+
+def _pending(e: Any) -> dict[str, Any] | None:
+    """Ордер входа (IOC с границей цены), исполнение которого ещё проверяется:
+    бумага, сторона, граница, до когда; запись без границы или мусор — None."""
+    if not isinstance(e, dict) or not isinstance(e.get("inst"), str) or _side(e.get("side")) is None:
+        return None
+    lim = e.get("limit")  # служба пишет цену лимита строкой (как в ордере)
+    try:
+        px = _f(float(lim)) if isinstance(lim, str) else _f(lim)
+    except ValueError:
+        return None
+    until = _f(e.get("until"))
+    if px is None or px <= 0 or until is None:
+        return None
+    return {"inst": e["inst"], "side": _side(e.get("side")), "px": px, "until": int(until)}
+
+
+def _skips(raw: Any, now_ms: int) -> dict[str, int]:
+    """Пропуски сигналов по причинам за сутки (служба считает по часам), по убыванию."""
+    skips: dict[str, int] = {}
+    for h, bucket in raw.items() if isinstance(raw, dict) else ():
+        try:
+            hour = int(h)
+        except ValueError:
+            continue
+        if not isinstance(bucket, dict) or not now_ms - 24 * 3_600_000 < hour + 3_600_000:
+            continue
+        for code, n in bucket.items():
+            x = _f(n)
+            if isinstance(code, str) and x is not None and x > 0:
+                skips[code] = skips.get(code, 0) + int(x)
+    return dict(sorted(skips.items(), key=lambda kv: -kv[1]))
 
 
 def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] | None:
@@ -252,46 +276,18 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     # показывает это сразу, а не как «нет сигналов».
     kp = st.get("key_problem")
     key_problem = kp["why"] if isinstance(kp, dict) and isinstance(kp.get("why"), str) else ""
-    # Ордер входа (IOC с границей цены), исполнение которого ещё проверяется: бумага, сторона, граница, до когда.
-    e = st.get("entering")
-    pend = None
-    if isinstance(e, dict) and isinstance(e.get("inst"), str) and _side(e.get("side")) is not None:
-        lim = e.get("limit")  # служба пишет цену лимита строкой (как в ордере)
-        try:
-            px = _f(float(lim)) if isinstance(lim, str) else _f(lim)
-        except ValueError:
-            px = None
-        until = _f(e.get("until"))
-        if px is not None and px > 0 and until is not None:
-            pend = {"inst": e["inst"], "side": _side(e.get("side")), "px": px, "until": int(until)}
-    # Пропуски сигналов по причинам за сутки (служба считает по часам).
-    skips: dict[str, int] = {}
-    for h, bucket in (st.get("skips") or {}).items() if isinstance(st.get("skips"), dict) else ():
-        try:
-            hour = int(h)
-        except ValueError:
-            continue
-        if not isinstance(bucket, dict) or not now_ms - 24 * 3_600_000 < hour + 3_600_000:
-            continue
-        for code, n in bucket.items():
-            x = _f(n)
-            if isinstance(code, str) and x is not None and x > 0:
-                skips[code] = skips.get(code, 0) + int(x)
-    # Свои позиции бота — до 3 (opens); служба прежней версии писала одну (open).
-    raw_opens = st.get("opens") if isinstance(st.get("opens"), list) else [st.get("open")]
-    opens = [x for x in (_open(v) for v in raw_opens) if x is not None][:3]
-    # 2 стопа подряд — новых входов нет до pause_until (служба, LOSS_PAUSE_MS); прошла — 0.
-    pause = _i(st.get("pause_until"))
+    pend = _pending(st.get("entering"))
+    skips = _skips(st.get("skips"), now_ms)
+    # Свои позиции бота (служба держит одну; больше трёх во вкладку не идёт).
+    opens = [x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None][:3]
     fees = sum(t.get("fee", 0.0) for t in trades)
     funding = sum(t.get("funding", 0.0) for t in trades)
     return {
         "alive": bool(beat) and now_ms - beat < 120_000, "heartbeat": beat, "simulated": st.get("simulated") is True,
-        "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "open": opens[0] if opens else None,
-        "opens": opens,
+        "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "opens": opens,
         "leaders": _leaders(st.get("leaders")),
         "positions": positions, "last_skip": skip, "blocked": blocked, "key_problem": key_problem, "pending": pend,
-        "pause_until": pause if pause > now_ms else 0,
-        "skips_24h": dict(sorted(skips.items(), key=lambda kv: -kv[1])),
+        "skips_24h": skips,
         "events": [e for e in _list(st.get("events")) if isinstance(e, str)][-20:],
         "stats": {"trades": len(pnl), "win_pct": round(100 * len(wins) / len(pnl), 1) if pnl else 0.0,
                   "net": round(sum(pnl), 2), "avg_win": round(sum(wins) / len(wins), 2) if wins else 0.0,

@@ -113,9 +113,10 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText(SUMMARY["verdict"] ? "Правила окупаются" : "Правила пока не окупаются").waitFor();
     for (const s of ["Бэктест: общая статистика", "Винрейт", "Макс. просадка", "Худшая серия", "Критерий", "Правила",
-      "Сигналы в повторе", "вошли — 2 · у бота уже 3 позиции — 1", "Последняя четверть периода",
+      "Сигналы в повторе", "не отобранный трейдер — 40 · цена хуже 0,2 % от его входа — ждали — 3 · вошли — 2 · у бота уже позиция — 1",
+      "Последняя четверть периода",
       "Первые три четверти", "Капитал на всём периоде", "По бумагам", "Последние сделки модели",
-      "Бэктест: откуда плюс и минус", "Тейк", "Открыта на конец данных", "Винрейт для нуля",
+      "Бэктест: откуда плюс и минус", "Вслед за трейдером", "Открыта на конец данных", "Винрейт для нуля",
       "Пересчитать сейчас", "Бэктест: открытая позиция модели", "ETH · шорт", "Открытые на конец"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
@@ -139,12 +140,14 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const half = await screen.getByText("Половины периода").locator("xpath=ancestor::*[@class='row'][1]").innerText();
     assert.match(half, /\+\$0[.,]60? \/ \+\$0[.,]45/, half);
     assert.match(half, /плюс в обеих — похоже, не случайность/, half);
-    // Открытая позиция модели: вход, цена сейчас, тейк и сколько до него.
+    // Открытая позиция модели: вход, цена сейчас, выход — с трейдером (своего тейка нет).
     const act = await screen.getByText("ETH · шорт").first().locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    for (const s of [/по 2\s998,5/, /сейчас 3\s000/, /тейк 2\s968,51/, /ещё 1\.05%/, /держим 235 ч/]) assert.match(act, s);
+    for (const s of [/по 2\s998,5/, /сейчас 3\s000/, /выход — вместе с трейдером/, /держим 235 ч/]) assert.match(act, s);
+    assert.doesNotMatch(act, /тейк/, act);
+    assert.ok(await screen.getByText(/плечо 10×, маржа до 90% капитала; комиссия 0[.,]05% за сторону/).isVisible(), "размер и комиссия");
     assert.ok(await screen.getByText(/капитал \$124[.,]8\d? → \$125[.,]9/).first().isVisible(), "капитал на начало и конец");
-    // Прежней сетки во вкладке нет.
-    for (const s of ["Лучший набор", "По пределу догона", "Против китов", "Торгуем на"]) {
+    // Прежних правил во вкладке нет.
+    for (const s of ["Лучший набор", "По пределу догона", "Против китов", "Торгуем на", "По времени суток", "Тейк"]) {
       assert.equal(await screen.getByText(s, { exact: true }).count(), 0, s);   // заголовки строк прежней сетки
     }
     // Ничего не вылезает за правый край узкого экрана.
@@ -181,44 +184,32 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByRole("heading", { name: "Реальная торговля на OKX" }).waitFor();
-    for (const s of ["торгует", "Капитал счёта", "Позиции бота: 3", "ETH · шорт", "H · не бота",
+    for (const s of ["торгует", "Капитал счёта", "Позиции бота: 1", "HYPE · лонг", "BTC · не бота",
       "OKX не даёт торговать", "STX — исключены на 7 дней",
-      "Последний пропуск", "у бота уже есть своя позиция", "маржа 5%", "маржа на сделку всегда 5 % × 10× — позиция",
-      "бот на эту бумагу не входит; размер его входа это не меняет (5 %)", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
+      "Последний пропуск", "у бота уже есть своя позиция", "маржа 18.5%",
+      "Открыта вами — бот на эту бумагу не входит", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
-      "у бота уже 3 позиции — 4 · цена хуже его входа — ждали — 3 · бумаги нет на OKX — 3"]) {
+      "у бота уже позиция — 4 · цена хуже 0,2 % от его входа — ждали — 3 · не отобранный трейдер — 3"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
-    assert.ok(await screen.getByText(/копирование трейдеров: из рейтинга — винрейт 100 % \(5–200 сделок за 30 дней, ни одной в минус\), каждую позицию закрывают полностью в течение суток/).isVisible());
+    assert.ok(await screen.getByText(/копирование трейдеров: винрейт 100 % \(5–200 сделок за 30 дней, ни одной в минус\), каждую позицию закрывают полностью в течение суток/).isVisible());
     assert.ok(await screen.getByText(/не хуже 0,2 % от его цены входа \(цена хуже — ждём до 2 часов; ждём за всеми трейдерами сразу и входим в первую монету, где цена дошла, остальные снимаем\), плечо всегда 10×, а размер такой, чтобы наша ликвидация совпала с его \(маржа не больше 90 % капитала\); дальше — как он: долил — доливаем столько, чтобы ликвидация снова совпала с его, закрыл часть — закрываем ту же долю, закрыл 90 % позиции и больше — закрываем всё/).isVisible());
-    // Копия трейдера: тейка нет — повторяем за ним.
-    assert.ok(await screen.getByText(/HYPE · лонг/).first().isVisible());
+    // Копия трейдера: своего тейка и стопа нет — повторяем за ним.
     assert.ok(await screen.getByText(/· трейдер 0xb1c2d3e4….*· плечо 10×/).first().isVisible(), "трейдер и плечо позиции");
-    assert.ok(await screen.getByText(/маржа 18.5%/).first().isVisible(), "маржа позиции");
     assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — мы так же сразу/).isVisible());
-    assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали/).isVisible());
+    assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет/).isVisible());
     // Трейдеры на сутки.
     assert.ok(await screen.getByText("Трейдеры на сутки: 2 из 840").isVisible());
     assert.ok(await screen.getByText("Трейдеров для копирования", { exact: true }).isVisible(), "сколько трейдеров — строкой у бота");
     assert.ok(await screen.getByText(/винрейт 100 %, 5–200 сделок за 30 дней, каждая позиция закрыта полностью в течение суток — из 840 трейдеров с закрытиями/).isVisible());
     assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 14 \(100%\) · самая долгая позиция 6.5 ч/).first().isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
-    // Позиция против китов — пометка в заголовке, выхода вслед за китом нет.
-    assert.ok(await screen.getByText(/ETH · шорт · против китов/).first().isVisible(), "позиция против китов");
-    assert.ok(await screen.getByText(/тейк 2\s?970 — или по рынку: стоп 3\s?060/).isVisible(),
-      "стоп — в строке выхода");
-    assert.ok(await screen.getByText(/приоритетный кит 0xabcdef12…/).isVisible(), "вошли с приоритетным китом — видно");
-    assert.ok(await screen.getByText(/китов 3 \(\$42K, против \$9K\)/).first().isVisible(), "объёмы за и против");
-    assert.ok(await screen.getByText(/тейк 2\s?970/).first().isVisible(), "тейк 2 970");
-    // Вторая позиция бота — своя строка, свой тейк и стоп; не «ручная».
-    assert.ok(await screen.getByText(/тейк 95\s?950/).first().isVisible(), "тейк второй позиции");
-    assert.ok(await screen.getByText(/тейк 95\s?950 — или по рынку: стоп 93\s?575/).isVisible(),
-      "у всех позиций — тейк и стоп");
-    assert.equal(await screen.getByText("BTC · не бота").count(), 0, "своя вторая позиция — не ручная");
-    assert.ok(await screen.getByText(/BTC · лонг · с крупными против толпы/).first().isVisible(), "позиция с крупными — пометка");
-    assert.equal(await screen.getByText("Выход", { exact: true }).count(), 3, "у каждой позиции — свой выход");
-    assert.ok(await screen.getByText(/позиций до 3/).first().isVisible());
+    assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
+    // Прежних правил (киты, тейк, стоп, 5 % на сделку, до 3 позиций) нет.
+    for (const re of [/против китов/, /приоритетный кит/, /китов \d/, /маржа на сделку всегда 5 %/, /позиций до 3/, /тейк \d/]) {
+      assert.equal(await screen.getByText(re).count(), 0, String(re));
+    }
     // Ордер входа (по рынку с границей) ещё не проверен — своей строкой.
     assert.ok(await screen.getByText("SOL · лонг · вход").isVisible());
     assert.ok(await screen.getByText(/по рынку не хуже 150[.,]12 — проверяем исполнение до .+; не исполнится — снимется/).isVisible());
@@ -231,49 +222,49 @@ describe("закрытая вкладка «Автоторговля»", () => {
 
   test("ключу OKX закрыт рынок — вкладка говорит об этом прямо", async () => {
     const why = "OKX 50124: This API Key does not have trading permission for the market — ключу API закрыт этот рынок";
-    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, open: null, key_problem: why,
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [], key_problem: why,
       skips_24h: { market: 7, chase: 1 } } });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText("OKX не принимает ордера бота").waitFor();
     assert.ok(await screen.getByText(/ключу API закрыт этот рынок.*бумаги не исключаются/).first().isVisible());
-    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена хуже его входа — ждали — 1").isVisible());
+    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена хуже 0,2 % от его входа — ждали — 1").isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
 
-  test("2 стопа подряд — вкладка показывает паузу входов", async () => {
-    const until = Date.UTC(2026, 10, 28, 15, 30);
-    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, pause_until: until } });
-    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
-    const screen = page.locator(".sheet .screen");
-    await screen.getByText("2 стопа подряд — пауза", { exact: true }).waitFor();
-    assert.ok(await screen.getByText(/новых входов нет до .*; открытые позиции бот ведёт как обычно/).isVisible());
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  });
-
-  test("стоп — вкладка говорит, что бот выходит по рынку", async () => {
-    const [open0, ...rest] = LIVE["opens"] as Record<string, unknown>[];
-    const leaving = { ...open0, exit_why: "стоп: цена 3060 дошла до стопа 3060 (выше входа 3000)" };
-    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, open: leaving, opens: [leaving, ...rest] } });
+  test("трейдер вышел — вкладка говорит, что бот выходит по рынку", async () => {
+    const [open0] = LIVE["opens"] as Record<string, unknown>[];
+    const leaving = { ...open0, exit_why: "трейдер вышел" };
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [leaving] } });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText("Закрываем по рынку", { exact: true }).waitFor();
-    assert.ok(await screen.getByText(/дошла до стопа 3060 \(выше входа 3000\) — бот закрывает позицию рыночным ордером/).isVisible());
-    assert.equal(await screen.getByText("Выход", { exact: true }).count(), 2, "остальные позиции — со своим выходом");
+    assert.ok(await screen.getByText("трейдер вышел — бот закрывает позицию рыночным ордером").isVisible());
+    assert.equal(await screen.getByText("Выход", { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
 
-  test("бэктест-повтор по актуальным правилам и ход пересчёта", async () => {
-    const { ctx, page, errors } = await open({ owner: true, running: true,
-      progress: "повтор: 40 % (400 000 из 1 000 000 сделок китов), сделок 3, запросов к OKX 120" });
+  test("позиция без трейдера (запись потеряна) — вкладка просит закрыть её самому", async () => {
+    const { wallet: _w, ...open0 } = (LIVE["opens"] as Record<string, unknown>[])[0]!;
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [open0] } });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
-    await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок китов\)/).waitFor();
+    await screen.getByText(/трейдер неизвестен \(запись позиции потеряна\) — бот её не ведёт; закройте её в OKX сами/).waitFor();
+    assert.equal(await screen.getByText(/его позицию проверяем раз в 30 секунд/).count(), 0, "позицию без трейдера бот не ведёт");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("бэктест-повтор по правилам живого бота и ход пересчёта", async () => {
+    const { ctx, page, errors } = await open({ owner: true, running: true,
+      progress: "повтор: 40 % (400 000 из 1 000 000 сделок трейдеров), сделок 3, запросов к OKX 120" });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок трейдеров\)/).waitFor();
     assert.ok(await screen.getByText(/копирование трейдеров: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток \(без взгляда в будущее\)/).first().isVisible());
     assert.ok(await screen.getByText(/где цена не хуже 0,2 % от его входа \(ждём до 2 часов за всеми трейдерами сразу — первая годная, остальные сняты\), плечо 10×, размер — ликвидация как у него \(по его плечу из сделки, маржа не больше 90 %\); его доливки — до его нового плеча, закрытия — в той же доле \(закрыл 90 % и больше — закрываем всё\), на свече после каждой; цена дошла до нашей ликвидации — позиция потеряна; своего тейка и стопа нет/).first().isVisible());
     assert.ok(await screen.getByText("Трейдеров в сутки").isVisible());

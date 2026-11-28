@@ -1,5 +1,5 @@
 /**
- * «Автоторговля» — закрытая вкладка владельца: автокопирование китов
+ * «Автоторговля» — закрытая вкладка владельца: копирование трейдеров
  * Hyperliquid на фьючерсах OKX (крипта, акции, металлы).
  *
  * Видит её только владелец: пункт меню показывается по `me.owner`, а данные
@@ -23,7 +23,7 @@ import type { AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } fr
 /** Кошелёк коротко: «0x1234567890…». */
 const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
 
-/** Лучшие киты: кошелёк, их сделки за 30 дней и итог. */
+/** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог. */
 function Leaders({ title, rows }: { title: string; rows: AtLeader[] }) {
   return (
     <>
@@ -99,9 +99,9 @@ function Overview({ s }: { s: AtSummary }) {
              sub="сумма прибылей / сумма убытков" />
         {f.fees !== undefined ? (
           <Row title="До комиссий" value={usd(f.net + f.fees, true)} tone={f.net + f.fees >= 0 ? "up" : "dn"}
-               sub={`комиссии ${usd(f.fees)}: плюс до них — у сигналов китов есть преимущество, его съедают затраты`} wrap />
+               sub={`комиссии ${usd(f.fees)}: плюс до них — у копирования есть преимущество, его съедают затраты`} wrap />
         ) : null}
-        {s.halves?.length === 2 ? (
+        {s.halves.length === 2 ? (
           <Row title="Половины периода" value={`${usd(s.halves[0] ?? 0, true)} / ${usd(s.halves[1] ?? 0, true)}`}
                tone={(s.halves[0] ?? 0) > 0 && (s.halves[1] ?? 0) > 0 ? "up" : "dn"}
                sub={(s.halves[0] ?? 0) > 0 && (s.halves[1] ?? 0) > 0 ? "плюс в обеих — похоже, не случайность"
@@ -124,9 +124,9 @@ const deals = (n: number) => {
   return `${n} ${d === 1 && h !== 11 ? "сделка" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "сделки" : "сделок"}`;
 };
 
-const EXIT_ORDER = ["тейк", "замедление", "стоп", "кит вышел в убыток", "открыта"];
+const EXIT_ORDER = ["трейдер вышел", "ликвидация", "открыта"];
 const EXIT_LABEL: Record<string, string> = {
-  "тейк": "Тейк", "замедление": "Замедление (от +0,8 %)", "стоп": "Стоп", "кит вышел в убыток": "Вслед за китом", "открыта": "Открыта на конец данных",
+  "трейдер вышел": "Вслед за трейдером", "ликвидация": "Ликвидация", "открыта": "Открыта на конец данных",
 };
 
 /** Откуда плюс и минус: итог по причине выхода и винрейт, нужный для нуля. */
@@ -167,20 +167,19 @@ function Active({ s }: { s: AtSummary }) {
         {s.active.length ? s.active.map((a, i) => (
           <Row key={i} wrap
                title={`${a.coin} · ${a.side > 0 ? "лонг" : "шорт"}`}
-               sub={`вход ${when(a.entry)} по ${price(a.px_in)} · сейчас ${price(a.px_out)}${a.tp > 0 ? ` · тейк ${price(a.tp)}` : " · выход — с китом"}`
-                 + `${a.to_tp_pct !== null ? ` (ещё ${a.to_tp_pct.toFixed(2)}%)` : ""} · держим ${Math.round(a.held_h)} ч`
-                 + ` · провал до ${usd(-a.mae)}`}
+               sub={`вход ${when(a.entry)} по ${price(a.px_in)} · сейчас ${price(a.px_out)} · выход — вместе с трейдером`
+                 + ` · держим ${Math.round(a.held_h)} ч · провал до ${usd(-a.mae)}`}
                value={usd(a.usd, true)} tone={a.usd >= 0 ? "up" : "dn"} valueSub={pct(a.pct, 2)} />
-        )) : <Row title="Открытых позиций нет" sub="Ждём сигнала лучшего кита" wrap />}
+        )) : <Row title="Открытых позиций нет" sub="Ждём новой позиции отобранного трейдера" wrap />}
       </Card>
     </>
   );
 }
 
-/** Реальная торговля на OKX: счёт, открытая позиция, статистика, сделки. */
+/** Реальная торговля на OKX: счёт, позиция бота, статистика, сделки. */
 function Live({ l, on }: { l: AtLive; on: boolean }) {
   const s = l.stats;
-  const opens = l.opens ?? (l.open ? [l.open] : []);
+  const opens = l.opens;
   const mine = new Set(opens.map((o) => o.inst));
   const manual = l.positions.filter((p) => !mine.has(p.instId));
   return (
@@ -201,48 +200,40 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
           <Row title="OKX не принимает ордера бота" tone="dn" wrap
                sub={`${l.key_problem}. Сигналы есть — дело в правах ключа; бумаги не исключаются, бот проверяет снова раз в 30 минут.`} />
         ) : null}
-        {l.pause_until ? (
-          <Row title="2 стопа подряд — пауза" tone="dn" wrap
-               sub={`новых входов нет до ${when(l.pause_until)}; открытые позиции бот ведёт как обычно (тейк, стоп, замедление)`} />
-        ) : null}
         <Row title="Капитал счёта" value={l.equity != null ? usd(l.equity) : "—"}
-             sub={`маржа на сделку всегда 5 % × 10× — позиция ${l.equity != null ? usd(l.equity / 2) : "—"}, позиций до 3; `
-               + "копирование трейдеров: из рейтинга — винрейт 100 % (5–200 сделок за 30 дней, ни одной в минус), каждую позицию закрывают полностью в течение суток; список — раз в сутки; "
+             sub={"копирование трейдеров: винрейт 100 % (5–200 сделок за 30 дней, ни одной в минус), каждую позицию закрывают полностью в течение суток; список — раз в сутки; "
                + "одна позиция за раз: трейдер открыл позицию — бот входит в ту же сторону по рынку не хуже 0,2 % от его цены входа (цена хуже — ждём до 2 часов; ждём за всеми трейдерами сразу и входим в первую монету, где цена дошла, остальные снимаем), плечо всегда 10×, а размер такой, чтобы наша ликвидация совпала с его (маржа не больше 90 % капитала); "
-               + "дальше — как он: долил — доливаем столько, чтобы ликвидация снова совпала с его, закрыл часть — закрываем ту же долю, закрыл 90 % позиции и больше — закрываем всё; зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали"} />
+               + "дальше — как он: долил — доливаем столько, чтобы ликвидация снова совпала с его, закрыл часть — закрываем ту же долю, закрыл 90 % позиции и больше — закрываем всё; зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет"} />
       </Card>
 
       <SectionTitle>{`Позиции бота: ${opens.length}`}</SectionTitle>
       <Card pad={false}>
         {opens.map((op) => [
-          <Row key={op.inst} wrap title={`${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}${op.fade ? " · против китов" : op.big ? " · с крупными против толпы" : ""}`}
+          <Row key={op.inst} wrap title={`${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}`}
                sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"}`
-                 + (op.tp > 0 ? ` · тейк ${price(op.tp)}${op.mark ? ` (ещё ${(op.side * (op.tp / op.mark - 1) * 100).toFixed(2)}%)` : ""}`
-                   : ` · трейдер ${wal(op.wallet ?? "")}`) + ` · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
-                 + `${op.whales ? ` · китов ${op.whales}` : ""}`
-                 + `${op.usd !== undefined ? ` (${usd(op.usd)}${op.usd_against ? `, против ${usd(op.usd_against)}` : ", против никого"})` : ""}`
-                 + `${op.margin_pct ? ` · маржа ${op.margin_pct}%` : ""}`
-                 + `${op.priority ? ` · приоритетный кит ${op.priority.slice(0, 10)}…` : ""}`}
+                 + ` · трейдер ${wal(op.wallet ?? "")} · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
+                 + `${op.margin_pct ? ` · маржа ${op.margin_pct}%` : ""}`}
                value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />,
-          <Row key={`${op.inst}:exit`} title={op.exit_why ? "Закрываем по рынку" : "Выход"} wrap {...(op.exit_why ? { tone: "dn" as const } : {})}
+          <Row key={`${op.inst}:exit`} title={op.exit_why ? "Закрываем по рынку" : "Выход"} wrap
+               {...(op.exit_why || !op.wallet ? { tone: "dn" as const } : {})}
                sub={op.exit_why ? `${op.exit_why} — бот закрывает позицию рыночным ордером`
-                 : op.tp > 0 ? `тейк ${price(op.tp)} — или по рынку: стоп${op.stop ? ` ${price(op.stop)}` : ""}`
-                 : `вместе с трейдером ${wal(op.wallet ?? "")}: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — `
+                 : !op.wallet ? "трейдер неизвестен (запись позиции потеряна) — бот её не ведёт; закройте её в OKX сами"
+                 : `вместе с трейдером ${wal(op.wallet)}: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — `
                    + "мы так же сразу; закрыл — закрываем по рынку"} />,
         ])}
         {l.pending ? (
           <Row wrap title={`${shortInst(l.pending.inst)} · ${l.pending.side > 0 ? "лонг" : "шорт"} · вход`}
                sub={`ордер по рынку не хуже ${price(l.pending.px)} — проверяем исполнение до ${when(l.pending.until)}; не исполнится — снимется, входа не будет`} />
         ) : null}
-        {opens.length || l.pending ? null : <Row title="Позиций бота нет" sub="Ждём: отобранный трейдер откроет позицию — бот входит с ним в той же пропорции" wrap />}
+        {opens.length || l.pending ? null : <Row title="Позиций бота нет" sub="Ждём: отобранный трейдер откроет позицию — бот входит с ним, ликвидация как у него" wrap />}
         {manual.map((p) => (
           <Row key={p.instId} wrap title={`${shortInst(p.instId)} · не бота`}
-               sub="Открыта вами — бот на эту бумагу не входит; размер его входа это не меняет (5 %)"
+               sub="Открыта вами — бот на эту бумагу не входит"
                value={p.upl ? usd(Number(p.upl), true) : ""} />
         ))}
         {l.blocked?.length ? (
           <Row title="OKX не даёт торговать" wrap
-               sub={`${l.blocked.map(shortInst).join(", ")} — исключены на 7 дней; бот берёт другие сигналы`} />
+               sub={`${l.blocked.map(shortInst).join(", ")} — исключены на 7 дней; бот копирует сделки на других бумагах`} />
         ) : null}
         {l.skips_24h && Object.keys(l.skips_24h).length ? (
           <Row title="Пропуски сигналов за сутки" wrap sub={skipsLine(l.skips_24h)} />
@@ -349,7 +340,7 @@ export function AutotradeScreen() {
 
   const b = st.backtest;
   return (
-    <Frame title="Автоторговля" sub="Копирование китов · фьючерсы Hyperliquid">
+    <Frame title="Автоторговля" sub="Копирование трейдеров Hyperliquid · фьючерсы OKX">
       <Card>
         <Row title="Модуль" value={st.on ? "Включён" : "Остановлен"} tone={st.on ? "up" : "dn"}
              sub={st.on ? (st.live ? "Бот входит в сделки; ночью — пересчёт бэктеста" : "Ночной пересчёт идёт")
@@ -383,7 +374,7 @@ export function AutotradeScreen() {
           <Active s={b} />
           <Card>
             <Row title={b.verdict ? "Правила окупаются" : "Правила пока не окупаются"} wrap tone={b.verdict ? "up" : "dn"}
-                 sub={`Повтор последних ${Math.round((b.period.to - b.period.from) / 86_400_000)} дн. по актуальным правилам `
+                 sub={`Повтор последних ${Math.round((b.period.to - b.period.from) / 86_400_000)} дн. по правилам `
                    + `живого бота; ${b.verdict ? "критерий на последней четверти пройден" : "критерий на последней четверти не пройден"}.`} />
             <Row title="Критерий" wrap
                  sub={`на последней четверти: итог > 0, PF ≥ ${b.criteria.pf_ge}, сделок ≥ ${b.criteria.trades_ge}, просадка ≤ ${usd(b.criteria.max_dd_le)}`} />
@@ -391,7 +382,7 @@ export function AutotradeScreen() {
                  sub={"копирование трейдеров: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток (без взгляда в будущее): винрейт 100 % (5–200 сделок), позиции закрыты полностью в течение суток; "
                    + "одна позиция за раз; вход — на первой свече после его новой позиции, где цена не хуже 0,2 % от его входа (ждём до 2 часов за всеми трейдерами сразу — первая годная, остальные сняты), плечо 10×, размер — ликвидация как у него (по его плечу из сделки, маржа не больше 90 %); его доливки — до его нового плеча, закрытия — в той же доле (закрыл 90 % и больше — закрываем всё), на свече после каждой; цена дошла до нашей ликвидации — позиция потеряна; "
                    + "своего тейка и стопа нет"} />
-            {b.leaders?.days.length ? (
+            {b.leaders.days.length ? (
               <Row title="Трейдеров в сутки" wrap
                    value={`${Math.min(...b.leaders.days.map((d) => d[1]))}–${Math.max(...b.leaders.days.map((d) => d[1]))}`}
                    sub="сколько кошельков проходили отбор в разные сутки периода" />
@@ -399,7 +390,8 @@ export function AutotradeScreen() {
             <Row title="Сигналы в повторе" wrap sub={skipsLine(b.skips)} />
             <Row title="Данные" wrap
                  sub={`${b.data.signals} сигналов; свечи OKX 3 мин — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
-                   + `комиссии ${b.sizing.fee_taker_pct}% / ${b.sizing.fee_maker_pct}%, проскальзывание ${b.sizing.slippage_pct}%; фандинг не учтён`} />
+                   + `плечо ${b.sizing.leverage}×, маржа до ${b.sizing.max_margin_pct}% капитала; комиссия ${b.sizing.fee_taker_pct}% за сторону, `
+                   + `проскальзывание ${b.sizing.slippage_pct}%; фандинг не учтён`} />
           </Card>
 
           <SectionTitle>Последняя четверть периода</SectionTitle>
@@ -416,11 +408,9 @@ export function AutotradeScreen() {
             </>
           ) : null}
 
-          <Groups title="Наш итог по трейдерам" rows={b.by_wallet ?? []} label={wal} />
-          {b.leaders ? <Leaders title="Трейдеры на последние сутки повтора" rows={b.leaders.last} /> : null}
+          <Groups title="Наш итог по трейдерам" rows={b.by_wallet} label={wal} />
+          <Leaders title="Трейдеры на последние сутки повтора" rows={b.leaders.last} />
           <Groups title="По бумагам" rows={b.by_coin} />
-          <Groups title="По времени суток" rows={b.by_session}
-                  label={(k) => (k === "open" ? "Рынок США открыт" : "Рынок США закрыт")} />
 
           {b.trades.length ? (
             <>

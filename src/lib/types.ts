@@ -1215,20 +1215,15 @@ export interface AtTrade {
   exit: number;
   px_in: number;
   px_out: number;
-  tp: number;
   usd: number;
   pct: number;
+  /** «трейдер вышел», «ликвидация» или «открыта» (на конец данных). */
   why: string;
   mae: number;
   held_h: number;
 }
 
-/** Открытая позиция модели — сделка + сколько ещё % до тейка. */
-export interface AtActive extends AtTrade {
-  to_tp_pct: number | null;
-}
-
-/** Лучший кит: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
+/** Трейдер для копирования: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
 export interface AtLeader {
   wallet: string;
   trades: number;
@@ -1238,15 +1233,15 @@ export interface AtLeader {
   hold_h?: number;
 }
 
-/** Итог бэктеста-повтора по актуальным правилам живого бота. */
+/** Итог бэктеста-повтора копирования по правилам живого бота. */
 export interface AtSummary {
   generated_at: number;
   verdict: boolean;
   /** Критерий на последней четверти периода. */
   criteria: { pf_ge: number; trades_ge: number; max_dd_le: number };
   period: { from: number; to: number };
-  sizing: { deposit: number; deposit_end: number; margin_pct: number; leverage: number;
-            fee_taker_pct: number; fee_maker_pct: number; slippage_pct: number };
+  sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
+            fee_taker_pct: number; slippage_pct: number };
   data: { signals: number; requests: number; errors: number };
   /** Весь период, первые 3/4 и последняя 1/4. */
   full: AtStats;
@@ -1255,19 +1250,19 @@ export interface AtSummary {
   /** [время выхода, накопленный итог $]. */
   equity: [number, number][];
   by_coin: AtGroup[];
-  by_session: AtGroup[];
   by_exit: AtGroup[];
   /** Пропуски сигналов по причинам (коды — как у живого бота, «entered» — вошли). */
   skips: Record<string, number>;
   per_day: number;
   trades: AtTrade[];
-  active: AtActive[];
-  /** Итог первой и второй половины периода, $: плюс в обеих — не случайность; нет у прежних итогов. */
-  halves?: number[];
-  /** Наш итог по каждому киту сигнала (копирование лучших); нет у прежних итогов. */
-  by_wallet?: AtGroup[];
-  /** Лучшие киты в повторе: [начало суток, сколько] и лучшие на последние сутки. */
-  leaders?: { days: [number, number][]; last: AtLeader[] };
+  /** Открытая позиция модели (не дошла до выхода к концу данных). */
+  active: AtTrade[];
+  /** Итог первой и второй половины периода, $: плюс в обеих — не случайность. */
+  halves: number[];
+  /** Наш итог по каждому трейдеру. */
+  by_wallet: AtGroup[];
+  /** Трейдеры в повторе: [начало суток, сколько] и отобранные на последние сутки. */
+  leaders: { days: [number, number][]; last: AtLeader[] };
 }
 
 /** Ответ закрытой вкладки владельца (/api/owner/autotrade). */
@@ -1285,37 +1280,24 @@ export interface AutotradeReply {
   live: AtLive | null;
 }
 
-/** Открытая позиция бота на OKX. */
+/** Позиция бота на OKX — копия позиции трейдера. */
 export interface AtLiveOpen {
-  /** Объём китов сигнала и китов против (та же бумага, те же 2 часа), $. */
-  usd?: number;
-  usd_against?: number;
-  /** Кит сигнала закрыл в убыток или стоп — бот закрывает позицию по рынку (причина). */
-  exit_why?: string;
-  /** Стоп входа: 1,5 % от цены входа; нет — позиция прежней версии. */
-  stop?: number;
-  /** Против китов: сделка в обратную сторону от сигнала, выхода вслед за китом нет. */
-  fade?: boolean;
-  /** С крупными против толпы: с другой стороны тоже киты, эти крупнее — без разворота. */
-  big?: boolean;
-  /** Вошли с приоритетным китом (наш винрейт с ним от 75 %, от 5 сделок) — кошелёк. */
-  priority?: string;
-  /** Кит сигнала: копирование лучших — выход вместе с ним (тейка нет — tp 0). */
-  wallet?: string;
-  /** Плечо позиции (копия трейдера — всегда 10×; размер — ликвидация как у него). */
-  lev?: number;
   coin: string;
   inst: string;
   side: number;
   opened: number;
   px: number;
   notional: number;
-  tp: number;
-  whales?: number;
   mark?: number;
   upl?: number;
-  /** Маржа сделки, % капитала (всегда 5). */
+  /** Маржа сделки, % капитала (размер — ликвидация как у трейдера, не больше 90 %). */
   margin_pct?: number;
+  /** Плечо позиции (всегда 10×). */
+  lev?: number;
+  /** Трейдер, которого копируем; нет — позиция подхвачена без записи (закрыть самому). */
+  wallet?: string;
+  /** Трейдер вышел — бот закрывает позицию по рынку (причина). */
+  exit_why?: string;
 }
 
 /** Закрытая сделка бота на OKX. */
@@ -1338,11 +1320,9 @@ export interface AtLive {
   simulated: boolean;
   error: string;
   equity: number | null;
-  /** Первая позиция бота (для прежней вкладки); все — в opens. */
-  open: AtLiveOpen | null;
-  /** Свои позиции бота — до 3 одновременно, на разных бумагах. */
-  opens?: AtLiveOpen[];
-  /** Лучшие киты на сутки: с кем бот входит (по их сделкам за 30 дней); нет — ещё не отобраны. */
+  /** Позиции бота (служба держит одну за раз). */
+  opens: AtLiveOpen[];
+  /** Трейдеры на сутки: кого бот копирует (по их сделкам за 30 дней); нет — ещё не отобраны. */
   leaders?: { day: number; count: number; wallets: number; top: AtLeader[] } | null;
   /** Позиции счёта (ручные владельца — все, кроме позиций бота). */
   positions: { instId: string; upl?: string }[];
@@ -1351,8 +1331,6 @@ export interface AtLive {
   blocked?: string[];
   /** Запрет ключу OKX (например, 50124 — рынок фьючерсов закрыт ключу): ордера не проходят. */
   key_problem?: string;
-  /** 2 стопа подряд — новых входов нет до этого времени (мс); 0 — паузы нет. */
-  pause_until?: number;
   /** Ордер входа (IOC с границей) — исполнение проверяется до until, потом снимается. */
   pending?: { inst: string; side: number; px: number; until: number } | null;
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
