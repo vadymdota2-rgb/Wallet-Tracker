@@ -126,7 +126,7 @@ export const SKIP_LABELS: Record<string, string> = {
   no_inst: "бумаги нет на OKX",
   no_price: "нет цены OKX",
   other_asset: "другой актив на OKX",
-  chase: "цена дальше +0,5 % от входа кита",
+  chase: "цена дальше +0,8 % от входа кита",
   whale_loss: "цена хуже входа кита (он в минусе)",
   no_equity: "капитал 0",
   bad_params: "неверные параметры бумаги",
@@ -139,7 +139,7 @@ export const SKIP_LABELS: Record<string, string> = {
   bigger_against: "кит не на сильной стороне",
   stale: "китов уже меньше 2 (сигнал устарел)",
   level: "цена не у своего уровня (4ч × 24; правило убрано)",
-  ma30: "цена не по ту сторону MA30 (3м)",
+  ma30: "MA30 (3м) не пробита",
   candles: "свечи OKX не получены (сбой) — повтор",
   entered: "вошли",
 };

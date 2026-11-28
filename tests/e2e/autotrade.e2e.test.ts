@@ -186,7 +186,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "Последний пропуск", "у бота уже есть своя позиция", "маржа 5%", "маржа на сделку всегда 5 % × 10× — позиция",
       "бот на эту бумагу не входит; размер его входа это не меняет (5 %)", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
-      "у бота уже 3 позиции — 4 · цена дальше +0,5 % от входа кита — 3 · бумаги нет на OKX — 3"]) {
+      "у бота уже 3 позиции — 4 · цена дальше +0,8 % от входа кита — 3 · бумаги нет на OKX — 3"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
@@ -211,7 +211,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     // Ордер входа (по рынку с границей) ещё не проверен — своей строкой.
     assert.ok(await screen.getByText("SOL · лонг · вход").isVisible());
     assert.ok(await screen.getByText(/по рынку не хуже 150[.,]12 — проверяем исполнение до .+; не исполнится — снимется/).isVisible());
-    assert.ok(await screen.getByText(/вход — по рынку, когда цена от входа кита до \+0,5 % \(не хуже его входа; сигнал ждёт её до 10 мин\); MA30 3м — лонг выше, шорт ниже/).first().isVisible());
+    assert.ok(await screen.getByText(/вход — по рынку, когда цена от входа кита до \+0,8 % \(не хуже его входа; сигнал ждёт её до 10 мин\); главное — MA30 3м пробита: лонг выше, шорт ниже; приоритетный кит \(наш винрейт с ним от 75 %\) — первым и даже со слабой стороны/).first().isVisible());
     assert.equal(await screen.getByText("Реальная торговля не установлена").count(), 0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
@@ -227,7 +227,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText("OKX не принимает ордера бота").waitFor();
     assert.ok(await screen.getByText(/ключу API закрыт этот рынок.*бумаги не исключаются/).first().isVisible());
-    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена дальше +0,5 % от входа кита — 1").isVisible());
+    assert.ok(await screen.getByText("ключу OKX закрыт рынок — 7 · цена дальше +0,8 % от входа кита — 1").isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
     assert.deepEqual(errors, []);
@@ -265,8 +265,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок китов\)/).waitFor();
     assert.ok(await screen.getByText(/или по рынку: стоп 0,5 % от входа кита; замедления, вслед за китом и усреднения нет/).first().isVisible());
-    assert.ok(await screen.getByText(/MA30 3м: лонг — цена выше, шорт — ниже; рейтинг китов по нашим сделкам — только порядок сигналов/).first().isVisible());
-    assert.ok(await screen.getByText(/вход — от входа кита до \+0,5 %, сигнал ждёт цену 10 мин; решение — на свече после сигнала \(без взгляда назад\)/).first().isVisible());
+    assert.ok(await screen.getByText(/главное — MA30 3м пробита: лонг — цена выше, шорт — ниже \(MA нет — не входим\); рейтинг китов по нашим сделкам: выше винрейт — раньше, от 75 % \(от 5\) — приоритетный, и со слабой стороны/).first().isVisible());
+    assert.ok(await screen.getByText(/вход — от входа кита до \+0,8 %, сигнал ждёт цену 10 мин; решение — на свече после сигнала \(без взгляда назад\)/).first().isVisible());
     assert.ok(await screen.getByText(/один кит \(от 1000 \$ за 10 мин\) на сильной стороне \(объём китов за 2 ч\) — вместе с ним/).first().isVisible(),
       "один кит сильной стороны — вместе с ним");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
