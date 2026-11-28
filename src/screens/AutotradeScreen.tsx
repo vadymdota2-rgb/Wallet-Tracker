@@ -178,6 +178,10 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
           <Row title="OKX не принимает ордера бота" tone="dn" wrap
                sub={`${l.key_problem}. Сигналы есть — дело в правах ключа; бумаги не исключаются, бот проверяет снова раз в 30 минут.`} />
         ) : null}
+        {l.pause_until ? (
+          <Row title="2 стопа подряд — пауза" tone="dn" wrap
+               sub={`новых входов нет до ${when(l.pause_until)}; открытые позиции бот ведёт как обычно (тейк, стоп, замедление)`} />
+        ) : null}
         <Row title="Капитал счёта" value={l.equity != null ? usd(l.equity) : "—"}
              sub={`маржа на сделку всегда 5 % × 10× — позиция ${l.equity != null ? usd(l.equity / 2) : "—"}, позиций до 3; `
                + "сделка — против китов (киты в лонг — бот в шорт), но если против толпы стоят киты крупнее — с крупными; вход — по рынку, когда цена на 1 % лучше средней цены китов "
@@ -198,8 +202,10 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
                  + `${op.priority ? ` · приоритетный кит ${op.priority.slice(0, 10)}…` : ""}`}
                value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />,
           <Row key={`${op.inst}:exit`} title={op.exit_why ? "Закрываем по рынку" : "Выход"} wrap {...(op.exit_why ? { tone: "dn" as const } : {})}
-               sub={op.exit_why ? `${op.exit_why} — бот снял тейк и закрывает позицию рыночным ордером`
-                 : `тейк +1,5 % — или по рынку: стоп${op.stop ? ` ${price(op.stop)}` : " (в записи позиции его нет)"}; или замедление: от +0,8 % и 15 мин без нового максимума — по рынку, не меньше +0,8 %`} />,
+               sub={op.exit_why ? (op.exit_why.startsWith("движение замедлилось")
+                 ? `${op.exit_why} — бот снял тейк и закрывает позицию не ниже +0,8 % (ордер IOC); не исполнится — тейк обратно`
+                 : `${op.exit_why} — бот снял тейк и закрывает позицию рыночным ордером`)
+                 : `тейк +1,5 % — или по рынку: стоп${op.stop ? ` ${price(op.stop)}` : " 1,5 % от входа"}; или замедление: от +0,8 % и 15 мин без нового максимума — по рынку, не меньше +0,8 %`} />,
         ])}
         {l.pending ? (
           <Row wrap title={`${shortInst(l.pending.inst)} · ${l.pending.side > 0 ? "лонг" : "шорт"} · вход`}
@@ -322,7 +328,7 @@ export function AutotradeScreen() {
       <Card>
         <Row title="Модуль" value={st.on ? "Включён" : "Остановлен"} tone={st.on ? "up" : "dn"}
              sub={st.on ? (st.live ? "Бот входит в сделки; ночью — пересчёт бэктеста" : "Ночной пересчёт идёт")
-               : "Новых сделок нет; открытая позиция остаётся с тейком"} wrap />
+               : "Новых сделок нет; открытые позиции остаются с тейком и стопом"} wrap />
         <div className="at-switch">
           <Action kind="primary" disabled={busy || st.on} onClick={() => flip(true)}>Старт</Action>
           <Action kind="danger" disabled={busy || !st.on} onClick={() => flip(false)}>Стоп</Action>

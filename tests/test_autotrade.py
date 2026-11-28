@@ -266,6 +266,17 @@ class ModuleFilesTest(unittest.TestCase):
         lv = at.live(self.data, now=now)
         self.assertEqual((lv["key_problem"], lv["skips_24h"]), ("", {}))
 
+    def test_loss_pause_until(self):
+        """2 стопа подряд — пауза входов: время конца — во вкладку, пока не
+        прошло; прошло или мусор — 0."""
+        d = os.path.join(self.data, "live")
+        os.makedirs(d, exist_ok=True)
+        now = 1_800_000_000
+        for raw, want in ((now * 1000 + 3_600_000, now * 1000 + 3_600_000), (now * 1000 - 1, 0), ("x", 0), (None, 0)):
+            with open(os.path.join(d, "state.json"), "w") as f:
+                json.dump({"heartbeat": now * 1000, "pause_until": raw}, f)
+            self.assertEqual(at.live(self.data, now=now)["pause_until"], want, raw)
+
     def test_corrupted_service_files_are_not_500(self):
         """Файлы службы испорчены (обрыв записи, правка руками): ответ —
         по договору, без 500 («нет связи» во вкладке)."""

@@ -157,7 +157,7 @@ def _open(v: Any) -> dict[str, Any] | None:
         out["big"] = True   # с крупными против толпы: без разворота
     ex = v.get("exit")
     if isinstance(ex, dict) and isinstance(ex.get("why"), str):
-        out["exit_why"] = ex["why"]  # стоп или кит сигнала закрыл в убыток — бот закрывает позицию по рынку
+        out["exit_why"] = ex["why"]  # стоп или замедление — бот закрывает позицию по рынку
     return out
 
 
@@ -232,7 +232,7 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     # показывает это сразу, а не как «нет сигналов».
     kp = st.get("key_problem")
     key_problem = kp["why"] if isinstance(kp, dict) and isinstance(kp.get("why"), str) else ""
-    # Лимит входа, который ждёт исполнения (вход — не по рынку): бумага, сторона, цена, до когда.
+    # Ордер входа (IOC с границей цены), исполнение которого ещё проверяется: бумага, сторона, граница, до когда.
     e = st.get("entering")
     pend = None
     if isinstance(e, dict) and isinstance(e.get("inst"), str) and _side(e.get("side")) is not None:
@@ -260,6 +260,8 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     # Свои позиции бота — до 3 (opens); служба прежней версии писала одну (open).
     raw_opens = st.get("opens") if isinstance(st.get("opens"), list) else [st.get("open")]
     opens = [x for x in (_open(v) for v in raw_opens) if x is not None][:3]
+    # 2 стопа подряд — новых входов нет до pause_until (служба, LOSS_PAUSE_MS); прошла — 0.
+    pause = _i(st.get("pause_until"))
     fees = sum(t.get("fee", 0.0) for t in trades)
     funding = sum(t.get("funding", 0.0) for t in trades)
     return {
@@ -267,6 +269,7 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
         "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "open": opens[0] if opens else None,
         "opens": opens,
         "positions": positions, "last_skip": skip, "blocked": blocked, "key_problem": key_problem, "pending": pend,
+        "pause_until": pause if pause > now_ms else 0,
         "skips_24h": dict(sorted(skips.items(), key=lambda kv: -kv[1])),
         "events": [e for e in _list(st.get("events")) if isinstance(e, str)][-20:],
         "stats": {"trades": len(pnl), "win_pct": round(100 * len(wins) / len(pnl), 1) if pnl else 0.0,

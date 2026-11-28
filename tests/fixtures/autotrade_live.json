@@ -83,6 +83,7 @@
   "STX-USDT-SWAP"
  ],
  "key_problem": "",
+ "pause_until": 0,
  "pending": {
   "inst": "SOL-USDT-SWAP",
   "side": 1,

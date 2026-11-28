@@ -234,6 +234,17 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
+  test("2 стопа подряд — вкладка показывает паузу входов", async () => {
+    const until = Date.UTC(2026, 10, 28, 15, 30);
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, pause_until: until } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("2 стопа подряд — пауза", { exact: true }).waitFor();
+    assert.ok(await screen.getByText(/новых входов нет до .*; открытые позиции бот ведёт как обычно/).isVisible());
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("стоп — вкладка говорит, что бот выходит по рынку", async () => {
     const [open0, ...rest] = LIVE["opens"] as Record<string, unknown>[];
     const leaving = { ...open0, exit_why: "стоп: цена 3060 дошла до стопа 3060 (выше входа 3000)" };
@@ -243,6 +254,18 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByText("Закрываем по рынку", { exact: true }).waitFor();
     assert.ok(await screen.getByText(/дошла до стопа 3060 \(выше входа 3000\) — бот снял тейк и закрывает позицию рыночным ордером/).isVisible());
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "вторая позиция — со своим тейком");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("замедление — вкладка говорит, что бот выходит не ниже +0,8 %", async () => {
+    const [open0, ...rest] = LIVE["opens"] as Record<string, unknown>[];
+    const leaving = { ...open0, exit_why: "движение замедлилось: 15 минут без нового максимума (лучшая 3030), прибыль 0.90 %" };
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, open: leaving, opens: [leaving, ...rest] } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Закрываем по рынку", { exact: true }).waitFor();
+    assert.ok(await screen.getByText(/прибыль 0\.90 % — бот снял тейк и закрывает позицию не ниже \+0,8 % \(ордер IOC\)/).isVisible());
     assert.deepEqual(errors, []);
     await ctx.close();
   });
