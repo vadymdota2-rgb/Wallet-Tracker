@@ -191,11 +191,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
     assert.ok(await screen.getByText(/копирование трейдеров: из рейтинга — винрейт от 80 % \(5–200 сделок за 30 дней\), позиции не дольше суток/).isVisible());
-    assert.ok(await screen.getByText(/в той же доле капитала \(не больше 50 %\) и с его плечом, но не выше 10; дальше — как он: долил — доливаем, закрыл часть — закрываем ту же долю/).isVisible());
+    assert.ok(await screen.getByText(/плечо всегда 10×, а размер такой, чтобы наша ликвидация совпала с его \(маржа не больше 90 % капитала\); дальше — как он: долил — доливаем столько, чтобы ликвидация снова совпала с его, закрыл часть — закрываем ту же долю/).isVisible());
     // Копия трейдера: тейка нет — повторяем за ним.
     assert.ok(await screen.getByText(/HYPE · лонг/).first().isVisible());
-    assert.ok(await screen.getByText(/· трейдер 0xb1c2d3e4….*· плечо 7×/).first().isVisible(), "трейдер и плечо позиции");
-    assert.ok(await screen.getByText(/маржа 18.5%/).first().isVisible(), "его доля маржи");
+    assert.ok(await screen.getByText(/· трейдер 0xb1c2d3e4….*· плечо 10×/).first().isVisible(), "трейдер и плечо позиции");
+    assert.ok(await screen.getByText(/маржа 18.5%/).first().isVisible(), "маржа позиции");
     assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — мы так же сразу/).isVisible());
     assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали/).isVisible());
     // Трейдеры на сутки.
