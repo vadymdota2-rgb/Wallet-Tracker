@@ -206,7 +206,7 @@ def _trade(v: Any) -> dict[str, Any] | None:
 
 
 def _pending(e: Any) -> dict[str, Any] | None:
-    """Ордер входа (IOC с границей цены), исполнение которого ещё проверяется:
+    """Ордер входа (рыночный), исполнение которого ещё проверяется:
     бумага, сторона, граница, до когда; запись без границы или мусор — None."""
     if not isinstance(e, dict) or not isinstance(e.get("inst"), str) or _side(e.get("side")) is None:
         return None

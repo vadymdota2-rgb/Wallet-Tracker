@@ -133,8 +133,8 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 export const SKIP_LABELS: Record<string, string> = {
   not_leader: "не отобранный трейдер",
   whale_out: "трейдер уже закрыл позицию",
-  chase: "цена хуже 0,2 % от его входа — ждали",
-  limit_miss: "цена ушла — ордер входа не исполнился",
+  chase: "цена хуже 0,5 % от его входа — ждали",
+  limit_miss: "рыночный ордер входа не исполнился",
   own_open: "у бота уже позиция",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
