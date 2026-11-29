@@ -139,7 +139,11 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertIn("памяти", at.status(self.data)["error"])
         with mock.patch("sys.stdout", io.StringIO()):
             at.stop_cmd(self.data)
-        self.assertEqual(at.trigger(data_dir=self.data), {"ok": False, "error": "stopped"})
+        os.remove(os.path.join(self.data, "backtest_status.json"))
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(at.trigger(data_dir=self.data), {"ok": True, "running": True, "started": True},
+                             "при «Стопе» пересчёт — можно (торговля не включается)")
+        self.assertFalse(at.is_on(self.data))
 
     def test_api_never_starts_processes(self):
         # Бэктест в API ронял её по памяти (oom-kill): в модуле API нет ни
@@ -307,7 +311,6 @@ class ModuleFilesTest(unittest.TestCase):
         other = os.path.join(self.tmp.name, "fresh")
         self.assertFalse(at.is_on(other))
         self.assertFalse(at.status(other)["on"])
-        self.assertEqual(at.trigger(other), {"ok": False, "error": "stopped"})
         os.makedirs(other)
         with open(os.path.join(other, "switch.json"), "w") as f:
             f.write("{bad")

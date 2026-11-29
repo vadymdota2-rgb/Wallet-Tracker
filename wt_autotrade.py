@@ -312,9 +312,8 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
 
 def trigger(data_dir: str = DATA_DIR) -> dict[str, Any]:
     """«Пересчитать сейчас»: запрос службе whale-autotrade (она подхватит за
-    секунды). Модуль выключен — отказ; уже идёт — «уже считается»."""
-    if not is_on(data_dir):
-        return {"ok": False, "error": "stopped"}
+    секунды) — и при «Стопе»: оценить правила, не включая торговлю; уже
+    идёт — «уже считается»."""
     if backtest_status(data_dir)["running"]:
         return {"ok": True, "running": True, "started": False}
     try:
@@ -339,8 +338,8 @@ def start_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
 
 
 def stop_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Кнопка «Стоп»: выключить — служба перестаёт входить в сделки и
-    прерывает идущий пересчёт; открытая позиция и её тейк остаются."""
+    """Кнопка «Стоп»: выключить — служба перестаёт входить в сделки; открытую
+    позицию ведёт вслед за трейдером до выхода; идущий пересчёт не прерывает."""
     why = _try_set(False, data_dir)
     if why:
         return why

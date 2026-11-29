@@ -190,7 +190,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const start = screen.getByRole("button", { name: "Старт", exact: true });
     const stop = screen.getByRole("button", { name: "Стоп", exact: true });
     assert.ok(await stop.isDisabled());
-    assert.ok(await screen.getByRole("button", { name: "Пересчитать сейчас" }).isDisabled());
+    assert.ok(await screen.getByRole("button", { name: "Пересчитать сейчас" }).isEnabled(), "пересчёт — и при «Стопе»");
     await start.click();
     await screen.getByText("Включён", { exact: true }).waitFor();
     assert.ok(await start.isDisabled());
@@ -278,7 +278,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [open0] } });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
-    await screen.getByText(/трейдер неизвестен \(запись позиции потеряна\) — бот её не ведёт; закройте её в OKX сами/).waitFor();
+    await screen.getByText(/трейдер неизвестен \(запись позиции потеряна\) — вслед за ним её не ведём; бот закроет её через сутки после входа/).waitFor();
     assert.equal(await screen.getByText(/его позицию проверяем раз в 30 секунд/).count(), 0, "позицию без трейдера бот не ведёт");
     assert.deepEqual(errors, []);
     await ctx.close();

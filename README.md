@@ -557,7 +557,7 @@ my.okx.com) бессрочные — `…-USD_UM_XPERP-…` (FUTURES), служ�
 Типы: `wt_autotrade.py` и торговля — `mypy --strict`; файлы вкладки —
 строжайший TypeScript (`npm run typecheck:autotrade`). Мутационная
 проверка: здесь `tools/mutate-autotrade.py` (58 порч),
-в WhaleScanner — 265 порч торговли (1 равносильна исходному коду); обе сначала гоняют тесты на чистом коде. Сервер — Python 3.10–3.13 и Debian 13.
+в WhaleScanner — 273 порчи торговли (1 равносильна исходному коду); обе сначала гоняют тесты на чистом коде. Сервер — Python 3.10–3.13 и Debian 13.
 
 ### Рынки в меню
 

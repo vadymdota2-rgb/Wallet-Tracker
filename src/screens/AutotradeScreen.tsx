@@ -263,7 +263,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
           <Row key={`${op.inst}:exit`} title={op.exit_why ? "Закрываем по рынку" : "Выход"} wrap
                {...(op.exit_why || !op.wallet ? { tone: "dn" as const } : {})}
                sub={op.exit_why ? `${op.exit_why} — бот закрывает позицию рыночным ордером`
-                 : !op.wallet ? "трейдер неизвестен (запись позиции потеряна) — бот её не ведёт; закройте её в OKX сами"
+                 : !op.wallet ? "трейдер неизвестен (запись позиции потеряна) — вслед за ним её не ведём; бот закроет её через сутки после входа, если не закроете раньше в OKX"
                  : `вместе с трейдером ${wal(op.wallet)}: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — `
                    + "мы так же сразу; закрыл — закрываем по рынку"} />,
         ])}
@@ -373,7 +373,7 @@ export function AutotradeScreen() {
   const run = () => {
     void autotradeRun().then((r) => {
       if (!r?.ok) {
-        toast(st?.on === false ? "Модуль остановлен — сначала «Старт»" : "Не вышло запустить", "err");
+        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может записать запрос" : "Не вышло запустить", "err");
         return;
       }
       toast(r.started ? "Пересчёт запущен — обычно 5–30 минут, ход — в строке «Пересчёт»" : "Уже считается");
@@ -403,7 +403,7 @@ export function AutotradeScreen() {
                : `следующий ${when(st.next * 1000)}`}
              value={b ? when(b.generated_at * 1000) : "ещё не было"} valueSub="последний" wrap />
         {st.error ? <Row title="Сбой прошлого пересчёта" sub={st.error} tone="dn" wrap /> : null}
-        <Action kind="ghost" disabled={st.running || !st.on} onClick={run}>
+        <Action kind="ghost" disabled={st.running} onClick={run}>
           {st.running ? "Считается…" : "Пересчитать сейчас"}
         </Action>
       </Card>
@@ -412,7 +412,7 @@ export function AutotradeScreen() {
 
       {!b ? (
         <Empty text="Итога бэктеста ещё нет"
-               hint={st.on ? "Первый пересчёт идёт после «Старт»; обычно 5–30 минут." : "Нажмите «Старт» — сразу начнётся первый пересчёт (обычно 5–30 минут)."} />
+               hint="«Пересчитать сейчас» — и при «Стопе»: торговля не включается; обычно 5–30 минут." />
       ) : (
         <>
           <Overview s={b} />
