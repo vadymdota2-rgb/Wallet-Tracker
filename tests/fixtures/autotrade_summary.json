@@ -16,9 +16,6 @@
     "leverage": 10,
     "max_margin_pct": 95.0,
     "fee_taker_pct": 0.05,
-    "slippage_pct": 0.05,
-    "impact_pct": 0.0,
-    "max_open": 3,
     "margin_mode": "cross",
     "fee_maker_pct": 0.02,
     "slot_pct": 33.33
@@ -160,8 +157,6 @@
   ],
   "skips": {
     "entered": 2,
-    "own_open": 1,
-    "chase": 3,
     "not_leader": 40,
     "missed_exit": 1
   },
@@ -261,86 +256,5 @@
     "name": "eea",
     "coins": 38,
     "blocked": 1
-  },
-  "check": {
-    "from": 1799100000000,
-    "live": 3,
-    "matched": 2,
-    "live_only": 1,
-    "model_only": 1,
-    "entry_delay_min": 0.6,
-    "entry_diff_pct": -0.031,
-    "exit_diff_pct": 0.012,
-    "pct_diff": -0.045,
-    "same_exit": 2,
-    "rows": [
-      {
-        "coin": "BTC",
-        "side": 1,
-        "live_in": 1799100000000,
-        "live_px_in": 100100.0,
-        "live_px_out": 101200.0,
-        "live_pct": 0.99,
-        "live_why": "трейдер вышел",
-        "model_in": 1799100060000,
-        "model_px_in": 100150.0,
-        "model_px_out": 101180.0,
-        "model_pct": 0.93,
-        "model_why": "трейдер вышел"
-      },
-      {
-        "coin": "SOL",
-        "side": -1,
-        "live_in": 1799120000000,
-        "live_px_in": 150.0,
-        "live_px_out": 151.5,
-        "live_pct": -1.1,
-        "live_why": "трейдер вышел"
-      },
-      {
-        "coin": "ETH",
-        "side": -1,
-        "live_in": 1799150000000,
-        "live_px_in": 3000.0,
-        "live_px_out": 2970.0,
-        "live_pct": 0.9,
-        "live_why": "трейдер вышел",
-        "model_in": 1799150060000,
-        "model_px_in": 2999.0,
-        "model_px_out": 2971.0,
-        "model_pct": 0.84,
-        "model_why": "трейдер вышел"
-      }
-    ],
-    "accuracy": {
-      "decisions": 40,
-      "decisions_same": 39,
-      "decisions_pct": 97.5,
-      "trades_pct": 66.7,
-      "pnl_live_pct": -0.11,
-      "pnl_model_pct": -0.2,
-      "pnl_pct": 18.2,
-      "entry_abs_pct": 0.031,
-      "exit_abs_pct": 0.012
-    }
-  },
-  "calibration": {
-    "fee_taker_pct": 0.05,
-    "fee_maker_pct": 0.02,
-    "delay_s": 21.5,
-    "slippage_pct": 0.04,
-    "impact_pct": 0.0,
-    "source": {
-      "fee_taker": "живой бот",
-      "fee_maker": "живой бот",
-      "delay": "живой бот",
-      "slippage": "живой бот",
-      "impact": "живой бот"
-    },
-    "samples": {
-      "delay": 4,
-      "slippage": 3
-    },
-    "live_sizes": 2
   }
 }

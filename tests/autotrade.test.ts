@@ -14,16 +14,13 @@ test("образцы — годный ответ", () => {
   assert.ok(validAutotrade(GOOD));
   assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: { ...(SUMMARY["check"] as Record<string, unknown>),
-    accuracy: { ...((SUMMARY["check"] as Record<string, unknown>)["accuracy"] as Record<string, unknown>), decisions_pct: null, pnl_pct: null } } } }),
-    "точности пока не с чем сравнить — null");
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: undefined, calibration: undefined } }),
-    "итог без каталога живого бота (без сверки и затрат по нему) — годен");
   for (const old of [{ full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } }, { venue: undefined },
     { funding: undefined }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: undefined } },
     { trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: undefined }] },
-    { leaders: { ...(SUMMARY["leaders"] as Record<string, unknown>), last: [{ wallet: "0xa", trades: 5, wins: 5, pnl: 1 }] } }]) {
-    assert.equal(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, ...old } }), false, `итог прежней версии — нет: ${Object.keys(old)}`);
+    { leaders: { ...(SUMMARY["leaders"] as Record<string, unknown>), last: [{ wallet: "0xa", trades: 5, wins: 5, pnl: 1 }] } },
+    { check: { live: 0 } }, { calibration: { delay_s: 15 } }]) {
+    assert.equal(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, ...old } }), false,
+      `итог прежней версии (со сверкой и калибровкой — повтор бота, а не копия всех сделок) — нет: ${Object.keys(old)}`);
   }
   assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
@@ -34,10 +31,6 @@ test("любое рисуемое поле не того типа — отказ
   const open = (LIVE["opens"] as Record<string, unknown>[])[0]!;
   const leaders = LIVE["leaders"] as Record<string, unknown>;
   const bl = SUMMARY["leaders"] as Record<string, unknown>;
-  const ck = SUMMARY["check"] as Record<string, unknown>;
-  const ckRows = ck["rows"] as Record<string, unknown>[];
-  const acc = ck["accuracy"] as Record<string, unknown>;
-  const cal = SUMMARY["calibration"] as Record<string, unknown>;
   for (const bad of [
     { ...GOOD, ok: "true" }, { ...GOOD, on: 1 }, { ...GOOD, started: Number.NaN },
     { ...GOOD, error: null }, { ...GOOD, live: { ...LIVE, stats: { ...stats, net: "1" } } },
@@ -46,7 +39,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: undefined } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, lev: "10" }] } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, margin_pct: Number.NaN }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, wallet: 1 }] } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), max_open: "10" } } },
+    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_taker_pct: "0.05" } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), margin_mode: 1 } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_maker_pct: "0.02" } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
@@ -69,12 +62,6 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: "0xa", wallets: 14, ok: "да" } } },
     { ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: 5, wallets: 14, ok: true } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: "33" } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, accuracy: { ...acc, pnl_pct: "18" } } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, accuracy: { ...acc, decisions: undefined } } } },
-    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, delay_s: "9" } } },
-    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, source: { fee_taker: 1 } } } },
-    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, samples: null } } },
-    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, samples: { slippage: 3 } } } },
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, halves: [1] } }, { ...GOOD, backtest: { ...SUMMARY, halves: [1, "2"] } },
     { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } }, { ...GOOD, backtest: { ...SUMMARY, halves: undefined } },
@@ -82,16 +69,9 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, backtest: { ...SUMMARY, leaders: undefined } }, { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, days: [[1]] } } },
     { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, last: [{ wallet: 1 }] } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), max_margin_pct: "90" } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), impact_pct: "0.5" } } },
     { ...GOOD, backtest: { ...SUMMARY, funding: "0.12" } },
     { ...GOOD, backtest: { ...SUMMARY, trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: 5 }] } }, { ...GOOD, backtest: { ...SUMMARY, venue: { name: 1, coins: 1, blocked: 0 } } },
     { ...GOOD, backtest: { ...SUMMARY, venue: { name: "eea", coins: "38", blocked: 0 } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, matched: "2" } } }, { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: {} } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: [{ ...ckRows[0], live_pct: Number.NaN }] } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: [{ ...ckRows[0], model_px_in: "1" }] } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: [{ ...ckRows[0], model_why: 1 }] } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: [{ ...ckRows[1], side: 0 }] } } },
-    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, rows: [{ ...ckRows[1], live_why: null }] } } },
     { ...GOOD, progress: 40 },
     { ...GOOD, backtest: { ...SUMMARY, skips: { own_open: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, last: null } }, { ...GOOD, backtest: { ...SUMMARY, active: [{}] } },

@@ -18,7 +18,7 @@ import { autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtAccuracy, AtCalibration, AtCheck, AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
 
 /** Кошелёк коротко: «0x1234567890…». */
 const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
@@ -175,73 +175,6 @@ function Active({ s }: { s: AtSummary }) {
   );
 }
 
-const pctOr = (v: number | null) => (v === null ? "—" : `${v} %`);
-
-/** Точность бэктеста: решения, сделки и итог — как у живого бота; в
- *  значении — худшая из трёх (честно), «—» — сравнивать пока не с чем. */
-function Accuracy({ a }: { a: AtAccuracy }) {
-  const known = [a.decisions_pct, a.trades_pct, a.pnl_pct].filter((x): x is number => x !== null);
-  const worst = known.length ? Math.min(...known) : null;
-  return (
-    <Row title="Точность бэктеста" value={pctOr(worst)} wrap
-         {...(worst !== null ? { tone: worst >= 95 ? "up" as const : "dn" as const } : {})}
-         sub={`решения ${pctOr(a.decisions_pct)} (сигналов ${a.decisions}: вошли или нет — так же, как бот); `
-           + `сделки ${pctOr(a.trades_pct)} (сделок бота есть и в бэктесте); `
-           + `итог ${pctOr(a.pnl_pct)} (бот ${pct(a.pnl_live_pct, 2)}, бэктест ${pct(a.pnl_model_pct, 2)} от номинала); `
-           + `цена входа отличается в среднем на ${a.entry_abs_pct}%, выхода — на ${a.exit_abs_pct}%`} />
-  );
-}
-
-/** Затраты и задержка бэктеста — откуда взяты (живой бот — его счёт OKX и журналы). */
-function calibrationLine(c: AtCalibration): string {
-  const from = (k: string) => c.source[k] ?? "оценка";
-  return `комиссии ${c.fee_taker_pct}% / ${c.fee_maker_pct}% — ${from("fee_taker")}; `
-    + `задержка ведения копии ${c.delay_s} с — ${from("delay")}${c.samples.delay ? ` (${c.samples.delay} выходов)` : ""}; `
-    + `проскальзывание входа ${c.slippage_pct}% — ${from("slippage")}${c.samples.slippage ? ` (${c.samples.slippage} сделок)` : ""}`
-    + (c.live_sizes ? `; маржа и плечо как у бота — ${c.live_sizes} входов` : "");
-}
-
-/** Сверка бэктеста с настоящими сделками бота за тот же период: близко к
- *  нулю — бэктесту можно верить; разницы — в % (размер у бэктеста свой). */
-function Check({ c }: { c: AtCheck }) {
-  const tone = (v: number) => (v >= 0 ? "up" as const : "dn" as const);
-  return (
-    <>
-      <SectionTitle>Бэктест: сверка с реальной торговлей</SectionTitle>
-      <Card pad={false}>
-        {c.accuracy ? <Accuracy a={c.accuracy} /> : null}
-        {!c.live ? (
-          <Row title="Сделок бота за период нет" wrap
-               sub="Сверка появится после первых закрытых сделок бота: те же сделки в бэктесте — по цене, времени и итогу" />
-        ) : (
-          <>
-            <Row title="Совпали" value={`${c.matched} из ${c.live}`} tone={c.matched >= c.live * 0.8 ? "up" : "dn"} wrap
-                 sub={`тот же сигнал трейдера (у прежних записей — та же бумага, сторона и трейдер, вход рядом); только у бота — ${c.live_only}, `
-                   + `только у бэктеста — ${c.model_only} (с ${when(c.from)}; бот мог быть выключен «Стопом»)`} />
-            {c.matched ? (
-              <>
-                <Row title="Вход бэктеста" value={`${c.entry_delay_min >= 0 ? "+" : ""}${c.entry_delay_min.toFixed(1)} мин`} wrap
-                     sub={`цена ${pct(c.entry_diff_pct, 3)} к цене бота (плюс — бэктест вошёл лучше); выход ${pct(c.exit_diff_pct, 3)}`} />
-                <Row title="Итог сделки" value={`${c.pct_diff >= 0 ? "+" : ""}${c.pct_diff.toFixed(3)} п. п.`}
-                     tone={Math.abs(c.pct_diff) <= 0.1 ? "up" : "dn"} wrap
-                     sub={`бэктест минус бот, от номинала: близко к нулю — бэктесту можно верить; выход тот же — ${c.same_exit} из ${c.matched}`} />
-              </>
-            ) : null}
-            {[...c.rows].reverse().slice(0, 10).map((r, i) => (
-              <Row key={i} wrap title={`${r.coin} · ${r.side > 0 ? "лонг" : "шорт"} · ${when(r.live_in)}`}
-                   sub={`бот: ${price(r.live_px_in)} → ${price(r.live_px_out)} ${pct(r.live_pct, 2)} · `
-                     + (r.model_in !== undefined && r.model_px_in !== undefined && r.model_px_out !== undefined
-                       ? `бэктест: ${price(r.model_px_in)} → ${price(r.model_px_out)} ${pct(r.model_pct, 2)}`
-                       : "бэктест не вошёл")}
-                   value={r.model_pct !== undefined ? `${(r.model_pct - r.live_pct >= 0 ? "+" : "")}${(r.model_pct - r.live_pct).toFixed(2)} п. п.` : "—"}
-                   {...(r.model_pct !== undefined ? { tone: tone(r.model_pct - r.live_pct) } : {})} />
-            ))}
-          </>
-        )}
-      </Card>
-    </>
-  );
-}
 
 const VENUE: Record<string, string> = {
   eea: "как у счёта: европейский OKX, бессрочные XPERP", global: "как у счёта: глобальный OKX, USDT-SWAP", all: "все USDT-SWAP OKX",
@@ -462,19 +395,18 @@ export function AutotradeScreen() {
       ) : (
         <>
           <Overview s={b} />
-          {b.check ? <Check c={b.check} /> : null}
           <Exits s={b} />
           <Active s={b} />
           <Card>
             <Row title={b.verdict ? "Правила окупаются" : "Правила пока не окупаются"} wrap tone={b.verdict ? "up" : "dn"}
-                 sub={`Повтор последних ${Math.round((b.period.to - b.period.from) / 86_400_000)} дн. по правилам `
-                   + `живого бота; ${b.verdict ? "критерий на последней четверти пройден" : "критерий на последней четверти не пройден"}.`} />
+                 sub={`Копия всех сделок отобранных трейдеров за последние ${Math.round((b.period.to - b.period.from) / 86_400_000)} дн.; `
+                   + `${b.verdict ? "критерий на последней четверти пройден" : "критерий на последней четверти не пройден"}.`} />
             <Row title="Критерий" wrap
                  sub={`на последней четверти: итог > 0, PF ≥ ${b.criteria.pf_ge}, сделок ≥ ${b.criteria.trades_ge}, просадка ≤ ${usd(b.criteria.max_dd_le)}`} />
             <Row title="Правила" wrap
-                 sub={"копирование трейдеров: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток (без взгляда в будущее): винрейт от 99 % (5–200 сделок; торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов), позиции закрыты полностью в течение 7 дней; "
-                   + "три стойла по трети капитала, по одной позиции на бумагу; его новую позицию бот видит на своём опросе по кругу (один трейдер в минуту; открыл и закрыл между визитами — не видит) — вход с той свечи, где цена не хуже 0,2 % от его входа (вход по рынку, с проскальзыванием) (ждём до 2 часов за всеми трейдерами сразу), маржа — как у него: кросс — его капитал — наше стойло (ликвидацию держит весь счёт), изолированная — его доля капитала от стойла, плечо — его, не выше 10×, ликвидация — по марже позиции (режима маржи в базе нет — как задано в итоге; входы бота — как у него); его доливки — в его пропорции, пока маржа позиции меньше 95 % её стойла, закрытия — в той же доле (доливы и частичные закрытия — лимитом мейкера, без проскальзывания) (закрыл 90 % и больше — закрываем всё) — когда бот видит его сделку (задержка ведения копии), по цене внутри минуты; его выход не попал в базу — выходим на его следующей сделке; он ликвидирован — выходим; держим, сколько держит он; "
-                   + "своего тейка и стопа нет"} />
+                 sub={"копия всех сделок отобранных трейдеров, как будто бот успел за каждой: на каждые сутки — отобранные по их сделкам за 30 дней ДО этих суток (без взгляда в будущее): винрейт от 99 % (5–200 сделок; торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов), позиции закрыты полностью в течение 7 дней; "
+                   + "каждая его новая позиция — наша, по его цене в момент его сделки; позиций сколько угодно, каждая — в своём стойле (треть капитала): кросс — его капитал — наше стойло, изолированная — его доля капитала и плечо (до 10×); его доливки (пока маржа позиции меньше 95 % стойла) и частичные закрытия — по его ценам, закрыл 90 % и больше — закрываем всё по его цене; он ликвидирован — выходим по его цене; "
+                   + "затраты — комиссии OKX и фандинг. Это верхняя оценка: живой бот видит позицию на опросе по кругу, ждёт цену не хуже 0,2 % и держит не больше 3 позиций"} />
             {b.leaders.days.length ? (
               <Row title="Трейдеров в сутки" wrap
                    value={`${Math.min(...b.leaders.days.map((d) => d[1]))}–${Math.max(...b.leaders.days.map((d) => d[1]))}`}
@@ -484,12 +416,9 @@ export function AutotradeScreen() {
             <Row title="Данные" wrap
                  sub={`${b.data.signals} сигналов; минутные свечи OKX — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
                    + `бумаги — ${VENUE[b.venue.name] ?? b.venue.name} (${b.venue.coins}${b.venue.blocked ? `, исключено OKX — ${b.venue.blocked}` : ""}); `
-                   + `плечо — его, до ${b.sizing.leverage}×, маржа трейдеров без данных — ${b.sizing.margin_mode === "cross" ? "кросс (его капитал — стойло)" : "изолированная"}, ${b.sizing.max_open} стойла по ${b.sizing.slot_pct}% капитала, доливы — пока маржа позиции меньше ${b.sizing.max_margin_pct}% стойла; `
-                   + "ликвидация — по маркировочной цене; "
-                   + `комиссия ${b.sizing.fee_taker_pct}% за сторону (лимиты — ${b.sizing.fee_maker_pct}%), проскальзывание ${b.sizing.slippage_pct}%`
-                   + `${b.sizing.impact_pct ? ` + до ${b.sizing.impact_pct}% по размеру к обороту минуты` : ""}; `
+                   + `маржа — ${b.sizing.margin_mode === "cross" ? "кросс (его капитал — стойло)" : "изолированная"}, плечо до ${b.sizing.leverage}×, стойло — ${b.sizing.slot_pct}% капитала, доливы — пока маржа позиции меньше ${b.sizing.max_margin_pct}% стойла; `
+                   + `комиссия ${b.sizing.fee_taker_pct}% за сторону (подстройки — ${b.sizing.fee_maker_pct}%); `
                    + `фандинг ${usd(-b.funding, true)} (уже в итогах)`} />
-            {b.calibration ? <Row title="Затраты и задержка" wrap sub={calibrationLine(b.calibration)} /> : null}
           </Card>
 
           <SectionTitle>Последняя четверть периода</SectionTitle>

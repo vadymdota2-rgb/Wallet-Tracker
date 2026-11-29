@@ -1235,75 +1235,7 @@ export interface AtLeader {
   hold_h: number;
 }
 
-/** Пара сверки: настоящая сделка бота и её пара в бэктесте (нет — бэктест не вошёл). */
-export interface AtCheckRow {
-  coin: string;
-  side: number;
-  live_in: number;
-  live_px_in: number;
-  live_px_out: number;
-  /** Итог сделки бота, % от номинала. */
-  live_pct: number;
-  live_why: string;
-  model_in?: number;
-  model_px_in?: number;
-  model_px_out?: number;
-  model_pct?: number;
-  model_why?: string;
-}
-
-/** Точность бэктеста по журналам живого бота, % (100 — как у бота; null — сравнивать не с чем). */
-export interface AtAccuracy {
-  /** Сигналы из журнала бота, где решили оба, и сколько решено так же (вошли или нет). */
-  decisions: number;
-  decisions_same: number;
-  decisions_pct: number | null;
-  /** Сколько сделок бота есть и в бэктесте (по сигналу трейдера). */
-  trades_pct: number | null;
-  /** Сумма итогов пар, % от номинала: у бота и у бэктеста; насколько близки. */
-  pnl_live_pct: number;
-  pnl_model_pct: number;
-  pnl_pct: number | null;
-  /** Средняя разница цены входа и выхода пар, % (по модулю). */
-  entry_abs_pct: number;
-  exit_abs_pct: number;
-}
-
-/** Затраты и задержка бэктеста: заданы, как у живого бота (его счёт и журналы) или оценка. */
-export interface AtCalibration {
-  fee_taker_pct: number;
-  fee_maker_pct: number;
-  delay_s: number;
-  slippage_pct: number;
-  impact_pct: number;
-  /** Откуда каждое: «живой бот», «оценка», «задано». */
-  source: Record<string, string>;
-  samples: { delay: number; slippage: number };
-  /** Входов с маржой и плечом живого бота (данные трейдера с Hyperliquid в момент входа). */
-  live_sizes: number;
-}
-
-/** Сверка бэктеста с настоящими сделками бота за период (в % — размер у бэктеста свой). */
-export interface AtCheck {
-  accuracy?: AtAccuracy;
-  /** Первый вход бота в периоде — с него считаются сделки «только у бэктеста». */
-  from: number;
-  live: number;
-  matched: number;
-  live_only: number;
-  model_only: number;
-  /** Насколько позже бота входит бэктест, мин (в среднем по парам). */
-  entry_delay_min: number;
-  /** Цена входа и выхода бэктеста к цене бота, % (плюс — бэктест лучше). */
-  entry_diff_pct: number;
-  exit_diff_pct: number;
-  /** Итог сделки: бэктест минус бот, п. п. от номинала. */
-  pct_diff: number;
-  same_exit: number;
-  rows: AtCheckRow[];
-}
-
-/** Итог бэктеста-повтора копирования по правилам живого бота. */
+/** Итог бэктеста: копия всех сделок отобранных трейдеров по их ценам (WhaleScanner/tools/autotrade_replay.py). */
 export interface AtSummary {
   generated_at: number;
   verdict: boolean;
@@ -1311,22 +1243,16 @@ export interface AtSummary {
   criteria: { pf_ge: number; trades_ge: number; max_dd_le: number };
   period: { from: number; to: number };
   sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
-            fee_taker_pct: number; slippage_pct: number;
-            /** Влияние размера: + до столько % × √(объём / оборот минуты). */
-            impact_pct: number;
-            /** Стойл — max_open по slot_pct % капитала, плечо — его, не выше leverage; доливы — до
-             *  max_margin_pct % стойла; margin_mode — режим маржи трейдеров без данных (cross — его капитал —
-             *  наше стойло; isolated — его доля капитала). */
-            max_open: number; margin_mode: string; slot_pct: number;
-            /** Комиссия мейкера — доливы и частичные закрытия лимитом. */
-            fee_maker_pct: number };
+            /** Комиссия OKX: вход и выход — тейкер, подстройки — мейкер, %. */
+            fee_taker_pct: number; fee_maker_pct: number;
+            /** Каждая копия — в своём стойле (slot_pct % капитала), позиций — сколько угодно; плечо — не выше
+             *  leverage; доливы — до max_margin_pct % стойла; margin_mode — режим маржи трейдеров (cross — его
+             *  капитал — наше стойло; isolated — его доля капитала). */
+            margin_mode: string; slot_pct: number };
   /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах). */
   funding: number;
   /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */
   venue: { name: string; coins: number; blocked: number };
-  /** Сверка с настоящими сделками бота; нет — бэктест без каталога бота. */
-  check?: AtCheck;
-  calibration?: AtCalibration;
   data: { signals: number; requests: number; errors: number };
   /** Весь период, первые 3/4 и последняя 1/4. */
   full: AtStats;
