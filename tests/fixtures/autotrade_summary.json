@@ -57,7 +57,8 @@
     "open": 1,
     "unrealized": -0.06,
     "max_mae": 0.96,
-    "longest_h": 235.0
+    "longest_h": 235.0,
+    "fees": 0.1
   },
   "last": {
     "trades": 0,
@@ -72,7 +73,8 @@
     "open": 0,
     "unrealized": 0,
     "max_mae": 0.0,
-    "longest_h": 0.0
+    "longest_h": 0.0,
+    "fees": 0.0
   },
   "equity": [
     [
@@ -99,7 +101,8 @@
       "open": 0,
       "unrealized": 0,
       "max_mae": 0.96,
-      "longest_h": 2.0
+      "longest_h": 2.0,
+      "fees": 0.05
     },
     {
       "key": "ETH",
@@ -115,7 +118,8 @@
       "open": 1,
       "unrealized": -0.06,
       "max_mae": 0.03,
-      "longest_h": 235.0
+      "longest_h": 235.0,
+      "fees": 0.05
     }
   ],
   "by_exit": [
@@ -133,7 +137,8 @@
       "open": 0,
       "unrealized": 0,
       "max_mae": 0.96,
-      "longest_h": 2.0
+      "longest_h": 2.0,
+      "fees": 0.05
     },
     {
       "key": "открыта",
@@ -149,7 +154,8 @@
       "open": 1,
       "unrealized": -0.06,
       "max_mae": 0.03,
-      "longest_h": 235.0
+      "longest_h": 235.0,
+      "fees": 0.05
     }
   ],
   "skips": {
@@ -225,7 +231,8 @@
       "open": 0,
       "unrealized": 0,
       "max_mae": 0.96,
-      "longest_h": 2.0
+      "longest_h": 2.0,
+      "fees": 0.05
     }
   ],
   "leaders": {
@@ -320,18 +327,17 @@
   "calibration": {
     "fee_taker_pct": 0.05,
     "fee_maker_pct": 0.02,
-    "delay_s": 9.5,
+    "delay_s": 15.0,
     "slippage_pct": 0.04,
     "impact_pct": 0.0,
     "source": {
       "fee_taker": "живой бот",
       "fee_maker": "живой бот",
-      "delay": "живой бот",
+      "delay": "оценка",
       "slippage": "живой бот",
       "impact": "живой бот"
     },
     "samples": {
-      "delay": 120,
       "slippage": 3
     },
     "live_sizes": 2

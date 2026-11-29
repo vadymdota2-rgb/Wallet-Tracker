@@ -103,17 +103,18 @@ class ModuleFilesTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_leaders_from_service_state_cleaned(self):
-        """Лучшие киты из state.json службы — по договору: мусорные строки —
+        """Трейдеры на сутки из state.json службы — по договору: мусорные строки —
         без них, испорченный блок — нет списка (вкладка его просто не рисует)."""
         os.makedirs(os.path.join(self.data, "live"), exist_ok=True)
         path = os.path.join(self.data, "live", "state.json")
-        top = [{"wallet": "0x" + "a" * 80, "trades": 12, "wins": 11, "pnl": 5.5}, {"wallet": 5}, "x",
-               {"wallet": "0xb", "trades": "много", "wins": 1, "pnl": 1}]
+        top = [{"wallet": "0x" + "a" * 80, "trades": 12, "wins": 11, "pnl": 5.5, "hold_h": 6.5}, {"wallet": 5}, "x",
+               {"wallet": "0xb", "trades": "много", "wins": 1, "pnl": 1, "hold_h": 1},
+               {"wallet": "0xc", "trades": 3, "wins": 3, "pnl": 1}]   # без самой долгой позиции — не по договору
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": top}}, f)
         got = at.live(self.data)["leaders"]
         self.assertEqual(got, {"day": 86_400_000, "count": 1, "wallets": 9,
-                               "top": [{"wallet": "0x" + "a" * 64, "trades": 12.0, "wins": 11.0, "pnl": 5.5}]})
+                               "top": [{"wallet": "0x" + "a" * 64, "trades": 12.0, "wins": 11.0, "pnl": 5.5, "hold_h": 6.5}]})
         funnel = {"steps": [["все", 9], ["x" * 100, 3.0], [1, 2], ["мусор", "2"], ["три", 1, 2], "x", ["nan", float("nan")]],
                   "without": [["без ликвидаций", 2]]}
         with open(path, "w", encoding="utf-8") as f:

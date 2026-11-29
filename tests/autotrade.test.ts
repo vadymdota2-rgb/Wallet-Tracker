@@ -12,15 +12,19 @@ const GOOD = { ok: true, on: true, backtest: SUMMARY, running: false, started: 1
 
 test("образцы — годный ответ", () => {
   assert.ok(validAutotrade(GOOD));
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } } }),
-    "итоги без комиссий — годны");
   assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
   assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: { ...(SUMMARY["check"] as Record<string, unknown>),
     accuracy: { ...((SUMMARY["check"] as Record<string, unknown>)["accuracy"] as Record<string, unknown>), decisions_pct: null, pnl_pct: null } } } }),
     "точности пока не с чем сравнить — null");
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: undefined, venue: undefined, funding: undefined, calibration: undefined } }),
-    "итог без сверки, бумаг и фандинга (прежней версии) — годен");
+  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: undefined, calibration: undefined } }),
+    "итог без каталога живого бота (без сверки и затрат по нему) — годен");
+  for (const old of [{ full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } }, { venue: undefined },
+    { funding: undefined }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: undefined } },
+    { trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: undefined }] },
+    { leaders: { ...(SUMMARY["leaders"] as Record<string, unknown>), last: [{ wallet: "0xa", trades: 5, wins: 5, pnl: 1 }] } }]) {
+    assert.equal(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, ...old } }), false, `итог прежней версии — нет: ${Object.keys(old)}`);
+  }
   assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
 });

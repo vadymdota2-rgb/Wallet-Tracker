@@ -24,21 +24,21 @@ const pair = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && num(
 const side = (v: unknown): boolean => v === 1 || v === -1;
 
 const STATS = ["trades", "win_pct", "avg_win", "avg_loss", "net", "max_dd", "worst_streak", "worst_streak_usd",
-  "open", "unrealized", "max_mae", "longest_h"] as const;
+  "open", "unrealized", "max_mae", "longest_h", "fees"] as const;
 
-const stats = (v: unknown): boolean => isObj(v) && nums(v, STATS) && (v["pf"] === null || num(v["pf"])) && opt(v["fees"], num);
+const stats = (v: unknown): boolean => isObj(v) && nums(v, STATS) && (v["pf"] === null || num(v["pf"]));
 
 const group = (v: unknown): boolean => isObj(v) && str(v["key"]) && stats(v);
 
 const step = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);
 const funnel = (v: unknown): boolean => isObj(v) && arr(v["steps"], step) && arr(v["without"], step);
 
-const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl"]) && opt(v["hold_h"], num);
+const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "hold_h"]);
 
 const trade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"])
   && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
-  && opt(v["wallet"], str) && str(v["why"]);
+  && str(v["wallet"]) && str(v["why"]);
 
 const checkRow = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"]) && nums(v, ["live_in", "live_px_in", "live_px_out", "live_pct"])
@@ -58,21 +58,21 @@ const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v["rows
 const calibration = (v: unknown): boolean =>
   isObj(v) && nums(v, ["fee_taker_pct", "fee_maker_pct", "delay_s", "slippage_pct", "impact_pct", "live_sizes"])
   && isObj(v["source"]) && Object.values(v["source"]).every(str)
-  && isObj(v["samples"]) && nums(v["samples"], ["delay", "slippage"]);
+  && isObj(v["samples"]) && nums(v["samples"], ["slippage"]);
 
 /** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежних
  *  версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
- *  «итога ещё нет» до первого пересчёта. */
+ *  «итога ещё нет» до пересчёта (ночью или кнопкой). Сверка и затраты по
+ *  живому боту — только при его каталоге (--live-dir). */
 function summary(v: unknown): boolean {
   if (!isObj(v)) return false;
   const c = v["criteria"], p = v["period"], s = v["sizing"], d = v["data"], k = v["skips"];
   return num(v["generated_at"]) && bool(v["verdict"])
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
-    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
-    && opt(s["impact_pct"], num) && opt(v["funding"], num)
-    && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num) && opt(s["slot_pct"], num)
-    && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
+    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "fee_maker_pct",
+      "slippage_pct", "impact_pct", "max_open", "slot_pct"]) && str(s["margin_mode"]) && num(v["funding"])
+    && isObj(v["venue"]) && str(v["venue"]["name"]) && nums(v["venue"], ["coins", "blocked"])
     && opt(v["check"], check) && opt(v["calibration"], calibration)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
     && ["full", "first", "last"].every((x) => stats(v[x]))

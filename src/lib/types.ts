@@ -1199,8 +1199,8 @@ export interface AtStats {
   max_mae: number;
   /** Самая долгая сделка, ч. */
   longest_h: number;
-  /** Комиссии, $ (уже в net; до комиссий — net + fees); нет у прежних итогов. */
-  fees?: number;
+  /** Комиссии, $ (уже в net; до комиссий — net + fees). */
+  fees: number;
 }
 
 export interface AtGroup extends AtStats {
@@ -1221,8 +1221,8 @@ export interface AtTrade {
   why: string;
   mae: number;
   held_h: number;
-  /** Трейдер, которого копировали; нет у прежних итогов. */
-  wallet?: string;
+  /** Трейдер, которого копировали. */
+  wallet: string;
 }
 
 /** Трейдер для копирования: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
@@ -1232,7 +1232,7 @@ export interface AtLeader {
   wins: number;
   pnl: number;
   /** Самая долгая его позиция за 30 дней, ч (отбор — не дольше 7 дней). */
-  hold_h?: number;
+  hold_h: number;
 }
 
 /** Пара сверки: настоящая сделка бота и её пара в бэктесте (нет — бэктест не вошёл). */
@@ -1278,7 +1278,7 @@ export interface AtCalibration {
   impact_pct: number;
   /** Откуда каждое: «живой бот», «оценка», «задано». */
   source: Record<string, string>;
-  samples: { delay: number; slippage: number };
+  samples: { slippage: number };
   /** Входов с маржой и плечом живого бота (данные трейдера с Hyperliquid в момент входа). */
   live_sizes: number;
 }
@@ -1312,18 +1312,17 @@ export interface AtSummary {
   period: { from: number; to: number };
   sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
             fee_taker_pct: number; slippage_pct: number;
-            /** Влияние размера: + до столько % × √(объём / оборот минуты); нет у прежних итогов. */
-            impact_pct?: number;
-            /** Изолированная маржа (с 29.11.2026): позиций сразу — до max_open, плечо — его, не выше leverage. */
-            max_open?: number; margin_mode?: string;
-            /** Стойло — столько % капитала (треть); доливы — до max_margin_pct % стойла. */
-            slot_pct?: number;
-            /** Комиссия мейкера — доливы и частичные закрытия лимитом (с 29.11.2026). */
-            fee_maker_pct?: number };
-  /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах); нет — не учитывался. */
-  funding?: number;
+            /** Влияние размера: + до столько % × √(объём / оборот минуты). */
+            impact_pct: number;
+            /** Стойл — max_open по slot_pct % капитала (изолированная маржа), плечо — его, не выше leverage;
+             *  доливы — до max_margin_pct % стойла. */
+            max_open: number; margin_mode: string; slot_pct: number;
+            /** Комиссия мейкера — доливы и частичные закрытия лимитом. */
+            fee_maker_pct: number };
+  /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах). */
+  funding: number;
   /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */
-  venue?: { name: string; coins: number; blocked: number };
+  venue: { name: string; coins: number; blocked: number };
   /** Сверка с настоящими сделками бота; нет — бэктест без каталога бота. */
   check?: AtCheck;
   calibration?: AtCalibration;

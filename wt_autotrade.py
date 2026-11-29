@@ -185,10 +185,10 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     for w in _list(v.get("top"))[:30]:
         if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
             continue
-        nums = {k: _f(w.get(k)) for k in ("trades", "wins", "pnl")}
+        # Сделок, в плюс, итог $, самая долгая его позиция за 30 дней, ч; мусор — без строки.
+        nums = {k: _f(w.get(k)) for k in ("trades", "wins", "pnl", "hold_h")}
         if all(x is not None for x in nums.values()):
-            hold = _f(w.get("hold_h"))   # самая долгая его позиция за 30 дней, ч
-            top.append({"wallet": w["wallet"][:66], **nums, **({"hold_h": hold} if hold is not None else {})})
+            top.append({"wallet": w["wallet"][:66], **nums})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {})}
 

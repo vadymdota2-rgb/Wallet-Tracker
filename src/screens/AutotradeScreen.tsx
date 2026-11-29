@@ -31,7 +31,7 @@ function Leaders({ title, rows }: { title: string; rows: AtLeader[] }) {
       <Card pad={false}>
         {rows.length ? rows.slice(0, 15).map((w) => (
           <Row key={w.wallet} title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`
-            + (w.hold_h !== undefined ? ` · самая долгая позиция ${w.hold_h} ч` : "")}
+            + ` · самая долгая позиция ${w.hold_h} ч`}
                value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"} />
         )) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 99 % и позициями, закрытыми полностью в течение 7 дней (и без «залётных»: стаж от 14 дней, 2 разных дня, без ликвидаций), — бот не входит" />}
       </Card>
@@ -97,10 +97,8 @@ function Overview({ s }: { s: AtSummary }) {
              sub={`прибыль ${usd(f.avg_win, true)} · убыток ${usd(f.avg_loss, true)}`} />
         <Row title="Profit factor" value={pf(f.pf)} tone={f.pf === null || f.pf >= 1.3 ? "up" : "dn"}
              sub="сумма прибылей / сумма убытков" />
-        {f.fees !== undefined ? (
-          <Row title="До комиссий" value={usd(f.net + f.fees, true)} tone={f.net + f.fees >= 0 ? "up" : "dn"}
-               sub={`комиссии ${usd(f.fees)}: плюс до них — у копирования есть преимущество, его съедают затраты`} wrap />
-        ) : null}
+        <Row title="До комиссий" value={usd(f.net + f.fees, true)} tone={f.net + f.fees >= 0 ? "up" : "dn"}
+             sub={`комиссии ${usd(f.fees)}: плюс до них — у копирования есть преимущество, его съедают затраты`} wrap />
         {s.halves.length === 2 ? (
           <Row title="Половины периода" value={`${usd(s.halves[0] ?? 0, true)} / ${usd(s.halves[1] ?? 0, true)}`}
                tone={(s.halves[0] ?? 0) > 0 && (s.halves[1] ?? 0) > 0 ? "up" : "dn"}
@@ -198,7 +196,7 @@ function Accuracy({ a }: { a: AtAccuracy }) {
 function calibrationLine(c: AtCalibration): string {
   const from = (k: string) => c.source[k] ?? "оценка";
   return `комиссии ${c.fee_taker_pct}% / ${c.fee_maker_pct}% — ${from("fee_taker")}; `
-    + `задержка решения ${c.delay_s} с — ${from("delay")}${c.samples.delay ? ` (${c.samples.delay} сигналов)` : ""}; `
+    + `задержка ведения копии ${c.delay_s} с — ${from("delay")}; `
     + `проскальзывание входа ${c.slippage_pct}% — ${from("slippage")}${c.samples.slippage ? ` (${c.samples.slippage} сделок)` : ""}`
     + (c.live_sizes ? `; маржа и плечо как у бота — ${c.live_sizes} входов` : "");
 }
@@ -485,14 +483,12 @@ export function AutotradeScreen() {
             <Row title="Сигналы в повторе" wrap sub={skipsLine(b.skips)} />
             <Row title="Данные" wrap
                  sub={`${b.data.signals} сигналов; минутные свечи OKX — запросов ${b.data.requests}${b.data.errors ? `, сбоев ${b.data.errors}` : ""}; `
-                   + (b.venue ? `бумаги — ${VENUE[b.venue.name] ?? b.venue.name} (${b.venue.coins}${b.venue.blocked ? `, исключено OKX — ${b.venue.blocked}` : ""}); ` : "")
-                   + (b.sizing.slot_pct ? `плечо — его, до ${b.sizing.leverage}×, изолированная маржа, ${b.sizing.max_open ?? 3} стойла по ${b.sizing.slot_pct}% капитала, доливы — пока маржа позиции меньше ${b.sizing.max_margin_pct}% стойла; `
-                     : b.sizing.margin_mode === "isolated" ? `плечо — его, до ${b.sizing.leverage}×, изолированная маржа, до ${b.sizing.max_open ?? 3} позиций, доливы — пока маржа меньше ${b.sizing.max_margin_pct}% капитала; `
-                     : `плечо ${b.sizing.leverage}×, маржа до ${b.sizing.max_margin_pct}% капитала; `)
+                   + `бумаги — ${VENUE[b.venue.name] ?? b.venue.name} (${b.venue.coins}${b.venue.blocked ? `, исключено OKX — ${b.venue.blocked}` : ""}); `
+                   + `плечо — его, до ${b.sizing.leverage}×, изолированная маржа, ${b.sizing.max_open} стойла по ${b.sizing.slot_pct}% капитала, доливы — пока маржа позиции меньше ${b.sizing.max_margin_pct}% стойла; `
                    + "ликвидация — по маркировочной цене; "
-                   + `комиссия ${b.sizing.fee_taker_pct}% за сторону${b.sizing.fee_maker_pct !== undefined ? ` (лимиты — ${b.sizing.fee_maker_pct}%)` : ""}, проскальзывание ${b.sizing.slippage_pct}%`
+                   + `комиссия ${b.sizing.fee_taker_pct}% за сторону (лимиты — ${b.sizing.fee_maker_pct}%), проскальзывание ${b.sizing.slippage_pct}%`
                    + `${b.sizing.impact_pct ? ` + до ${b.sizing.impact_pct}% по размеру к обороту минуты` : ""}; `
-                   + (b.funding !== undefined ? `фандинг ${usd(-b.funding, true)} (уже в итогах)` : "фандинг не учтён")} />
+                   + `фандинг ${usd(-b.funding, true)} (уже в итогах)`} />
             {b.calibration ? <Row title="Затраты и задержка" wrap sub={calibrationLine(b.calibration)} /> : null}
           </Card>
 
@@ -522,7 +518,7 @@ export function AutotradeScreen() {
                   <Row key={i} title={`${t.coin} · ${t.side > 0 ? "лонг" : "шорт"}`}
                        sub={`${when(t.entry)} по ${price(t.px_in)} → ${t.why === "открыта" ? "ещё открыта"
                          : `${when(t.exit)} по ${price(t.px_out)} · ${t.why}`} · ${Math.round(t.held_h)} ч`
-                         + (t.wallet ? ` · трейдер ${wal(t.wallet)}` : "")}
+                         + ` · трейдер ${wal(t.wallet)}`}
                        value={usd(t.usd, true)} tone={t.usd >= 0 ? "up" : "dn"} valueSub={pct(t.pct, 2)} />
                 ))}
               </Card>
