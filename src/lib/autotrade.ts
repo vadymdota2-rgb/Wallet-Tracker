@@ -71,7 +71,7 @@ function summary(v: unknown): boolean {
     && isObj(p) && nums(p, ["from", "to"])
     && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
     && opt(s["impact_pct"], num) && opt(v["funding"], num)
-    && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num)
+    && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num) && opt(s["slot_pct"], num)
     && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
     && opt(v["check"], check) && opt(v["calibration"], calibration)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
@@ -87,7 +87,7 @@ function summary(v: unknown): boolean {
 
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
-  && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "margin_pct", "lev"].every((k) => opt(v[k], num))
+  && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "margin_pct", "lev", "slot", "slot_cap"].every((k) => opt(v[k], num))
   && opt(v["td"], str)
   && opt(v["wallet"], str) && opt(v["exit_why"], str);
 
@@ -107,6 +107,7 @@ function live(v: unknown): boolean {
     && opt(blocked, (b) => arr(b, str))
     && opt(v["key_problem"], str) && opt(v["skips_24h"], (k) => isObj(k) && Object.values(k).every(num))
     && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "at"]))
+    && opt(v["scan"], (k) => isObj(k) && str(k["wallet"]) && nums(k, ["at", "wallets"]) && bool(k["ok"]))
     && arr(v["events"], str)
     && isObj(s) && nums(s, ["trades", "win_pct", "net", "avg_win", "avg_loss", "max_dd", "per_day", "fees", "funding"])
     && (s["pf"] === null || num(s["pf"]))
@@ -147,7 +148,7 @@ export const SKIP_LABELS: Record<string, string> = {
   whale_out: "трейдер уже закрыл позицию",
   chase: "цена хуже 0,2 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
-  own_open: "у бота уже 3 позиции",
+  own_open: "все 3 стойла заняты",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",

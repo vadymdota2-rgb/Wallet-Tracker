@@ -1316,6 +1316,8 @@ export interface AtSummary {
             impact_pct?: number;
             /** Изолированная маржа (с 29.11.2026): позиций сразу — до max_open, плечо — его, не выше leverage. */
             max_open?: number; margin_mode?: string;
+            /** Стойло — столько % капитала (треть); доливы — до max_margin_pct % стойла. */
+            slot_pct?: number;
             /** Комиссия мейкера — доливы и частичные закрытия лимитом (с 29.11.2026). */
             fee_maker_pct?: number };
   /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах); нет — не учитывался. */
@@ -1377,6 +1379,9 @@ export interface AtLiveOpen {
   margin_pct?: number;
   /** Плечо позиции (его, не выше 10×). */
   lev?: number;
+  /** Стойло (0, 1, 2) и его капитал на входе — треть капитала, $. */
+  slot?: number;
+  slot_cap?: number;
   /** Режим маржи: «isolated» — копии; «cross» — позиции, открытые до изолированной маржи. */
   td?: string;
   /** Трейдер, которого копируем; нет — позиция подхвачена без записи (закрыть самому). */
@@ -1405,7 +1410,7 @@ export interface AtLive {
   simulated: boolean;
   error: string;
   equity: number | null;
-  /** Позиции бота (новых — до 3 сразу). */
+  /** Позиции бота: три стойла по трети капитала, в каждом одна. */
   opens: AtLiveOpen[];
   /** Трейдеры на сутки: кого бот копирует (по их сделкам за 30 дней); нет — ещё не отобраны. */
   leaders?: {
@@ -1423,6 +1428,8 @@ export interface AtLive {
   key_problem?: string;
   /** Ордер входа (рыночный) отправлен в at по цене OKX около px — исполнение проверяется. */
   pending?: { inst: string; side: number; px: number; at: number } | null;
+  /** Опрос отобранных на Hyperliquid по кругу (1 кошелёк в минуту): последний — кто, когда, удачно ли; сколько в круге. */
+  scan?: { at: number; wallet: string; wallets: number; ok: boolean } | null;
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
   skips_24h?: Record<string, number>;
   events: string[];

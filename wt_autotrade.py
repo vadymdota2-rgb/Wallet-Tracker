@@ -141,10 +141,13 @@ def _open(v: Any) -> dict[str, Any] | None:
         return None
     out: dict[str, Any] = {"coin": v["coin"], "inst": v["inst"], "side": side,
                            **{k: x for k, x in req.items() if k != "size"}}  # объём — для проверки записи
-    for k in ("mark", "upl", "margin_pct", "lev"):
+    for k in ("mark", "upl", "margin_pct", "lev", "slot_cap"):
         x = _f(v.get(k))
         if x is not None:
             out[k] = x
+    sl = v.get("slot")
+    if isinstance(sl, int) and not isinstance(sl, bool) and 0 <= sl < 100:
+        out["slot"] = sl                      # стойло (0, 1, 2): треть капитала на входе — slot_cap
     if v.get("td") in ("isolated", "cross"):
         out["td"] = v["td"]                   # режим маржи позиции (копии — изолированная)
     if isinstance(v.get("wallet"), str) and v["wallet"]:
@@ -290,8 +293,12 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     kp = st.get("key_problem")
     key_problem = kp["why"] if isinstance(kp, dict) and isinstance(kp.get("why"), str) else ""
     pend = _pending(st.get("entering"))
+    # Опрос отобранных на Hyperliquid по кругу: кто последний, когда, удачно ли; сколько в круге.
+    sc = st.get("scan")
+    scan = ({"at": _i(sc.get("at")), "wallet": sc["wallet"][:66], "wallets": _i(sc.get("wallets")), "ok": sc.get("ok") is True}
+            if isinstance(sc, dict) and isinstance(sc.get("wallet"), str) and _f(sc.get("at")) is not None else None)
     skips = _skips(st.get("skips"), now_ms)
-    # Свои позиции бота: новых — до 3 (MAX_OPEN службы), записей всего — до 12 (OPENS_KEEP).
+    # Свои позиции бота: новых — до 3 (стойла службы), записей всего — до 12 (OPENS_KEEP).
     opens = [x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None][:12]
     fees = sum(t.get("fee", 0.0) for t in trades)
     funding = sum(t.get("funding", 0.0) for t in trades)
@@ -300,6 +307,7 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
         "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "opens": opens,
         "leaders": _leaders(st.get("leaders")),
         "positions": positions, "last_skip": skip, "blocked": blocked, "key_problem": key_problem, "pending": pend,
+        "scan": scan,
         "skips_24h": skips,
         "events": [e for e in _list(st.get("events")) if isinstance(e, str)][-20:],
         "stats": {"trades": len(pnl), "win_pct": round(100 * len(wins) / len(pnl), 1) if pnl else 0.0,

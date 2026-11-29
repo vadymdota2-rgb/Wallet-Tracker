@@ -239,7 +239,7 @@ class ModuleFilesTest(unittest.TestCase):
         os.makedirs(d, exist_ok=True)
         op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0,
               "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10, "wallet": "0x" + "a" * 70, "td": "isolated",
-              "copy": {"wallet": "0xa", "his0": 1}, "tp": 101.0, "stop": 99.0, "whales": 2, "fade": True}
+              "slot": 2, "slot_cap": 4200.0, "copy": {"wallet": "0xa", "his0": 1}, "tp": 101.0, "stop": 99.0, "whales": 2, "fade": True}
         for ex, want in (({"at": 1, "why": "трейдер вышел"}, "трейдер вышел"), ("мусор", None), ({"why": 5}, None), (None, None)):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, "opens": [{**op, **({"exit": ex} if ex is not None else {})}]}, f)
@@ -247,11 +247,27 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertEqual(got.get("exit_why"), want, ex)
         self.assertEqual(got, {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1.0, "px": 100.0, "notional": 100.0,
                                "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10.0, "wallet": "0x" + "a" * 64,
-                               "td": "isolated"})
-        with open(os.path.join(d, "state.json"), "w") as f:
-            json.dump({"heartbeat": 1, "opens": [{**op, "mark": "мусор", "lev": None, "wallet": "", "td": "мусор"}]}, f)
-        got = at.live(self.data, now=1)["opens"][0]
-        self.assertEqual(("mark" in got, "lev" in got, "wallet" in got, "td" in got, got["upl"]), (False, False, False, False, 1.0))
+                               "td": "isolated", "slot": 2, "slot_cap": 4200.0})
+        for bad in ("1", True, -1, 100, 1.5, None):
+            with open(os.path.join(d, "state.json"), "w") as f:
+                json.dump({"heartbeat": 1, "opens": [{**op, "mark": "мусор", "lev": None, "wallet": "", "td": "мусор",
+                                                      "slot": bad, "slot_cap": "x"}]}, f)
+            got = at.live(self.data, now=1)["opens"][0]
+            self.assertEqual(("mark" in got, "lev" in got, "wallet" in got, "td" in got, "slot" in got, "slot_cap" in got, got["upl"]),
+                             (False, False, False, False, False, False, 1.0), bad)
+
+    def test_scan_round_robin_status(self):
+        """Опрос отобранных на Hyperliquid по кругу — во вкладку: кто последний,
+        когда, удачно ли, сколько в круге; мусор — нет."""
+        d = os.path.join(self.data, "live")
+        os.makedirs(d, exist_ok=True)
+        sc = {"at": 1_800_000, "wallet": "0x" + "b" * 70, "wallets": 14, "ok": True, "extra": 1}
+        for raw, want in ((sc, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "ok": True}),
+                          ({**sc, "ok": "да"}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "ok": False}),
+                          ({**sc, "wallet": 5}, None), ({**sc, "at": "x"}, None), ("мусор", None), (None, None)):
+            with open(os.path.join(d, "state.json"), "w") as f:
+                json.dump({"heartbeat": 1, **({"scan": raw} if raw is not None else {})}, f)
+            self.assertEqual(at.live(self.data, now=1)["scan"], want, raw)
 
     def test_bot_positions(self):
         """Позиции бота (opens): испорченная — не в ответ; больше 12 записей
