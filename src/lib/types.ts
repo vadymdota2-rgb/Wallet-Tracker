@@ -1285,7 +1285,9 @@ export interface AtSummary {
             /** При его ликвидации теряем не больше столько % капитала; держим не дольше столько часов. */
             risk_pct?: number; max_hold_h?: number;
             /** Изолированная маржа (с 29.11.2026): позиций сразу — до max_open, плечо — его, не выше leverage. */
-            max_open?: number; margin_mode?: string };
+            max_open?: number; margin_mode?: string;
+            /** Комиссия мейкера — доливы и частичные закрытия лимитом (с 29.11.2026). */
+            fee_maker_pct?: number };
   /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах); нет — не учитывался. */
   funding?: number;
   /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */

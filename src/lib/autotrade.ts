@@ -61,7 +61,7 @@ function summary(v: unknown): boolean {
     && isObj(p) && nums(p, ["from", "to"])
     && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
     && opt(s["impact_pct"], num) && opt(s["risk_pct"], num) && opt(s["max_hold_h"], num) && opt(v["funding"], num)
-    && opt(s["max_open"], num) && opt(s["margin_mode"], str)
+    && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num)
     && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
     && opt(v["check"], check)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])

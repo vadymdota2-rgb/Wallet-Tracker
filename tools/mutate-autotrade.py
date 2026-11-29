@@ -60,7 +60,8 @@ TS = [
     (" && opt(x[\"funnel\"], funnel))", ")", "отбор по шагам — по договору"),
     ("Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);", "Array.isArray(v);", "шаг отбора — [название, число]"),
     ("  && opt(v[\"td\"], str)", "", "позиция бота: режим маржи — строка"),
-    ("    && opt(s[\"max_open\"], num) && opt(s[\"margin_mode\"], str)", "", "итог: позиций и режим маржи — по договору"),
+    ("    && opt(s[\"max_open\"], num) && opt(s[\"margin_mode\"], str) && opt(s[\"fee_maker_pct\"], num)", "", "итог: позиций и режим маржи — по договору"),
+    (" && opt(s[\"fee_maker_pct\"], num)", "", "итог: комиссия мейкера — число"),
 ]
 PY = [
     ("    if px is None or px <= 0 or until is None:", "    if px is None or until is None:", "сервер: цена лимита — положительная"),

@@ -19,7 +19,8 @@
     "slippage_pct": 0.05,
     "impact_pct": 0.5,
     "max_open": 3,
-    "margin_mode": "isolated"
+    "margin_mode": "isolated",
+    "fee_maker_pct": 0.02
   },
   "data": {
     "signals": 3,
