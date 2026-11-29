@@ -59,6 +59,8 @@ TS = [
      "проскальзывание по размеру, риск, срок и фандинг — числа"),
     (" && opt(x[\"funnel\"], funnel))", ")", "отбор по шагам — по договору"),
     ("Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);", "Array.isArray(v);", "шаг отбора — [название, число]"),
+    ("  && opt(v[\"td\"], str)", "", "позиция бота: режим маржи — строка"),
+    ("    && opt(s[\"max_open\"], num) && opt(s[\"margin_mode\"], str)", "", "итог: позиций и режим маржи — по договору"),
 ]
 PY = [
     ("    if px is None or px <= 0 or until is None:", "    if px is None or until is None:", "сервер: цена лимита — положительная"),
@@ -95,6 +97,7 @@ PY = [
     ("            if n is not None:\n                rows.append", "            if True:\n                rows.append", "отбор по шагам — без мусора"),
     ("_list(v.get(k))[:12]", "_list(v.get(k))", "отбор по шагам — не больше 12 строк"),
     ('"top": top, **({"funnel": funnel} if funnel is not None else {})}', '"top": top}', "отбор по шагам — во вкладку"),
+    ('    if v.get("td") in ("isolated", "cross"):', '    if v.get("td"):', "позиция бота: режим маржи — только известный"),
 ]
 
 def run(path: str, cmd: list[str], muts: list[tuple[str, str, str]]) -> list[str]:

@@ -146,6 +146,8 @@ def _open(v: Any) -> dict[str, Any] | None:
         x = _f(v.get(k))
         if x is not None:
             out[k] = x
+    if v.get("td") in ("isolated", "cross"):
+        out["td"] = v["td"]                   # режим маржи позиции (новые копии — изолированная)
     if isinstance(v.get("wallet"), str) and v["wallet"]:
         out["wallet"] = v["wallet"][:66]      # трейдер, которого копируем
     ex = v.get("exit")
