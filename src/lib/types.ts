@@ -1278,7 +1278,7 @@ export interface AtCalibration {
   impact_pct: number;
   /** Откуда каждое: «живой бот», «оценка», «задано». */
   source: Record<string, string>;
-  samples: { slippage: number };
+  samples: { delay: number; slippage: number };
   /** Входов с маржой и плечом живого бота (данные трейдера с Hyperliquid в момент входа). */
   live_sizes: number;
 }

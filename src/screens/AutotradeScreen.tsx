@@ -196,7 +196,7 @@ function Accuracy({ a }: { a: AtAccuracy }) {
 function calibrationLine(c: AtCalibration): string {
   const from = (k: string) => c.source[k] ?? "оценка";
   return `комиссии ${c.fee_taker_pct}% / ${c.fee_maker_pct}% — ${from("fee_taker")}; `
-    + `задержка ведения копии ${c.delay_s} с — ${from("delay")}; `
+    + `задержка ведения копии ${c.delay_s} с — ${from("delay")}${c.samples.delay ? ` (${c.samples.delay} выходов)` : ""}; `
     + `проскальзывание входа ${c.slippage_pct}% — ${from("slippage")}${c.samples.slippage ? ` (${c.samples.slippage} сделок)` : ""}`
     + (c.live_sizes ? `; маржа и плечо как у бота — ${c.live_sizes} входов` : "");
 }

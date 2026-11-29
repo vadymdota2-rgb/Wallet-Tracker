@@ -74,6 +74,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, delay_s: "9" } } },
     { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, source: { fee_taker: 1 } } } },
     { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, samples: null } } },
+    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, samples: { slippage: 3 } } } },
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, halves: [1] } }, { ...GOOD, backtest: { ...SUMMARY, halves: [1, "2"] } },
     { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } }, { ...GOOD, backtest: { ...SUMMARY, halves: undefined } },

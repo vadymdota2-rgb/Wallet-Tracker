@@ -327,17 +327,18 @@
   "calibration": {
     "fee_taker_pct": 0.05,
     "fee_maker_pct": 0.02,
-    "delay_s": 15.0,
+    "delay_s": 21.5,
     "slippage_pct": 0.04,
     "impact_pct": 0.0,
     "source": {
       "fee_taker": "живой бот",
       "fee_maker": "живой бот",
-      "delay": "оценка",
+      "delay": "живой бот",
       "slippage": "живой бот",
       "impact": "живой бот"
     },
     "samples": {
+      "delay": 4,
       "slippage": 3
     },
     "live_sizes": 2

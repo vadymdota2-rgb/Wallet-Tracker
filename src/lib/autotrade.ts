@@ -58,7 +58,7 @@ const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v["rows
 const calibration = (v: unknown): boolean =>
   isObj(v) && nums(v, ["fee_taker_pct", "fee_maker_pct", "delay_s", "slippage_pct", "impact_pct", "live_sizes"])
   && isObj(v["source"]) && Object.values(v["source"]).every(str)
-  && isObj(v["samples"]) && nums(v["samples"], ["slippage"]);
+  && isObj(v["samples"]) && nums(v["samples"], ["delay", "slippage"]);
 
 /** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежних
  *  версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
@@ -146,9 +146,12 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 export const SKIP_LABELS: Record<string, string> = {
   not_leader: "не отобранный трейдер",
   whale_out: "трейдер уже закрыл позицию",
+  unseen: "открыта и закрыта между визитами опроса — бот её не видел",
+  baseline: "позиция была до первого визита к трейдеру — только запомнили",
   chase: "цена хуже 0,2 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
   own_open: "все 3 стойла заняты",
+  own_same: "на бумаге уже позиция бота",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",
@@ -164,7 +167,7 @@ export const SKIP_LABELS: Record<string, string> = {
   rejected: "ордер отклонён",
   missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
   unconfirmed: "исполнение не подтверждено",
-  off: "бот был выключен («Стоп»)",
+  off: "бот был выключен («Стоп») или служба не работала",
   entered: "вошли",
 };
 
