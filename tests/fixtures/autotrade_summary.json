@@ -17,7 +17,7 @@
     "max_margin_pct": 95.0,
     "fee_taker_pct": 0.05,
     "slippage_pct": 0.05,
-    "impact_pct": 0.5,
+    "impact_pct": 0.0,
     "max_open": 3,
     "margin_mode": "isolated",
     "fee_maker_pct": 0.02
@@ -303,6 +303,36 @@
         "model_pct": 0.84,
         "model_why": "трейдер вышел"
       }
-    ]
+    ],
+    "accuracy": {
+      "decisions": 40,
+      "decisions_same": 39,
+      "decisions_pct": 97.5,
+      "trades_pct": 66.7,
+      "pnl_live_pct": -0.11,
+      "pnl_model_pct": -0.2,
+      "pnl_pct": 18.2,
+      "entry_abs_pct": 0.031,
+      "exit_abs_pct": 0.012
+    }
+  },
+  "calibration": {
+    "fee_taker_pct": 0.05,
+    "fee_maker_pct": 0.02,
+    "delay_s": 9.5,
+    "slippage_pct": 0.04,
+    "impact_pct": 0.0,
+    "source": {
+      "fee_taker": "живой бот",
+      "fee_maker": "живой бот",
+      "delay": "живой бот",
+      "slippage": "живой бот",
+      "impact": "живой бот"
+    },
+    "samples": {
+      "delay": 120,
+      "slippage": 3
+    },
+    "live_sizes": 2
   }
 }

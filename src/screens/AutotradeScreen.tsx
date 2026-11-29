@@ -18,7 +18,7 @@ import { autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtCheck, AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtAccuracy, AtCalibration, AtCheck, AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
 
 /** Кошелёк коротко: «0x1234567890…». */
 const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
@@ -177,6 +177,32 @@ function Active({ s }: { s: AtSummary }) {
   );
 }
 
+const pctOr = (v: number | null) => (v === null ? "—" : `${v} %`);
+
+/** Точность бэктеста: решения, сделки и итог — как у живого бота; в
+ *  значении — худшая из трёх (честно), «—» — сравнивать пока не с чем. */
+function Accuracy({ a }: { a: AtAccuracy }) {
+  const known = [a.decisions_pct, a.trades_pct, a.pnl_pct].filter((x): x is number => x !== null);
+  const worst = known.length ? Math.min(...known) : null;
+  return (
+    <Row title="Точность бэктеста" value={pctOr(worst)} wrap
+         {...(worst !== null ? { tone: worst >= 95 ? "up" as const : "dn" as const } : {})}
+         sub={`решения ${pctOr(a.decisions_pct)} (сигналов ${a.decisions}: вошли или нет — так же, как бот); `
+           + `сделки ${pctOr(a.trades_pct)} (сделок бота есть и в бэктесте); `
+           + `итог ${pctOr(a.pnl_pct)} (бот ${pct(a.pnl_live_pct, 2)}, бэктест ${pct(a.pnl_model_pct, 2)} от номинала); `
+           + `цена входа отличается в среднем на ${a.entry_abs_pct}%, выхода — на ${a.exit_abs_pct}%`} />
+  );
+}
+
+/** Затраты и задержка бэктеста — откуда взяты (живой бот — его счёт OKX и журналы). */
+function calibrationLine(c: AtCalibration): string {
+  const from = (k: string) => c.source[k] ?? "оценка";
+  return `комиссии ${c.fee_taker_pct}% / ${c.fee_maker_pct}% — ${from("fee_taker")}; `
+    + `задержка решения ${c.delay_s} с — ${from("delay")}${c.samples.delay ? ` (${c.samples.delay} сигналов)` : ""}; `
+    + `проскальзывание входа ${c.slippage_pct}% — ${from("slippage")}${c.samples.slippage ? ` (${c.samples.slippage} сделок)` : ""}`
+    + (c.live_sizes ? `; маржа и плечо как у бота — ${c.live_sizes} входов` : "");
+}
+
 /** Сверка бэктеста с настоящими сделками бота за тот же период: близко к
  *  нулю — бэктесту можно верить; разницы — в % (размер у бэктеста свой). */
 function Check({ c }: { c: AtCheck }) {
@@ -185,13 +211,14 @@ function Check({ c }: { c: AtCheck }) {
     <>
       <SectionTitle>Бэктест: сверка с реальной торговлей</SectionTitle>
       <Card pad={false}>
+        {c.accuracy ? <Accuracy a={c.accuracy} /> : null}
         {!c.live ? (
           <Row title="Сделок бота за период нет" wrap
                sub="Сверка появится после первых закрытых сделок бота: те же сделки в бэктесте — по цене, времени и итогу" />
         ) : (
           <>
             <Row title="Совпали" value={`${c.matched} из ${c.live}`} tone={c.matched >= c.live * 0.8 ? "up" : "dn"} wrap
-                 sub={`та же бумага, сторона и трейдер, вход рядом (до 2 ч); только у бота — ${c.live_only}, `
+                 sub={`тот же сигнал трейдера (у прежних записей — та же бумага, сторона и трейдер, вход рядом); только у бота — ${c.live_only}, `
                    + `только у бэктеста — ${c.model_only} (с ${when(c.from)}; бот мог быть выключен «Стопом»)`} />
             {c.matched ? (
               <>
@@ -459,6 +486,7 @@ export function AutotradeScreen() {
                    + `комиссия ${b.sizing.fee_taker_pct}% за сторону${b.sizing.fee_maker_pct !== undefined ? ` (лимиты — ${b.sizing.fee_maker_pct}%)` : ""}, проскальзывание ${b.sizing.slippage_pct}%`
                    + `${b.sizing.impact_pct ? ` + до ${b.sizing.impact_pct}% по размеру к обороту минуты` : ""}; `
                    + (b.funding !== undefined ? `фандинг ${usd(-b.funding, true)} (уже в итогах)` : "фандинг не учтён")} />
+            {b.calibration ? <Row title="Затраты и задержка" wrap sub={calibrationLine(b.calibration)} /> : null}
           </Card>
 
           <SectionTitle>Последняя четверть периода</SectionTitle>

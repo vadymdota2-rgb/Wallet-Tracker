@@ -146,11 +146,18 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.doesNotMatch(act, /тейк/, act);
     assert.ok(await screen.getByText(/плечо — его, до 10×, изолированная маржа, до 3 позиций, доливы — пока маржа меньше 95% капитала; ликвидация — по маркировочной цене; комиссия 0[.,]05% за сторону \(лимиты — 0[.,]02%\)/).isVisible(), "размер и комиссия");
     assert.ok(await screen.getByText(/минутные свечи OKX .*бумаги — как у счёта: европейский OKX, бессрочные XPERP \(38, исключено OKX — 1\)/).isVisible(), "бумаги счёта");
-    assert.ok(await screen.getByText(/проскальзывание 0[.,]05% \+ до 0[.,]5% по размеру к обороту минуты; фандинг .*0[.,]12 \(уже в итогах\)/).isVisible(), "проскальзывание и фандинг");
+    assert.ok(await screen.getByText(/проскальзывание 0[.,]05%; фандинг .*0[.,]12 \(уже в итогах\)/).isVisible(), "проскальзывание и фандинг");
+    // Затраты и задержка — откуда взяты; точность бэктеста — худшая из трёх.
+    assert.ok(await screen.getByText(/комиссии 0[.,]05% \/ 0[.,]02% — живой бот; задержка решения 9[.,]5 с — живой бот \(120 сигналов\); проскальзывание входа 0[.,]04% — живой бот \(3 сделок\); маржа и плечо как у бота — 2 входов/).isVisible(), "калибровка");
+    const acc = await screen.getByText("Точность бэктеста", { exact: true }).locator("xpath=ancestor::*[@class='row'][1]").innerText();
+    assert.match(acc, /18[.,]2 %/, acc);
+    assert.match(acc, /решения 97[.,]5 % \(сигналов 40: вошли или нет — так же, как бот\); сделки 66[.,]7 %/, acc);
+    assert.match(acc, /итог 18[.,]2 % \(бот .*0[.,]11%, бэктест .*0[.,]2\d?%/, acc);
     // Сверка с реальной торговлей: совпавшие пары, разницы, построчно.
     assert.ok(await screen.getByText("Бэктест: сверка с реальной торговлей").isVisible());
     const matched = await screen.getByText("Совпали", { exact: true }).locator("xpath=ancestor::*[@class='row'][1]").innerText();
     assert.match(matched, /2 из 3/, matched);
+    assert.match(matched, /тот же сигнал трейдера/, matched);
     assert.match(matched, /только у бота — 1, только у бэктеста — 1/, matched);
     assert.ok(await screen.getByText("+0.6 мин").isVisible(), "бэктест входит позже бота");
     assert.ok(await screen.getByText("-0.045 п. п.").isVisible(), "итог сделки — бэктест минус бот");

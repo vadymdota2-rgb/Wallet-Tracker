@@ -1252,8 +1252,40 @@ export interface AtCheckRow {
   model_why?: string;
 }
 
+/** Точность бэктеста по журналам живого бота, % (100 — как у бота; null — сравнивать не с чем). */
+export interface AtAccuracy {
+  /** Сигналы из журнала бота, где решили оба, и сколько решено так же (вошли или нет). */
+  decisions: number;
+  decisions_same: number;
+  decisions_pct: number | null;
+  /** Сколько сделок бота есть и в бэктесте (по сигналу трейдера). */
+  trades_pct: number | null;
+  /** Сумма итогов пар, % от номинала: у бота и у бэктеста; насколько близки. */
+  pnl_live_pct: number;
+  pnl_model_pct: number;
+  pnl_pct: number | null;
+  /** Средняя разница цены входа и выхода пар, % (по модулю). */
+  entry_abs_pct: number;
+  exit_abs_pct: number;
+}
+
+/** Затраты и задержка бэктеста: заданы, как у живого бота (его счёт и журналы) или оценка. */
+export interface AtCalibration {
+  fee_taker_pct: number;
+  fee_maker_pct: number;
+  delay_s: number;
+  slippage_pct: number;
+  impact_pct: number;
+  /** Откуда каждое: «живой бот», «оценка», «задано». */
+  source: Record<string, string>;
+  samples: { delay: number; slippage: number };
+  /** Входов с маржой и плечом живого бота (данные трейдера с Hyperliquid в момент входа). */
+  live_sizes: number;
+}
+
 /** Сверка бэктеста с настоящими сделками бота за период (в % — размер у бэктеста свой). */
 export interface AtCheck {
+  accuracy?: AtAccuracy;
   /** Первый вход бота в периоде — с него считаются сделки «только у бэктеста». */
   from: number;
   live: number;
@@ -1292,6 +1324,7 @@ export interface AtSummary {
   venue?: { name: string; coins: number; blocked: number };
   /** Сверка с настоящими сделками бота; нет — бэктест без каталога бота. */
   check?: AtCheck;
+  calibration?: AtCalibration;
   data: { signals: number; requests: number; errors: number };
   /** Весь период, первые 3/4 и последняя 1/4. */
   full: AtStats;

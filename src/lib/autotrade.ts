@@ -48,7 +48,17 @@ const checkRow = (v: unknown): boolean =>
 const CHECK = ["from", "live", "matched", "live_only", "model_only", "entry_delay_min", "entry_diff_pct", "exit_diff_pct",
   "pct_diff", "same_exit"] as const;
 
-const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v["rows"], checkRow);
+const numOrNull = (v: unknown): boolean => v === null || num(v);
+const accuracy = (v: unknown): boolean =>
+  isObj(v) && nums(v, ["decisions", "decisions_same", "pnl_live_pct", "pnl_model_pct", "entry_abs_pct", "exit_abs_pct"])
+  && ["decisions_pct", "trades_pct", "pnl_pct"].every((k) => numOrNull(v[k]));
+
+const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v["rows"], checkRow) && opt(v["accuracy"], accuracy);
+
+const calibration = (v: unknown): boolean =>
+  isObj(v) && nums(v, ["fee_taker_pct", "fee_maker_pct", "delay_s", "slippage_pct", "impact_pct", "live_sizes"])
+  && isObj(v["source"]) && Object.values(v["source"]).every(str)
+  && isObj(v["samples"]) && nums(v["samples"], ["delay", "slippage"]);
 
 /** Итог бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). Итог прежних
  *  версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
@@ -63,7 +73,7 @@ function summary(v: unknown): boolean {
     && opt(s["impact_pct"], num) && opt(v["funding"], num)
     && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num)
     && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
-    && opt(v["check"], check)
+    && opt(v["check"], check) && opt(v["calibration"], calibration)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
     && ["full", "first", "last"].every((x) => stats(v[x]))
     && arr(v["equity"], pair)
@@ -153,6 +163,7 @@ export const SKIP_LABELS: Record<string, string> = {
   rejected: "ордер отклонён",
   missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
   unconfirmed: "исполнение не подтверждено",
+  off: "бот был выключен («Стоп»)",
   entered: "вошли",
 };
 

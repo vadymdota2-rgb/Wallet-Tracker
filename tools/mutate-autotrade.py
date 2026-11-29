@@ -48,8 +48,8 @@ TS = [
     ("[\"mark\", \"upl\", \"margin_pct\", \"lev\"].every((k) => opt(v[k], num))", "true", "позиция: цена, доход, маржа, плечо — числа"),
     (" && opt(v[\"wallet\"], str) && opt(v[\"exit_why\"], str);", ";", "позиция: трейдер и причина выхода — строки"),
     ("    && opt(v[\"check\"], check)", "", "сверка с ботом — по договору"),
-    ("const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK) && arr(v[\"rows\"], checkRow);",
-     "const check = (v: unknown): boolean => isObj(v) && nums(v, CHECK);", "сверка: пары — по договору"),
+    (" && arr(v[\"rows\"], checkRow) && opt(v[\"accuracy\"], accuracy);", " && opt(v[\"accuracy\"], accuracy);",
+     "сверка: пары — по договору"),
     ("  && (v[\"model_in\"] === undefined || (nums(v, [\"model_in\", \"model_px_in\", \"model_px_out\", \"model_pct\"]) && str(v[\"model_why\"])));",
      "  ;", "сверка: пара в бэктесте — числа и причина"),
     ("  && str(v[\"live_why\"])\n", "\n", "сверка: причина выхода бота — строка"),
@@ -61,6 +61,9 @@ TS = [
     ("  && opt(v[\"td\"], str)", "", "позиция бота: режим маржи — строка"),
     ("    && opt(s[\"max_open\"], num) && opt(s[\"margin_mode\"], str) && opt(s[\"fee_maker_pct\"], num)", "", "итог: позиций и режим маржи — по договору"),
     (" && opt(s[\"fee_maker_pct\"], num)", "", "итог: комиссия мейкера — число"),
+    (" && opt(v[\"accuracy\"], accuracy);", ";", "сверка: точность бэктеста — по договору"),
+    (" && opt(v[\"calibration\"], calibration)", "", "итог: затраты и задержка — по договору"),
+    ("[\"decisions_pct\", \"trades_pct\", \"pnl_pct\"].every((k) => numOrNull(v[k]))", "true", "точность: проценты — число или null"),
 ]
 PY = [
     ("    if px is None or px <= 0 or at is None:", "    if px is None or at is None:", "сервер: цена входа — положительная"),

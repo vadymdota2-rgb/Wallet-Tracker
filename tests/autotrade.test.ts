@@ -16,7 +16,10 @@ test("образцы — годный ответ", () => {
     "итоги без комиссий — годны");
   assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: undefined, venue: undefined, funding: undefined } }),
+  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: { ...(SUMMARY["check"] as Record<string, unknown>),
+    accuracy: { ...((SUMMARY["check"] as Record<string, unknown>)["accuracy"] as Record<string, unknown>), decisions_pct: null, pnl_pct: null } } } }),
+    "точности пока не с чем сравнить — null");
+  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, check: undefined, venue: undefined, funding: undefined, calibration: undefined } }),
     "итог без сверки, бумаг и фандинга (прежней версии) — годен");
   assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
@@ -29,6 +32,8 @@ test("любое рисуемое поле не того типа — отказ
   const bl = SUMMARY["leaders"] as Record<string, unknown>;
   const ck = SUMMARY["check"] as Record<string, unknown>;
   const ckRows = ck["rows"] as Record<string, unknown>[];
+  const acc = ck["accuracy"] as Record<string, unknown>;
+  const cal = SUMMARY["calibration"] as Record<string, unknown>;
   for (const bad of [
     { ...GOOD, ok: "true" }, { ...GOOD, on: 1 }, { ...GOOD, started: Number.NaN },
     { ...GOOD, error: null }, { ...GOOD, live: { ...LIVE, stats: { ...stats, net: "1" } } },
@@ -56,6 +61,11 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 1, px: "1", at: 1 } } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 3, px: 1, at: 1 } } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 1, px: 1, until: 1 } } },
+    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, accuracy: { ...acc, pnl_pct: "18" } } } },
+    { ...GOOD, backtest: { ...SUMMARY, check: { ...ck, accuracy: { ...acc, decisions: undefined } } } },
+    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, delay_s: "9" } } },
+    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, source: { fee_taker: 1 } } } },
+    { ...GOOD, backtest: { ...SUMMARY, calibration: { ...cal, samples: null } } },
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, halves: [1] } }, { ...GOOD, backtest: { ...SUMMARY, halves: [1, "2"] } },
     { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } }, { ...GOOD, backtest: { ...SUMMARY, halves: undefined } },
