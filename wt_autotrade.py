@@ -149,7 +149,7 @@ def _open(v: Any) -> dict[str, Any] | None:
     if isinstance(sl, int) and not isinstance(sl, bool) and 0 <= sl < 100:
         out["slot"] = sl                      # стойло (0, 1, 2): треть капитала на входе — slot_cap
     if v.get("td") in ("isolated", "cross"):
-        out["td"] = v["td"]                   # режим маржи позиции (копии — изолированная)
+        out["td"] = v["td"]                   # режим маржи позиции — как у трейдера
     if isinstance(v.get("wallet"), str) and v["wallet"]:
         out["wallet"] = v["wallet"][:66]      # трейдер, которого копируем
     ex = v.get("exit")

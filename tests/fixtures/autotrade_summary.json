@@ -19,7 +19,7 @@
     "slippage_pct": 0.05,
     "impact_pct": 0.0,
     "max_open": 3,
-    "margin_mode": "isolated",
+    "margin_mode": "cross",
     "fee_maker_pct": 0.02,
     "slot_pct": 33.33
   },

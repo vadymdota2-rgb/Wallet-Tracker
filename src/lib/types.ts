@@ -1314,8 +1314,9 @@ export interface AtSummary {
             fee_taker_pct: number; slippage_pct: number;
             /** Влияние размера: + до столько % × √(объём / оборот минуты). */
             impact_pct: number;
-            /** Стойл — max_open по slot_pct % капитала (изолированная маржа), плечо — его, не выше leverage;
-             *  доливы — до max_margin_pct % стойла. */
+            /** Стойл — max_open по slot_pct % капитала, плечо — его, не выше leverage; доливы — до
+             *  max_margin_pct % стойла; margin_mode — режим маржи трейдеров без данных (cross — его капитал —
+             *  наше стойло; isolated — его доля капитала). */
             max_open: number; margin_mode: string; slot_pct: number;
             /** Комиссия мейкера — доливы и частичные закрытия лимитом. */
             fee_maker_pct: number };
@@ -1381,7 +1382,7 @@ export interface AtLiveOpen {
   /** Стойло (0, 1, 2) и его капитал на входе — треть капитала, $. */
   slot?: number;
   slot_cap?: number;
-  /** Режим маржи: «isolated» — копии; «cross» — позиции, открытые до изолированной маржи. */
+  /** Режим маржи — как у трейдера: «isolated» — его доля капитала и плечо; «cross» — его капитал — наше стойло. */
   td?: string;
   /** Трейдер, которого копируем; нет — позиция подхвачена без записи (закрыть самому). */
   wallet?: string;
