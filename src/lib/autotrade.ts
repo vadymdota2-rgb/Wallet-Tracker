@@ -35,7 +35,7 @@ const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, 
 const trade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"])
   && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
-  && str(v["why"]);
+  && opt(v["wallet"], str) && str(v["why"]);
 
 const checkRow = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && side(v["side"]) && nums(v, ["live_in", "live_px_in", "live_px_out", "live_pct"])
@@ -57,7 +57,7 @@ function summary(v: unknown): boolean {
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
     && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
-    && opt(s["impact_pct"], num) && opt(v["funding"], num)
+    && opt(s["impact_pct"], num) && opt(s["risk_pct"], num) && opt(s["max_hold_h"], num) && opt(v["funding"], num)
     && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
     && opt(v["check"], check)
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
@@ -133,7 +133,6 @@ export const SKIP_LABELS: Record<string, string> = {
   chase: "цена хуже 0,2 % от его входа — ждали",
   limit_miss: "цена ушла — ордер входа не исполнился",
   own_open: "у бота уже позиция",
-  own_same: "на бумаге уже позиция бота",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",
@@ -148,6 +147,7 @@ export const SKIP_LABELS: Record<string, string> = {
   tick: "шаг цены слишком крупный",
   min_size: "меньше минимального ордера",
   rejected: "ордер отклонён",
+  missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
   unconfirmed: "исполнение не подтверждено",
   entered: "вошли",
 };

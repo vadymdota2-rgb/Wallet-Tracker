@@ -1217,10 +1217,12 @@ export interface AtTrade {
   px_out: number;
   usd: number;
   pct: number;
-  /** «трейдер вышел», «ликвидация» или «открыта» (на конец данных). */
+  /** «трейдер вышел», «дольше суток», «трейдер ликвидирован», «ликвидация» (наша) или «открыта» (на конец данных). */
   why: string;
   mae: number;
   held_h: number;
+  /** Трейдер, которого копировали; нет у прежних итогов. */
+  wallet?: string;
 }
 
 /** Трейдер для копирования: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
@@ -1279,7 +1281,9 @@ export interface AtSummary {
   sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
             fee_taker_pct: number; slippage_pct: number;
             /** Влияние размера: + до столько % × √(объём / оборот минуты); нет у прежних итогов. */
-            impact_pct?: number };
+            impact_pct?: number;
+            /** При его ликвидации теряем не больше столько % капитала; держим не дольше столько часов. */
+            risk_pct?: number; max_hold_h?: number };
   /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах); нет — не учитывался. */
   funding?: number;
   /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */

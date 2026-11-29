@@ -14,10 +14,12 @@
     "deposit": 124.83,
     "deposit_end": 125.94,
     "leverage": 10,
-    "max_margin_pct": 90.0,
+    "max_margin_pct": 20.0,
     "fee_taker_pct": 0.05,
     "slippage_pct": 0.05,
-    "impact_pct": 0.5
+    "impact_pct": 0.5,
+    "risk_pct": 20.0,
+    "max_hold_h": 24
   },
   "data": {
     "signals": 3,
@@ -152,7 +154,8 @@
     "entered": 2,
     "own_open": 1,
     "chase": 3,
-    "not_leader": 40
+    "not_leader": 40,
+    "missed_exit": 1
   },
   "per_day": 0.07,
   "trades": [
@@ -167,7 +170,8 @@
       "pct": 0.93,
       "why": "трейдер вышел",
       "mae": 0.96,
-      "held_h": 2.0
+      "held_h": 2.0,
+      "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
     },
     {
       "coin": "ETH",
@@ -180,7 +184,8 @@
       "pct": -0.1,
       "why": "открыта",
       "mae": 0.03,
-      "held_h": 235.0
+      "held_h": 235.0,
+      "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
     }
   ],
   "active": [
@@ -195,7 +200,8 @@
       "pct": -0.1,
       "why": "открыта",
       "mae": 0.03,
-      "held_h": 235.0
+      "held_h": 235.0,
+      "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
     }
   ],
   "halves": [

@@ -36,7 +36,7 @@ TS = [
     ("    && [\"full\", \"first\", \"last\"].every((x) => stats(v[x]))", "", "итог повтора: весь период и четверти"),
     ("    && isObj(k) && Object.values(k).every(num) && num(v[\"per_day\"])", "",
      "итог повтора: пропуски и сделок в день — числа"),
-    ("  && str(v[\"why\"]);\n\nconst checkRow", "  ;\n\nconst checkRow", "сделка модели — причина выхода строкой"),
+    ("  && opt(v[\"wallet\"], str) && str(v[\"why\"]);\n\nconst checkRow", "  ;\n\nconst checkRow", "сделка модели — трейдер и причина выхода строкой"),
     ("    && arr(v[\"active\"], trade)\n", "", "открытая позиция модели — по договору"),
     ("[\"by_coin\", \"by_exit\", \"by_wallet\"]", "[\"by_coin\", \"by_exit\"]", "итог по трейдерам — по договору"),
     ("    && isObj(v[\"leaders\"]) && arr(v[\"leaders\"][\"days\"], pair) && arr(v[\"leaders\"][\"last\"], leader);", ";",
@@ -55,7 +55,8 @@ TS = [
     ("  && str(v[\"live_why\"])\n", "\n", "сверка: причина выхода бота — строка"),
     ("    && opt(v[\"venue\"], (x) => isObj(x) && str(x[\"name\"]) && nums(x, [\"coins\", \"blocked\"]))", "",
      "бумаги бэктеста — по договору"),
-    ("    && opt(s[\"impact_pct\"], num) && opt(v[\"funding\"], num)", "", "проскальзывание по размеру и фандинг — числа"),
+    ("    && opt(s[\"impact_pct\"], num) && opt(s[\"risk_pct\"], num) && opt(s[\"max_hold_h\"], num) && opt(v[\"funding\"], num)", "",
+     "проскальзывание по размеру, риск, срок и фандинг — числа"),
 ]
 PY = [
     ("    if px is None or px <= 0 or until is None:", "    if px is None or until is None:", "сервер: цена лимита — положительная"),
