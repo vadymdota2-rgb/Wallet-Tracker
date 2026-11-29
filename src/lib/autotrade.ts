@@ -30,6 +30,9 @@ const stats = (v: unknown): boolean => isObj(v) && nums(v, STATS) && (v["pf"] ==
 
 const group = (v: unknown): boolean => isObj(v) && str(v["key"]) && stats(v);
 
+const step = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);
+const funnel = (v: unknown): boolean => isObj(v) && arr(v["steps"], step) && arr(v["without"], step);
+
 const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl"]) && opt(v["hold_h"], num);
 
 const trade = (v: unknown): boolean =>
@@ -86,7 +89,7 @@ function live(v: unknown): boolean {
   return bool(v["alive"]) && num(v["heartbeat"]) && bool(v["simulated"]) && str(v["error"])
     && (v["equity"] === null || num(v["equity"]))
     && arr(v["opens"], liveOpen)
-    && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader))
+    && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader) && opt(x["funnel"], funnel))
     && arr(v["positions"], (p) => isObj(p) && str(p["instId"]) && opt(p["upl"], str))
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))

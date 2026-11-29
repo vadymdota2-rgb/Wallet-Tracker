@@ -1371,7 +1371,12 @@ export interface AtLive {
   /** Позиции бота (служба держит одну за раз). */
   opens: AtLiveOpen[];
   /** Трейдеры на сутки: кого бот копирует (по их сделкам за 30 дней); нет — ещё не отобраны. */
-  leaders?: { day: number; count: number; wallets: number; top: AtLeader[] } | null;
+  leaders?: {
+    day: number; count: number; wallets: number; top: AtLeader[];
+    /** Отбор по шагам: [правило, сколько кошельков прошло его и все прежние] и
+     *  [правило «залётных», сколько было бы отобрано без него одного]. */
+    funnel?: { steps: [string, number][]; without: [string, number][] };
+  } | null;
   /** Позиции счёта (ручные владельца — все, кроме позиций бота). */
   positions: { instId: string; upl?: string }[];
   last_skip?: { coin: string; side: number; why: string; at: number } | null;

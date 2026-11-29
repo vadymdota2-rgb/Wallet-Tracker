@@ -114,6 +114,20 @@ class ModuleFilesTest(unittest.TestCase):
         got = at.live(self.data)["leaders"]
         self.assertEqual(got, {"day": 86_400_000, "count": 1, "wallets": 9,
                                "top": [{"wallet": "0x" + "a" * 64, "trades": 12.0, "wins": 11.0, "pnl": 5.5}]})
+        funnel = {"steps": [["все", 9], ["x" * 100, 3.0], [1, 2], ["мусор", "2"], ["три", 1, 2], "x", ["nan", float("nan")]],
+                  "without": [["без ликвидаций", 2]]}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": [], "funnel": funnel}}, f)
+        self.assertEqual(at.live(self.data)["leaders"]["funnel"],
+                         {"steps": [["все", 9], ["x" * 80, 3]], "without": [["без ликвидаций", 2]]},
+                         "отбор по шагам — только [название, число]")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": [], "funnel": [1]}}, f)
+        self.assertNotIn("funnel", at.live(self.data)["leaders"], "испорченный — без него")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": [],
+                                                   "funnel": {"steps": [["a", i] for i in range(20)]}}}, f)
+        self.assertEqual(at.live(self.data)["leaders"]["funnel"], {"steps": [["a", i] for i in range(12)], "without": []})
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
         self.assertIsNone(at.live(self.data)["leaders"])

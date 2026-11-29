@@ -154,6 +154,22 @@ def _open(v: Any) -> dict[str, Any] | None:
     return out
 
 
+def _funnel(v: Any) -> dict[str, list[list[Any]]] | None:
+    """Отбор по шагам (служба: core.trader_funnel) — [правило, кошельков]
+    по шагам и без одного правила «залётных»; мусорные строки — без них."""
+    if not isinstance(v, dict):
+        return None
+    out: dict[str, list[list[Any]]] = {}
+    for k in ("steps", "without"):
+        rows = []
+        for x in _list(v.get(k))[:12]:
+            n = _f(x[1]) if isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) else None
+            if n is not None:
+                rows.append([x[0][:80], int(n)])
+        out[k] = rows
+    return out
+
+
 def _leaders(v: Any) -> dict[str, Any] | None:
     """Трейдеры на сутки (служба: refresh_leaders) — по договору (AtLive.leaders) или ничего."""
     if not isinstance(v, dict):
@@ -169,7 +185,8 @@ def _leaders(v: Any) -> dict[str, Any] | None:
         if all(x is not None for x in nums.values()):
             hold = _f(w.get("hold_h"))   # самая долгая его позиция за 30 дней, ч
             top.append({"wallet": w["wallet"][:66], **nums, **({"hold_h": hold} if hold is not None else {})})
-    return {**{k: int(x or 0) for k, x in head.items()}, "top": top}
+    funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
+    return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {})}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:

@@ -226,6 +226,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет/).isVisible());
     // Трейдеры на сутки.
     assert.ok(await screen.getByText("Трейдеры на сутки: 2 из 840").isVisible());
+    // Отбор по шагам — какое правило сколько отсеяло.
+    assert.ok(await screen.getByText("Отбор трейдеров по шагам").isVisible());
+    assert.ok(await screen.getByText("винрейт от 80 %", { exact: true }).isVisible());
+    assert.ok(await screen.getByText("Без правила «закрытия в 5 разных днях»").isVisible());
+    assert.ok(await screen.getByText("столько было бы трейдеров, если снять только его").first().isVisible());
     assert.ok(await screen.getByText("Трейдеров для копирования", { exact: true }).isVisible(), "сколько трейдеров — строкой у бота");
     assert.ok(await screen.getByText(/винрейт от 80 %, 5–200 сделок за 30 дней, торгуют от 14 дней в 5 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, каждая позиция закрыта полностью в течение суток — из 840 трейдеров с закрытиями/).isVisible());
     assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 14 \(100%\) · самая долгая позиция 6.5 ч/).first().isVisible());

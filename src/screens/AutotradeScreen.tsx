@@ -291,6 +291,21 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
       </Card>
 
       {l.leaders ? <Leaders title={`Трейдеры на сутки: ${l.leaders.count} из ${l.leaders.wallets}`} rows={l.leaders.top} /> : null}
+      {l.leaders?.funnel?.steps.length ? (
+        <>
+          <SectionTitle>Отбор трейдеров по шагам</SectionTitle>
+          <Card pad={false}>
+            {l.leaders.funnel.steps.map(([name, n], i) => (
+              <Row key={name} title={name} value={String(n)}
+                   sub={i === 0 ? "за 30 дней до начала суток" : "осталось после этого правила и всех выше"} />
+            ))}
+            {l.leaders.funnel.without.map(([name, n]) => (
+              <Row key={`без ${name}`} title={`Без правила «${name}»`} value={String(n)}
+                   sub="столько было бы трейдеров, если снять только его" />
+            ))}
+          </Card>
+        </>
+      ) : null}
 
       <SectionTitle>Статистика реальной торговли</SectionTitle>
       <Card pad={false}>
