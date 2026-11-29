@@ -1217,7 +1217,7 @@ export interface AtTrade {
   px_out: number;
   usd: number;
   pct: number;
-  /** «трейдер вышел», «дольше суток», «трейдер ликвидирован», «ликвидация» (наша) или «открыта» (на конец данных). */
+  /** «трейдер вышел», «трейдер ликвидирован», «ликвидация» (наша) или «открыта» (на конец данных). */
   why: string;
   mae: number;
   held_h: number;
@@ -1282,8 +1282,6 @@ export interface AtSummary {
             fee_taker_pct: number; slippage_pct: number;
             /** Влияние размера: + до столько % × √(объём / оборот минуты); нет у прежних итогов. */
             impact_pct?: number;
-            /** При его ликвидации теряем не больше столько % капитала; держим не дольше столько часов. */
-            risk_pct?: number; max_hold_h?: number;
             /** Изолированная маржа (с 29.11.2026): позиций сразу — до max_open, плечо — его, не выше leverage. */
             max_open?: number; margin_mode?: string;
             /** Комиссия мейкера — доливы и частичные закрытия лимитом (с 29.11.2026). */
@@ -1346,7 +1344,7 @@ export interface AtLiveOpen {
   margin_pct?: number;
   /** Плечо позиции (его, не выше 10×). */
   lev?: number;
-  /** Режим маржи: «isolated» — новые копии; «cross» — позиции прежних версий. */
+  /** Режим маржи: «isolated» — копии; «cross» — позиции, открытые до изолированной маржи. */
   td?: string;
   /** Трейдер, которого копируем; нет — позиция подхвачена без записи (закрыть самому). */
   wallet?: string;
@@ -1374,7 +1372,7 @@ export interface AtLive {
   simulated: boolean;
   error: string;
   equity: number | null;
-  /** Позиции бота (служба держит одну за раз). */
+  /** Позиции бота (новых — до 3 сразу). */
   opens: AtLiveOpen[];
   /** Трейдеры на сутки: кого бот копирует (по их сделкам за 30 дней); нет — ещё не отобраны. */
   leaders?: {
@@ -1390,8 +1388,8 @@ export interface AtLive {
   blocked?: string[];
   /** Запрет ключу OKX (например, 50124 — рынок фьючерсов закрыт ключу): ордера не проходят. */
   key_problem?: string;
-  /** Ордер входа (IOC с границей) — исполнение проверяется до until, потом снимается. */
-  pending?: { inst: string; side: number; px: number; until: number } | null;
+  /** Ордер входа (рыночный) отправлен в at по цене OKX около px — исполнение проверяется. */
+  pending?: { inst: string; side: number; px: number; at: number } | null;
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
   skips_24h?: Record<string, number>;
   events: string[];

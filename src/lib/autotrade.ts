@@ -60,7 +60,7 @@ function summary(v: unknown): boolean {
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
     && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slippage_pct"])
-    && opt(s["impact_pct"], num) && opt(s["risk_pct"], num) && opt(s["max_hold_h"], num) && opt(v["funding"], num)
+    && opt(s["impact_pct"], num) && opt(v["funding"], num)
     && opt(s["max_open"], num) && opt(s["margin_mode"], str) && opt(s["fee_maker_pct"], num)
     && opt(v["venue"], (x) => isObj(x) && str(x["name"]) && nums(x, ["coins", "blocked"]))
     && opt(v["check"], check)
@@ -96,7 +96,7 @@ function live(v: unknown): boolean {
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))
     && opt(v["key_problem"], str) && opt(v["skips_24h"], (k) => isObj(k) && Object.values(k).every(num))
-    && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "until"]))
+    && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "at"]))
     && arr(v["events"], str)
     && isObj(s) && nums(s, ["trades", "win_pct", "net", "avg_win", "avg_loss", "max_dd", "per_day", "fees", "funding"])
     && (s["pf"] === null || num(s["pf"]))
@@ -137,7 +137,7 @@ export const SKIP_LABELS: Record<string, string> = {
   whale_out: "трейдер уже закрыл позицию",
   chase: "цена хуже 0,2 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
-  own_open: "у бота уже позиция",
+  own_open: "у бота уже 3 позиции",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",
   unverified: "позиции на счёте не проверены",
@@ -149,7 +149,6 @@ export const SKIP_LABELS: Record<string, string> = {
   other_asset: "другой актив на OKX",
   no_equity: "капитал 0",
   bad_params: "неверные параметры бумаги",
-  tick: "шаг цены слишком крупный",
   min_size: "меньше минимального ордера",
   rejected: "ордер отклонён",
   missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
@@ -157,6 +156,6 @@ export const SKIP_LABELS: Record<string, string> = {
   entered: "вошли",
 };
 
-/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · у бота уже позиция — 2». */
+/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · у бота уже 3 позиции — 2». */
 export const skipsLine = (k: Record<string, number>): string =>
   Object.entries(k).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${SKIP_LABELS[c] ?? c} — ${n}`).join(" · ");

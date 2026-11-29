@@ -118,8 +118,8 @@
  "pending": {
   "inst": "SOL-USDT-SWAP",
   "side": 1,
-  "px": 150.12,
-  "until": 1795000200000
+  "px": 150.1,
+  "at": 1794999900000
  },
  "skips_24h": {
   "own_open": 4,

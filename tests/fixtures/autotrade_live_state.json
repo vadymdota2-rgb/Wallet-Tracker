@@ -77,17 +77,21 @@
   "coin": "SOL",
   "side": 1,
   "ref_px": 150.2,
-  "limit": "150.12",
   "last": 150.1,
-  "until": 1795000200000,
   "ordered": "33.3",
   "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
   "margin_frac": 0.2,
   "copy": {
    "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
    "his0": 500000000,
-   "liq": 137.0
-  }
+   "his_now": 500000000,
+   "ts": 1794999890000,
+   "tid": 77,
+   "lev": 5,
+   "acct": 9000000000000,
+   "px": 150.2
+  },
+  "lev": 5
  },
  "leaders": {
   "day": 1794960000000,

@@ -254,33 +254,30 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual(("mark" in got, "lev" in got, "wallet" in got, "td" in got, got["upl"]), (False, False, False, False, 1.0))
 
     def test_bot_positions(self):
-        """Позиции бота (opens): испорченная — не в ответ, больше трёх — нет;
-        одна позиция прежней версии (open) и её пауза — не позиции и не во вкладку."""
+        """Позиции бота (opens): испорченная — не в ответ; больше 12 записей
+        (OPENS_KEEP службы) — нет."""
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
         op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0}
-        many = [{**op, "coin": c, "inst": f"{c}-USDT-SWAP"} for c in ("BTC", "ETH", "SOL", "DOGE")]
-        for st, want in (({"opens": [*many[:1], {"coin": "X"}, {**op, "size": "1"}, *many[1:]]}, ["BTC", "ETH", "SOL"]),
-                         ({"opens": many[:1]}, ["BTC"]), ({"open": op, "pause_until": 10**13}, []),
-                         ({"opens": "мусор", "open": op}, []), ({}, [])):
+        coins = [f"C{i}" for i in range(14)]
+        many = [{**op, "coin": c, "inst": f"{c}-USDT-SWAP"} for c in coins]
+        for st, want in (({"opens": [*many[:1], {"coin": "X"}, {**op, "size": "1"}, *many[1:]]}, coins[:12]),
+                         ({"opens": many[:3]}, coins[:3]), ({"opens": "мусор"}, []), ({}, [])):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, **st}, f)
             got = at.live(self.data, now=1)
             self.assertEqual([o["coin"] for o in got["opens"]], want, st)
-            self.assertNotIn("open", got)
-            self.assertNotIn("pause_until", got)
 
-    def test_pending_entry_limit(self):
-        """Лимит входа ждёт исполнения — во вкладку бумага, сторона, цена и
-        до когда; запись прежней версии (без лимита) или мусор — нет."""
+    def test_pending_entry(self):
+        """Рыночный ордер входа ещё проверяется — во вкладку бумага, сторона,
+        цена OKX на решении и когда отправлен; мусор — нет."""
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
-        e = {"inst": "SOL-USDT-SWAP", "side": -1, "limit": "150.5", "until": 1_800_000, "cl": "wtin1", "wallets": {"0xa": 1}}
-        for ent, want in ((e, {"inst": "SOL-USDT-SWAP", "side": -1, "px": 150.5, "until": 1_800_000}),
-                          ({**e, "limit": 150.5}, {"inst": "SOL-USDT-SWAP", "side": -1, "px": 150.5, "until": 1_800_000}),
-                          ({**e, "limit": None}, None), ({**e, "limit": "abc"}, None), ({**e, "limit": "nan"}, None),
-                          ({**e, "side": 2}, None), ({**e, "until": "x"}, None),
-                          ({**e, "inst": 5}, None), ({**e, "limit": "-1"}, None), ("мусор", None)):
+        e = {"inst": "SOL-USDT-SWAP", "side": -1, "last": 150.5, "at": 1_800_000, "cl": "wtin1", "ordered": "3", "copy": {}}
+        for ent, want in ((e, {"inst": "SOL-USDT-SWAP", "side": -1, "px": 150.5, "at": 1_800_000}),
+                          ({**e, "last": None}, None), ({**e, "last": "150.5"}, None), ({**e, "last": float("nan")}, None),
+                          ({**e, "side": 2}, None), ({**e, "at": "x"}, None),
+                          ({**e, "inst": 5}, None), ({**e, "last": -1}, None), ({**e, "last": 0}, None), ("мусор", None)):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, "entering": ent}, f)
             self.assertEqual(at.live(self.data, now=1)["pending"], want, ent)

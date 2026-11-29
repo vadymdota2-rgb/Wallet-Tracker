@@ -10,9 +10,8 @@ API сам ничего не считает и не торгует. Всё де�
 (``<WhaleScanner>/tools/autotrade_live.py``) — со своими ключами OKX и своим
 пределом памяти:
 - реальная торговля на OKX;
-- бэктест — ночью и по кнопке «Пересчитать сейчас». Раньше он шёл внутри
-  API и вместе с ней не помещался в её предел памяти (1,5 ГБ): ядро убивало
-  всю службу API (oom-kill) — приложение не отвечало.
+- бэктест — ночью и по кнопке «Пересчитать сейчас» (в пределе памяти
+  службы, не API).
 
 API только пишет в каталог модуля выбор владельца (switch.json — «Старт»/
 «Стоп») и запрос на пересчёт (run.request), а читает оттуда состояние
@@ -147,7 +146,7 @@ def _open(v: Any) -> dict[str, Any] | None:
         if x is not None:
             out[k] = x
     if v.get("td") in ("isolated", "cross"):
-        out["td"] = v["td"]                   # режим маржи позиции (новые копии — изолированная)
+        out["td"] = v["td"]                   # режим маржи позиции (копии — изолированная)
     if isinstance(v.get("wallet"), str) and v["wallet"]:
         out["wallet"] = v["wallet"][:66]      # трейдер, которого копируем
     ex = v.get("exit")
@@ -209,18 +208,13 @@ def _trade(v: Any) -> dict[str, Any] | None:
 
 def _pending(e: Any) -> dict[str, Any] | None:
     """Ордер входа (рыночный), исполнение которого ещё проверяется:
-    бумага, сторона, граница, до когда; запись без границы или мусор — None."""
+    бумага, сторона, цена OKX на решении, когда отправлен; мусор — None."""
     if not isinstance(e, dict) or not isinstance(e.get("inst"), str) or _side(e.get("side")) is None:
         return None
-    lim = e.get("limit")  # служба пишет цену лимита строкой (как в ордере)
-    try:
-        px = _f(float(lim)) if isinstance(lim, str) else _f(lim)
-    except ValueError:
+    px, at = _f(e.get("last")), _f(e.get("at"))
+    if px is None or px <= 0 or at is None:
         return None
-    until = _f(e.get("until"))
-    if px is None or px <= 0 or until is None:
-        return None
-    return {"inst": e["inst"], "side": _side(e.get("side")), "px": px, "until": int(until)}
+    return {"inst": e["inst"], "side": _side(e.get("side")), "px": px, "at": int(at)}
 
 
 def _skips(raw: Any, now_ms: int) -> dict[str, int]:
@@ -297,8 +291,8 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     key_problem = kp["why"] if isinstance(kp, dict) and isinstance(kp.get("why"), str) else ""
     pend = _pending(st.get("entering"))
     skips = _skips(st.get("skips"), now_ms)
-    # Свои позиции бота (служба держит одну; больше трёх во вкладку не идёт).
-    opens = [x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None][:3]
+    # Свои позиции бота: новых — до 3 (MAX_OPEN службы), записей всего — до 12 (OPENS_KEEP).
+    opens = [x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None][:12]
     fees = sum(t.get("fee", 0.0) for t in trades)
     funding = sum(t.get("funding", 0.0) for t in trades)
     return {
