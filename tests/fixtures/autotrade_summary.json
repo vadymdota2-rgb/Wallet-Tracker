@@ -14,11 +14,11 @@
     "deposit": 124.83,
     "deposit_end": 125.94,
     "leverage": 10,
-    "max_margin_pct": 100.0,
+    "max_margin_pct": 95.0,
     "fee_taker_pct": 0.05,
     "slippage_pct": 0.05,
     "impact_pct": 0.5,
-    "max_open": 10,
+    "max_open": 3,
     "margin_mode": "isolated"
   },
   "data": {
