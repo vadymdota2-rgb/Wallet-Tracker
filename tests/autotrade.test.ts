@@ -14,13 +14,14 @@ test("образцы — годный ответ", () => {
   assert.ok(validAutotrade(GOOD));
   assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
-  for (const old of [{ full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } }, { venue: undefined },
+  for (const old of [{ full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } },
+    { venue: { name: "eea", coins: 38, blocked: 1 } }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_maker_pct: 0.02 } },
     { funding: undefined }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: undefined } },
     { trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: undefined }] },
     { leaders: { ...(SUMMARY["leaders"] as Record<string, unknown>), last: [{ wallet: "0xa", trades: 5, wins: 5, pnl: 1 }] } },
     { check: { live: 0 } }, { calibration: { delay_s: 15 } }]) {
     assert.equal(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, ...old } }), false,
-      `итог прежней версии (со сверкой и калибровкой — повтор бота, а не копия всех сделок) — нет: ${Object.keys(old)}`);
+      `итог прежней версии (сверка, калибровка, свечи и бумаги OKX, мейкер) — нет: ${Object.keys(old)}`);
   }
   assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
@@ -41,7 +42,6 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_taker_pct: "0.05" } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), margin_mode: 1 } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_maker_pct: "0.02" } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", "840"]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [[1, 840]], without: [] } } } },
@@ -70,8 +70,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, last: [{ wallet: 1 }] } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), max_margin_pct: "90" } } },
     { ...GOOD, backtest: { ...SUMMARY, funding: "0.12" } },
-    { ...GOOD, backtest: { ...SUMMARY, trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: 5 }] } }, { ...GOOD, backtest: { ...SUMMARY, venue: { name: 1, coins: 1, blocked: 0 } } },
-    { ...GOOD, backtest: { ...SUMMARY, venue: { name: "eea", coins: "38", blocked: 0 } } },
+    { ...GOOD, backtest: { ...SUMMARY, trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: 5 }] } },
     { ...GOOD, progress: 40 },
     { ...GOOD, backtest: { ...SUMMARY, skips: { own_open: "1" } } },
     { ...GOOD, backtest: { ...SUMMARY, last: null } }, { ...GOOD, backtest: { ...SUMMARY, active: [{}] } },

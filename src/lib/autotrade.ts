@@ -40,19 +40,19 @@ const trade = (v: unknown): boolean =>
   && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
   && str(v["wallet"]) && str(v["why"]);
 
-/** Итог бэктеста «копия всех сделок отобранных трейдеров» (WhaleScanner/tools/autotrade_replay.py).
- *  Итог прежних версий (на сервере мог остаться в latest/) сюда не проходит — вкладка покажет
- *  «итога ещё нет» до пересчёта (ночью или кнопкой). */
+/** Итог бэктеста «сделки отобранных трейдеров из базы на нашей модели» (WhaleScanner/tools/autotrade_replay.py).
+ *  Итог прежних версий (на сервере мог остаться в latest/: со сверкой, калибровкой, свечами OKX —
+ *  venue, мейкером — fee_maker_pct) сюда не проходит — вкладка покажет «итога ещё нет» до пересчёта. */
 function summary(v: unknown): boolean {
   if (!isObj(v)) return false;
   const c = v["criteria"], p = v["period"], s = v["sizing"], d = v["data"], k = v["skips"];
   return num(v["generated_at"]) && bool(v["verdict"])
     && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
     && isObj(p) && nums(p, ["from", "to"])
-    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "fee_maker_pct",
-      "slot_pct"]) && str(s["margin_mode"]) && v["check"] === undefined && v["calibration"] === undefined
+    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slot_pct"])
+    && str(s["margin_mode"]) && s["fee_maker_pct"] === undefined
+    && v["check"] === undefined && v["calibration"] === undefined && v["venue"] === undefined
     && num(v["funding"])
-    && isObj(v["venue"]) && str(v["venue"]["name"]) && nums(v["venue"], ["coins", "blocked"])
     && isObj(d) && nums(d, ["signals", "requests", "errors"])
     && ["full", "first", "last"].every((x) => stats(v[x]))
     && arr(v["equity"], pair)

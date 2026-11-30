@@ -1235,7 +1235,7 @@ export interface AtLeader {
   hold_h: number;
 }
 
-/** Итог бэктеста: копия всех сделок отобранных трейдеров по их ценам (WhaleScanner/tools/autotrade_replay.py). */
+/** Итог бэктеста: сделки отобранных трейдеров из базы на нашей модели (WhaleScanner/tools/autotrade_replay.py). */
 export interface AtSummary {
   generated_at: number;
   verdict: boolean;
@@ -1243,16 +1243,15 @@ export interface AtSummary {
   criteria: { pf_ge: number; trades_ge: number; max_dd_le: number };
   period: { from: number; to: number };
   sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
-            /** Комиссия OKX: вход и выход — тейкер, подстройки — мейкер, %. */
-            fee_taker_pct: number; fee_maker_pct: number;
-            /** Каждая копия — в своём стойле (slot_pct % капитала), позиций — сколько угодно; плечо — не выше
+            /** Комиссия OKX: каждая наша сделка — тейкер, % за сторону. */
+            fee_taker_pct: number;
+            /** У каждого трейдера — своё стойло (slot_pct % капитала), все его позиции — в нём; плечо — не выше
              *  leverage; доливы — до max_margin_pct % стойла; margin_mode — режим маржи трейдеров (cross — его
              *  капитал — наше стойло; isolated — его доля капитала). */
             margin_mode: string; slot_pct: number };
   /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах). */
   funding: number;
-  /** Бумаги: как у счёта (eea — XPERP, global — USDT-SWAP) или все (all); сколько и сколько исключено OKX. */
-  venue: { name: string; coins: number; blocked: number };
+  /** Сигналы — его новые позиции; запросы к OKX и сбои — только ставки фандинга. */
   data: { signals: number; requests: number; errors: number };
   /** Весь период, первые 3/4 и последняя 1/4. */
   full: AtStats;

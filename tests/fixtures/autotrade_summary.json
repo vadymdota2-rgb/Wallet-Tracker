@@ -17,7 +17,6 @@
     "max_margin_pct": 95.0,
     "fee_taker_pct": 0.05,
     "margin_mode": "cross",
-    "fee_maker_pct": 0.02,
     "slot_pct": 33.33
   },
   "data": {
@@ -247,10 +246,5 @@
       }
     ]
   },
-  "funding": 0.12,
-  "venue": {
-    "name": "eea",
-    "coins": 38,
-    "blocked": 1
-  }
+  "funding": 0.12
 }
