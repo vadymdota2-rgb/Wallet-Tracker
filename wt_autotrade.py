@@ -380,7 +380,7 @@ def stop_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
 
 # ── счета друзей ─────────────────────────────────────────────────────────────
 
-ACCOUNTS_MAX = 10   # как в службе (autotrade_live.ACCOUNTS_MAX)
+ACCOUNTS_MAX = 500   # как в службе (autotrade_live.ACCOUNTS_MAX; правило владельца 01.12.2026)
 _ACC_ID = re.compile(r"[0-9a-f]{8}")
 _KEY_FIELDS = ("key", "secret", "passphrase")
 
@@ -408,21 +408,43 @@ def _home(data_dir: str, acc: str) -> str:
     return os.path.join(data_dir, "accounts", acc)
 
 
-def accounts(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
+def _brief(home: str, now_ms: int) -> dict[str, Any]:
+    """Коротко о счёте друга — только state.json и итог trades.jsonl (до 500
+    счетов на каждый показ вкладки — без разбора всего состояния)."""
+    try:
+        with open(os.path.join(home, "live", "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = None
+    if not isinstance(st, dict):
+        return {"alive": False, "equity": None, "opens": 0, "trades": 0, "net": 0.0, "error": "", "simulated": False}
+    n, net = 0, 0.0
+    try:
+        with open(os.path.join(home, "live", "trades.jsonl"), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    t = json.loads(line)
+                except ValueError:
+                    continue
+                pnl = _f(t.get("pnl")) if isinstance(t, dict) else None
+                if pnl is not None:
+                    n, net = n + 1, net + pnl
+    except OSError:
+        pass
+    beat = _i(st.get("heartbeat"))
+    return {"alive": bool(beat) and now_ms - beat < 120_000, "equity": _f(st.get("equity")),
+            "opens": len([x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None]),
+            "trades": n, "net": round(net, 2), "error": str(st.get("error") or "")[:300],
+            "simulated": st.get("simulated") is True}
+
+
+def accounts(data_dir: str = DATA_DIR, now: float | None = None) -> list[dict[str, Any]]:
     """Счета друзей для вкладки: имя, включён ли, на связи ли служба по нему,
     капитал, позиций бота, итог закрытых сделок и ошибка (ключ не принят и т.п.).
     Ключей здесь нет."""
-    out: list[dict[str, Any]] = []
-    for r in _registry(data_dir):
-        home = _home(data_dir, r["id"])
-        lv = live(home)
-        st = lv["stats"] if lv else {}
-        out.append({"id": r["id"], "name": r["name"], "on": is_on(home),
-                    "alive": bool(lv and lv["alive"]), "equity": lv["equity"] if lv else None,
-                    "opens": len(lv["opens"]) if lv else 0, "trades": int(st.get("trades", 0)),
-                    "net": float(st.get("net", 0.0)), "error": lv["error"] if lv else "",
-                    "simulated": bool(lv and lv["simulated"])})
-    return out
+    now_ms = int((now if now is not None else time.time()) * 1000)
+    return [{"id": r["id"], "name": r["name"], "on": is_on(_home(data_dir, r["id"])),
+             **_brief(_home(data_dir, r["id"]), now_ms)} for r in _registry(data_dir)]
 
 
 def _key_of(body: dict[str, Any]) -> dict[str, str] | None:
@@ -508,8 +530,7 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
     if not any(r["id"] == acc for r in rows):
         return {"ok": False, "error": "not_found"}
     home = _home(data_dir, str(acc))
-    lv = live(home)
-    if is_on(home) or (lv and lv["opens"]):
+    if is_on(home) or _brief(home, 0)["opens"]:
         return {"ok": False, "error": "busy"}
     try:
         _save_registry(data_dir, [r for r in rows if r["id"] != acc])
@@ -518,4 +539,14 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
         print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
         return {"ok": False, "error": "no_write"}
     print(f"[AUTO] счёт друга {acc} удалён (владелец)", flush=True)
+    return status(data_dir)
+
+
+def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """«Старт всем»/«Стоп всем» друзьям (свой счёт — своей кнопкой)."""
+    for r in _registry(data_dir):
+        why = _try_set(on, _home(data_dir, r["id"]))
+        if why:
+            return why
+    print(f"[AUTO] все счета друзей: {'старт' if on else 'стоп'} (владелец)", flush=True)
     return status(data_dir)

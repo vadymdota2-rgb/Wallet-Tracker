@@ -308,7 +308,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
 const ACCOUNT_ERRORS: Record<string, string> = {
   bad_name: "Имя — от 1 до 40 знаков",
   bad_key: "Ключ: три поля, латиница без пробелов, до 128 знаков",
-  too_many: "Счетов друзей — не больше 10",
+  too_many: "Счетов друзей — не больше 500",
   not_found: "Такого счёта уже нет — обновите вкладку",
   busy: "Сначала «Стоп» и дождитесь, пока бот закроет позиции на его счёте",
   no_write: "Сервер не может сохранить: нет записи в каталог модуля",
@@ -329,11 +329,17 @@ function KeyFields({ value, set }: { value: Record<string, string>; set: (v: Rec
 
 /** Счета друзей (правило владельца 01.12.2026): те же сделки от капитала каждого;
  *  у каждого свой «Старт»/«Стоп»; ключи вписывает владелец, друзья вкладку не видят. */
+const FRIENDS_MAX = 500;   // как на сервере (wt_autotrade.ACCOUNTS_MAX)
+const FRIENDS_PAGE = 30;   // показываем по 30: до 500 строк с кнопками — не разом
+
 function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeReply) => void }) {
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [rekey, setRekey] = useState<string>("");
   const [busy, setBusy] = useState(false);
-  const send = (op: "add" | "key" | "start" | "stop" | "remove", body: Record<string, string>, done: string) => {
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(FRIENDS_PAGE);
+  const send = (op: "add" | "key" | "start" | "stop" | "remove" | "start_all" | "stop_all", body: Record<string, string>,
+                done: string) => {
     setBusy(true);
     void autotradeAccount(op, body).then((r) => {
       setBusy(false);
@@ -349,12 +355,36 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
     });
   };
   const keyOk = (v: Record<string, string>) => ["key", "secret", "passphrase"].every((f) => (v[f] ?? "").length > 0);
+  const q = find.trim().toLowerCase();
+  const hits = q ? list.filter((a) => a.name.toLowerCase().includes(q)) : list;
+  const on = list.filter((a) => a.on).length;
+  const bad = list.filter((a) => a.error).length;
+  const total = list.reduce((x, a) => x + a.net, 0);
+  const equity = list.reduce((x, a) => x + (a.equity ?? 0), 0);
   return (
     <>
       <SectionTitle>Счета друзей</SectionTitle>
       <Card>
-        {list.length ? null : <Row title="Друзей нет" wrap sub="Добавьте ключ OKX друга — бот будет делать на его счёте те же сделки от его капитала" />}
-        {list.map((a) => (
+        {list.length ? (
+          <>
+            <Row title={`Друзей: ${list.length}`} value={`включено ${on}`} {...(on ? { tone: "up" as const } : {})} wrap
+                 sub={`капитал ${usd(equity)} · итог ${usd(total, true)}${bad ? ` · с ошибкой ${bad}` : ""}`} />
+            <div className="at-switch">
+              <Action kind="primary" disabled={busy || on === list.length}
+                      onClick={() => { if (window.confirm(`Включить торговлю всем друзьям (${list.length})?`)) send("start_all", {}, "Включено всем друзьям"); }}>
+                Старт всем
+              </Action>
+              <Action kind="danger" disabled={busy || on === 0}
+                      onClick={() => send("stop_all", {}, "Остановлено всем друзьям")}>Стоп всем</Action>
+            </div>
+            {list.length > 8 ? (
+              <input className="find" placeholder="Поиск по имени" aria-label="Поиск друга" value={find}
+                     onChange={(e) => { setFind(e.target.value); setShown(FRIENDS_PAGE); }} />
+            ) : null}
+          </>
+        ) : <Row title="Друзей нет" wrap sub="Добавьте ключ OKX друга — бот будет делать на его счёте те же сделки от его капитала" />}
+        {q && !hits.length ? <Row title="Никого не нашли" sub={`по «${find.trim()}»`} /> : null}
+        {hits.slice(0, shown).map((a) => (
           <div key={a.id} className="at-acc">
             <Row title={a.name} value={a.on ? "Включён" : "Остановлен"} tone={a.on ? "up" : "dn"} wrap
                  sub={a.error ? a.error
@@ -383,6 +413,11 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
             )}
           </div>
         ))}
+        {hits.length > shown ? (
+          <Action kind="ghost" onClick={() => setShown((n) => n + FRIENDS_PAGE)}>
+            {`Показать ещё (${hits.length - shown})`}
+          </Action>
+        ) : null}
         {form && !rekey ? (
           <>
             <input className="find" placeholder="Имя друга" aria-label="Имя друга" maxLength={40}
@@ -395,7 +430,7 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
               Сохранить
             </Action>
           </>
-        ) : list.length < 10 ? (
+        ) : list.length < FRIENDS_MAX ? (
           <Action kind="ghost" disabled={busy} onClick={() => { setRekey(""); setForm({}); }}>Добавить друга</Action>
         ) : null}
       </Card>

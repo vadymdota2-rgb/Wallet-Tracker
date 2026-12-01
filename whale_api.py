@@ -17459,7 +17459,9 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/owner/autotrade/accounts/key": lambda b: autotrade.account_key(b),
                         "/api/owner/autotrade/accounts/start": lambda b: autotrade.account_switch(b, True),
                         "/api/owner/autotrade/accounts/stop": lambda b: autotrade.account_switch(b, False),
-                        "/api/owner/autotrade/accounts/remove": lambda b: autotrade.account_remove(b)}.get(path)
+                        "/api/owner/autotrade/accounts/remove": lambda b: autotrade.account_remove(b),
+                        "/api/owner/autotrade/accounts/start_all": lambda _b: autotrade.account_switch_all(True),
+                        "/api/owner/autotrade/accounts/stop_all": lambda _b: autotrade.account_switch_all(False)}.get(path)
             if acct_cmd:
                 if _owner_or_404(self, chat, path):
                     self._json(200, acct_cmd(body))

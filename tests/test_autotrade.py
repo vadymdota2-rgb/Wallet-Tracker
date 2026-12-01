@@ -85,14 +85,18 @@ class OwnerOnlyTest(unittest.TestCase):
         """Счета друзей — только владельцу (чужим — 404 без вызова); ключ из
         тела — в функцию модуля, но не в журнал и не в ответ."""
         key = {"name": "Саша", "key": "AK-very-secret", "secret": "SK-very-secret", "passphrase": "PP-very-secret"}
-        for op in ("add", "key", "start", "stop", "remove"):
-            fn = {"add": "account_add", "key": "account_key", "remove": "account_remove"}.get(op, "account_switch")
+        for op in ("add", "key", "start", "stop", "remove", "start_all", "stop_all"):
+            fn = {"add": "account_add", "key": "account_key", "remove": "account_remove",
+                  "start_all": "account_switch_all", "stop_all": "account_switch_all"}.get(op, "account_switch")
             with mock.patch.object(api.autotrade, fn, return_value={"ok": True, "accounts": []}) as call:
                 code, body, log = request("POST", f"/api/owner/autotrade/accounts/{op}", "123", json.dumps(key).encode())
                 self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0), op)
                 code, body, log = request("POST", f"/api/owner/autotrade/accounts/{op}", OWNER, json.dumps(key).encode())
                 self.assertEqual((code, body, call.call_count), (200, {"ok": True, "accounts": []}, 1), op)
-                self.assertEqual(call.call_args.args[0], key, op)
+                if op.endswith("_all"):
+                    self.assertEqual(call.call_args.args, (op == "start_all",), op)
+                else:
+                    self.assertEqual(call.call_args.args[0], key, op)
                 if op in ("start", "stop"):
                     self.assertEqual(call.call_args.args[1], op == "start")
             self.assertNotIn("very-secret", log)
@@ -412,8 +416,11 @@ class ModuleFilesTest(unittest.TestCase):
                 json.dump({"heartbeat": 1, "equity": 512.5, "simulated": True, "error": "",
                            "opens": [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 1.0,
                                       "size": 1.0, "notional": 1.0}]}, f)
+            with open(os.path.join(home, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
+                f.write('{"pnl": 12.5}\n{мусор\n{"pnl": "x"}\n[1]\n{"pnl": -2.25}\n')
             got = at.accounts(self.data)[0]
-            self.assertEqual((got["equity"], got["opens"], got["simulated"]), (512.5, 1, True))
+            self.assertEqual((got["equity"], got["opens"], got["simulated"], got["trades"], got["net"]),
+                             (512.5, 1, True, 2, 10.25), "итог — сумма годных сделок, мусор — мимо")
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "с позицией — нет")
             os.remove(os.path.join(home, "live", "state.json"))
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
@@ -422,6 +429,13 @@ class ModuleFilesTest(unittest.TestCase):
             for i in range(at.ACCOUNTS_MAX):
                 self.assertTrue(at.account_add({"name": f"n{i}", **key}, self.data)["ok"])
             self.assertEqual(at.account_add({"name": "лишний", **key}, self.data)["error"], "too_many")
+            self.assertEqual(at.ACCOUNTS_MAX, 500)
+            got = at.account_switch_all(True, self.data)["accounts"]
+            self.assertEqual((len(got), all(a["on"] for a in got)), (500, True), "«Старт всем»")
+            self.assertTrue(at.is_on(self.data), "свой счёт — своей кнопкой (не тронут)")
+            at.stop_cmd(self.data)
+            self.assertFalse(any(a["on"] for a in at.account_switch_all(False, self.data)["accounts"]))
+            self.assertFalse(at.is_on(self.data))
         with open(os.path.join(self.data, "accounts.json"), "w", encoding="utf-8") as f:
             f.write("{мусор")
         self.assertEqual(at.accounts(self.data), [])

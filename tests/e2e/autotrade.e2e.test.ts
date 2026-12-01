@@ -93,6 +93,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
     if (op === "add") list.push({ id: "0f0f0f0f", name: body["name"], on: false, alive: false, equity: null, opens: 0,
       trades: 0, net: 0, error: "", simulated: false });
     for (const a of list) if (a["id"] === body["id"]) a["on"] = op === "start" ? true : op === "stop" ? false : a["on"];
+    if (op === "start_all" || op === "stop_all") for (const a of list) a["on"] = op === "start_all";
     if (op === "remove") return r.fulfill({ contentType: "application/json",
       body: '{"ok":false,"error":"busy"}' });
     o.accounts = list;
@@ -284,6 +285,34 @@ describe("закрытая вкладка «Автоторговля»", () => {
     page.once("dialog", (d) => void d.accept());
     await screen.locator(".at-acc", { hasText: "Петя" }).getByRole("button", { name: "Удалить" }).click();
     await page.getByText("Сначала «Стоп» и дождитесь").waitFor();
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("много друзей (до 500): сводка, поиск, по 30 на экран, «Старт всем»/«Стоп всем»", async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ id: i.toString(16).padStart(8, "0"), name: `Друг ${i + 1}`,
+      on: i < 5, alive: true, equity: 100, opens: 0, trades: 1, net: 1, error: i === 7 ? "ключ OKX друга не принят" : "",
+      simulated: false }));
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, accounts: many });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Друзей: 45").waitFor();
+    assert.ok(await screen.getByText("включено 5").isVisible());
+    assert.ok(await screen.getByText(/капитал \$4[.,]5K · итог \+\$45 · с ошибкой 1/).isVisible());
+    assert.equal(await screen.locator(".at-acc").count(), 30, "по 30 на экран");
+    await screen.getByRole("button", { name: "Показать ещё (15)" }).click();
+    assert.equal(await screen.locator(".at-acc").count(), 45);
+    await screen.getByLabel("Поиск друга").fill("друг 4");
+    assert.equal(await screen.locator(".at-acc").count(), 7, "«Друг 4» и «Друг 40»–«Друг 45»");
+    await screen.getByLabel("Поиск друга").fill("нет такого");
+    await screen.getByText("Никого не нашли").waitFor();
+    page.once("dialog", (d) => void d.accept());
+    await screen.getByRole("button", { name: "Старт всем" }).click();
+    await screen.getByText("включено 45").waitFor();
+    assert.ok(await screen.getByRole("button", { name: "Старт всем" }).isDisabled());
+    await screen.getByRole("button", { name: "Стоп всем" }).click();
+    await screen.getByText("включено 0").waitFor();
+    assert.ok(asked.includes("POST accounts/start_all {}") && asked.includes("POST accounts/stop_all {}"), asked.join("\n"));
     assert.deepEqual(errors, []);
     await ctx.close();
   });

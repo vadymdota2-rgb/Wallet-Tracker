@@ -64,7 +64,9 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
-    ("    if is_on(home) or (lv and lv[\"opens\"]):", "    if is_on(home):", "друг: с позициями бота — не удалить"),
+    ("    if is_on(home) or _brief(home, 0)[\"opens\"]:", "    if is_on(home):", "друг: с позициями бота — не удалить (кратко)"),
+    ("        why = _try_set(on, _home(data_dir, r[\"id\"]))", "        why = None", "друзья: «Старт всем»/«Стоп всем»"),
+    ("                if pnl is not None:\n                    n, net = n + 1, net + pnl", "                if pnl is not None:\n                    n, net = n + 1, net", "друг: итог — сумма сделок"),
     ("0 < len(v) <= 128 and v.isascii()", "0 < len(v) and v.isascii()", "друг: ключ — до 128 знаков"),
     ("    if len(rows) >= ACCOUNTS_MAX:", "    if len(rows) > ACCOUNTS_MAX:", "друг: не больше 10 счетов"),
     ("if isinstance(r, dict) and isinstance(r.get(\"id\"), str) and _ACC_ID.fullmatch(r[\"id\"])][:ACCOUNTS_MAX]", "if isinstance(r, dict) and isinstance(r.get(\"id\"), str)][:ACCOUNTS_MAX]", "друг: id — 8 hex-знаков (не путь)"),
@@ -85,7 +87,7 @@ PY = [
     ("    return v if v in (1, -1) and not isinstance(v, bool) else None\n", "    return v if isinstance(v, int) else None\n",
      "сервер: сторона — 1 или −1"),
     ("        \"alive\": bool(beat) and now_ms - beat < 120_000,", "        \"alive\": bool(beat),", "сервер: служба молчит 2 минуты — не жива"),
-    ("\"equity\": _f(st.get(\"equity\")),", "\"equity\": st.get(\"equity\"),", "сервер: капитал — число или null"),
+    ("\"error\": str(st.get(\"error\") or \"\"), \"equity\": _f(st.get(\"equity\")),", "\"error\": str(st.get(\"error\") or \"\"), \"equity\": st.get(\"equity\"),", "сервер: капитал — число или null"),
     ("if isinstance(e, str)][-20:],", "if isinstance(e, str)],", "сервер: журнал — 20 строк"),
     ("for t in trades[-50:]],", "for t in trades],", "сервер: сделки — 50 последних"),
     ("if k not in (\"fee\", \"funding\")}", "}", "сервер: в сделках — только то, что рисует вкладка"),
