@@ -278,6 +278,9 @@ export const autotradeStart = () =>
 export const autotradeStop = () =>
   call<AutotradeReply>("/api/owner/autotrade/stop", { method: "POST", body: {} }).then(checkAutotrade);
 /** «Пересчитать сейчас» — бэктест в фоне на сервере, если не идёт. */
+/** Счета друзей (владелец): ключ OKX уходит только на сервер, назад не приходит. */
+export const autotradeAccount = (op: "add" | "key" | "start" | "stop" | "remove", body: Record<string, string>) =>
+  call<AutotradeReply>(`/api/owner/autotrade/accounts/${op}`, { method: "POST", body }).then(checkAutotrade);
 export const autotradeRun = () =>
   call<{ ok: boolean; running?: boolean; started?: boolean }>("/api/owner/autotrade/run", { method: "POST", body: {} });
 export const bonusAct = (kind: string, act: "open" | "claim") =>

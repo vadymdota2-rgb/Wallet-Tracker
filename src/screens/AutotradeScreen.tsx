@@ -14,11 +14,11 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Empty, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../lib/api";
+import { autotradeAccount, autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../lib/api";
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtAccount, AtGroup, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
 
 /** Кошелёк коротко: «0x1234567890…». */
 const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
@@ -305,6 +305,104 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
   );
 }
 
+const ACCOUNT_ERRORS: Record<string, string> = {
+  bad_name: "Имя — от 1 до 40 знаков",
+  bad_key: "Ключ: три поля, латиница без пробелов, до 128 знаков",
+  too_many: "Счетов друзей — не больше 10",
+  not_found: "Такого счёта уже нет — обновите вкладку",
+  busy: "Сначала «Стоп» и дождитесь, пока бот закроет позиции на его счёте",
+  no_write: "Сервер не может сохранить: нет записи в каталог модуля",
+};
+
+/** Поля ключа OKX (права — только «Торговля»): уходят только на сервер, назад не приходят. */
+function KeyFields({ value, set }: { value: Record<string, string>; set: (v: Record<string, string>) => void }) {
+  return (
+    <>
+      {([["key", "API key"], ["secret", "Secret key"], ["passphrase", "Passphrase"]] as const).map(([f, label]) => (
+        <input key={f} className="find mono" type="password" autoComplete="off" spellCheck={false}
+               autoCapitalize="none" placeholder={label} aria-label={label} maxLength={128}
+               value={value[f] ?? ""} onChange={(e) => set({ ...value, [f]: e.target.value.trim() })} />
+      ))}
+    </>
+  );
+}
+
+/** Счета друзей (правило владельца 01.12.2026): те же сделки от капитала каждого;
+ *  у каждого свой «Старт»/«Стоп»; ключи вписывает владелец, друзья вкладку не видят. */
+function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeReply) => void }) {
+  const [form, setForm] = useState<Record<string, string> | null>(null);
+  const [rekey, setRekey] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+  const send = (op: "add" | "key" | "start" | "stop" | "remove", body: Record<string, string>, done: string) => {
+    setBusy(true);
+    void autotradeAccount(op, body).then((r) => {
+      setBusy(false);
+      if (!r?.ok) {
+        const why = (r as { error?: string } | null)?.error ?? "";
+        toast(ACCOUNT_ERRORS[why] ?? "Нет связи с сервером", "err");
+        return;
+      }
+      setForm(null);
+      setRekey("");
+      onReply(r);
+      toast(done);
+    });
+  };
+  const keyOk = (v: Record<string, string>) => ["key", "secret", "passphrase"].every((f) => (v[f] ?? "").length > 0);
+  return (
+    <>
+      <SectionTitle>Счета друзей</SectionTitle>
+      <Card>
+        {list.length ? null : <Row title="Друзей нет" wrap sub="Добавьте ключ OKX друга — бот будет делать на его счёте те же сделки от его капитала" />}
+        {list.map((a) => (
+          <div key={a.id} className="at-acc">
+            <Row title={a.name} value={a.on ? "Включён" : "Остановлен"} tone={a.on ? "up" : "dn"} wrap
+                 sub={a.error ? a.error
+                   : `${a.alive ? "на связи" : "ключ проверяется"}${a.simulated ? " · демо-счёт" : ""}`
+                     + `${a.equity !== null ? ` · капитал ${usd(a.equity)}` : ""} · позиций ${a.opens}`
+                     + ` · сделок ${a.trades}, итог ${usd(a.net, true)}`} />
+            <div className="at-switch">
+              <Action kind="primary" disabled={busy || a.on} onClick={() => send("start", { id: a.id }, `${a.name}: включено`)}>Старт</Action>
+              <Action kind="danger" disabled={busy || !a.on} onClick={() => send("stop", { id: a.id }, `${a.name}: остановлено`)}>Стоп</Action>
+            </div>
+            {rekey === a.id && form ? (
+              <>
+                <KeyFields value={form} set={setForm} />
+                <Action kind="primary" disabled={busy || !keyOk(form)} onClick={() => send("key", { id: a.id, ...form }, "Ключ отправлен — служба проверит его за минуту")}>
+                  Сохранить ключ
+                </Action>
+              </>
+            ) : (
+              <div className="at-switch">
+                <Action kind="ghost" disabled={busy} onClick={() => { setRekey(a.id); setForm({}); }}>Заменить ключ</Action>
+                <Action kind="ghost" disabled={busy || a.on || a.opens > 0}
+                        onClick={() => { if (window.confirm(`Удалить счёт «${a.name}»? Ключ будет стёрт.`)) send("remove", { id: a.id }, "Счёт удалён"); }}>
+                  Удалить
+                </Action>
+              </div>
+            )}
+          </div>
+        ))}
+        {form && !rekey ? (
+          <>
+            <input className="find" placeholder="Имя друга" aria-label="Имя друга" maxLength={40}
+                   value={form["name"] ?? ""} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <KeyFields value={form} set={setForm} />
+            <Row title="Ключ OKX друга" wrap
+                 sub="Права — только «Торговля» (без вывода: такой бот не примет), привязка к IP сервера. Ключ уходит только на сервер, там хранится зашифрованным и сюда не возвращается. Новый счёт — остановлен: торговля — после «Старт»." />
+            <Action kind="primary" disabled={busy || !(form["name"] ?? "").trim() || !keyOk(form)}
+                    onClick={() => send("add", form, "Друг добавлен — служба проверит ключ за минуту")}>
+              Сохранить
+            </Action>
+          </>
+        ) : list.length < 10 ? (
+          <Action kind="ghost" disabled={busy} onClick={() => { setRekey(""); setForm({}); }}>Добавить друга</Action>
+        ) : null}
+      </Card>
+    </>
+  );
+}
+
 /** Вкладка: кнопки «Старт»/«Стоп» и пересчёт, реальная торговля, бэктест. */
 export function AutotradeScreen() {
   const [st, setSt] = useState<AutotradeReply | null>(null);
@@ -382,6 +480,8 @@ export function AutotradeScreen() {
           {st.running ? "Считается…" : "Пересчитать сейчас"}
         </Action>
       </Card>
+
+      {st.live ? <Friends list={st.accounts ?? []} onReply={setSt} /> : null}
 
       {st.live ? <Live l={st.live} on={st.on} /> : null}
 

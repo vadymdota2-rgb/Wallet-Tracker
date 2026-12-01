@@ -887,6 +887,8 @@
 /* «Старт» и «Стоп» рядом, поровну (вкладка владельца «Автоторговля»). */
 .at-switch { display: flex; gap: 8px; margin-bottom: 8px; }
 .at-switch .action { flex: 1 1 0; min-width: 0; }
+.at-acc { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.at-acc:last-of-type { border-bottom: 0; }
 
 .stack-actions { display: grid; gap: 8px; justify-items: stretch; }
 .hint { color: var(--dim-2); font-size: 12px; text-align: center; }

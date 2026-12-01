@@ -94,10 +94,15 @@ function live(v: unknown): boolean {
 }
 
 /** Ответ годен для вкладки (ok: true) — каждое поле, которое она рисует, нужного типа. */
+const account = (v: unknown): boolean =>
+  isObj(v) && str(v["id"]) && /^[0-9a-f]{8}$/.test(v["id"] as string) && str(v["name"])
+  && bool(v["on"]) && bool(v["alive"]) && bool(v["simulated"]) && (v["equity"] === null || num(v["equity"]))
+  && nums(v, ["opens", "trades", "net"]) && str(v["error"]);
+
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
     && bool(v["on"]) && bool(v["running"]) && nums(v, ["started", "next"]) && str(v["error"])
-    && opt(v["progress"], str)
+    && opt(v["progress"], str) && opt(v["accounts"], (a) => arr(a, account))
     && (v["backtest"] === null || summary(v["backtest"]))
     && (v["live"] === null || live(v["live"]));
 }

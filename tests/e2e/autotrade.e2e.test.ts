@@ -50,7 +50,7 @@ after(async () => {
 });
 
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
-  backtest?: Record<string, unknown>; running?: boolean; progress?: string }
+  backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[] }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -73,7 +73,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   const reply = () => JSON.stringify({
     ok: true, on, backtest: o.backtest ?? SUMMARY, running: o.running ?? false, started: T - 7200,
     error: "", next: T + 40_000, live: o.live ?? null,
-    ...(o.progress ? { progress: o.progress } : {}) });
+    ...(o.progress ? { progress: o.progress } : {}), ...(o.accounts ? { accounts: o.accounts } : {}) });
   await ctx.route(`${base}/api/owner/autotrade`, (r) => o.reply === "404"
     ? r.fulfill({ status: 404, contentType: "application/json", body: '{"ok":false,"error":"not_found"}' })
     : r.fulfill({ contentType: "application/json", body: reply() }));
@@ -84,6 +84,20 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
       return r.fulfill({ contentType: "application/json", body: reply() });
     });
   }
+  // Счета друзей: сервер (wt_autotrade.account_*) — что прислали и ответ с новым списком.
+  await ctx.route(`${base}/api/owner/autotrade/accounts/*`, (r) => {
+    const op = r.request().url().split("/").pop() ?? "";
+    const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, string>;
+    asked.push(`POST accounts/${op} ${JSON.stringify(body)}`);
+    const list = o.accounts ?? [];
+    if (op === "add") list.push({ id: "0f0f0f0f", name: body["name"], on: false, alive: false, equity: null, opens: 0,
+      trades: 0, net: 0, error: "", simulated: false });
+    for (const a of list) if (a["id"] === body["id"]) a["on"] = op === "start" ? true : op === "stop" ? false : a["on"];
+    if (op === "remove") return r.fulfill({ contentType: "application/json",
+      body: '{"ok":false,"error":"busy"}' });
+    o.accounts = list;
+    return r.fulfill({ contentType: "application/json", body: reply() });
+  });
   await page.addInitScript(() => {
     if (window !== window.top || sessionStorage.getItem("e2e")) return;
     sessionStorage.setItem("e2e", "1");
@@ -231,6 +245,45 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.equal(await screen.getByText("Реальная торговля не установлена").count(), 0);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("счета друзей: список, «Старт» у друга, добавить друга (ключ — только на сервер)", async () => {
+    const friend = { id: "0a1b2c3d", name: "Саша", on: false, alive: true, equity: 512.5, opens: 1, trades: 3, net: 12.5,
+      error: "", simulated: false };
+    const broken = { id: "1b2c3d4e", name: "Петя", on: false, alive: false, equity: null, opens: 0, trades: 0, net: 0,
+      error: "у ключа есть право вывода — бот такой не берёт", simulated: false };
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, accounts: [friend, broken] });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByRole("heading", { name: "Счета друзей" }).waitFor();
+    const sasha = screen.locator(".at-acc", { hasText: "Саша" });
+    for (const s of [/на связи · капитал \$512[.,]5 · позиций 1 · сделок 3, итог \+\$12[.,]5/, /Остановлен/]) {
+      assert.ok(await sasha.getByText(s).first().isVisible(), String(s));
+    }
+    assert.ok(await screen.locator(".at-acc", { hasText: "Петя" }).getByText(/право вывода/).isVisible(), "ошибка ключа — видна");
+    assert.ok(await sasha.getByRole("button", { name: "Удалить" }).isDisabled(), "с позицией — не удалить");
+    await sasha.getByRole("button", { name: "Старт", exact: true }).click();
+    await sasha.getByText("Включён", { exact: true }).waitFor();
+    assert.ok(asked.includes('POST accounts/start {"id":"0a1b2c3d"}'), asked.join("\n"));
+    await screen.getByRole("button", { name: "Добавить друга" }).click();
+    const save = screen.getByRole("button", { name: "Сохранить", exact: true });
+    assert.ok(await save.isDisabled(), "без имени и ключа — нельзя");
+    await screen.getByLabel("Имя друга").fill("Вася");
+    for (const [label, v] of [["API key", "ak-1"], ["Secret key", " sk-2 "], ["Passphrase", "pp-3"]]) {
+      const field = screen.getByLabel(label!, { exact: true });
+      assert.equal(await field.getAttribute("type"), "password", "ключ не виден на экране");
+      await field.fill(v!);
+    }
+    await save.click();
+    await screen.locator(".at-acc", { hasText: "Вася" }).waitFor();
+    assert.ok(asked.includes('POST accounts/add {"name":"Вася","key":"ak-1","secret":"sk-2","passphrase":"pp-3"}'),
+              asked.join("\n"));
+    await screen.locator(".at-acc", { hasText: "Петя" }).getByRole("button", { name: "Удалить" }).click({ trial: true });
+    page.once("dialog", (d) => void d.accept());
+    await screen.locator(".at-acc", { hasText: "Петя" }).getByRole("button", { name: "Удалить" }).click();
+    await page.getByText("Сначала «Стоп» и дождитесь").waitFor();
     assert.deepEqual(errors, []);
     await ctx.close();
   });

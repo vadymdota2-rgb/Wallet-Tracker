@@ -17453,6 +17453,17 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, autotrade.start_cmd() if path.endswith("/start")
                                else autotrade.stop_cmd())
                 return
+            # Счета друзей (владелец): ключ OKX друга — только во входящий файл
+            # службы (wt_autotrade.account_add); в журнал и в ответ — не попадает.
+            acct_cmd = {"/api/owner/autotrade/accounts/add": lambda b: autotrade.account_add(b),
+                        "/api/owner/autotrade/accounts/key": lambda b: autotrade.account_key(b),
+                        "/api/owner/autotrade/accounts/start": lambda b: autotrade.account_switch(b, True),
+                        "/api/owner/autotrade/accounts/stop": lambda b: autotrade.account_switch(b, False),
+                        "/api/owner/autotrade/accounts/remove": lambda b: autotrade.account_remove(b)}.get(path)
+            if acct_cmd:
+                if _owner_or_404(self, chat, path):
+                    self._json(200, acct_cmd(body))
+                return
             dg = {"/api/digest/like": "like", "/api/digest/comment": "comment",
                   "/api/digest/uncomment": "uncomment", "/api/digest/view": "view",
                   "/api/digest/notify": "notify"}.get(path)

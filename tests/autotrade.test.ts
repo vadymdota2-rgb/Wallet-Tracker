@@ -27,6 +27,19 @@ test("образцы — годный ответ", () => {
   assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
 });
 
+test("счета друзей: годные — да; id не из 8 hex, поля не того типа — отказ", () => {
+  const acc = { id: "0a1b2c3d", name: "Саша", on: false, alive: true, equity: 512.5, opens: 1, trades: 3, net: 12.5,
+    error: "", simulated: false };
+  assert.ok(validAutotrade({ ...GOOD, accounts: [] }));
+  assert.ok(validAutotrade({ ...GOOD, accounts: [acc, { ...acc, id: "ffffffff", equity: null }] }));
+  for (const bad of [{ id: "../x" }, { id: "0A1B2C3D" }, { name: 5 }, { on: "yes" }, { alive: 1 }, { equity: "5" },
+    { opens: "1" }, { trades: null }, { net: Number.NaN }, { error: null }, { simulated: 0 }]) {
+    assert.equal(validAutotrade({ ...GOOD, accounts: [{ ...acc, ...bad }] }), false, JSON.stringify(bad));
+  }
+  assert.equal(validAutotrade({ ...GOOD, accounts: [1] }), false);
+  assert.equal(validAutotrade({ ...GOOD, accounts: {} }), false);
+});
+
 test("любое рисуемое поле не того типа — отказ", () => {
   const stats = LIVE["stats"] as Record<string, unknown>;
   const open = (LIVE["opens"] as Record<string, unknown>[])[0]!;

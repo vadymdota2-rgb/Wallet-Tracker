@@ -1288,6 +1288,26 @@ export interface AutotradeReply {
   /** Ход идущего пересчёта строкой («повтор: 40 % …»); не идёт — пусто. */
   progress?: string;
   live: AtLive | null;
+  /** Счета друзей (правило владельца 01.12.2026): ключи — только у службы, сюда не приходят. */
+  accounts?: AtAccount[];
+}
+
+/** Счёт друга: торговля по тем же правилам от его капитала; свой «Старт»/«Стоп». */
+export interface AtAccount {
+  id: string;
+  name: string;
+  on: boolean;
+  /** Служба ведёт этот счёт (ключ принят, на связи). */
+  alive: boolean;
+  equity: number | null;
+  /** Позиций бота на его счёте. */
+  opens: number;
+  trades: number;
+  /** Итог закрытых сделок, $. */
+  net: number;
+  /** Ключ не принят, нет хранилища и т.п.; нет — пусто. */
+  error: string;
+  simulated: boolean;
 }
 
 /** Позиция бота на OKX — копия позиции трейдера. */

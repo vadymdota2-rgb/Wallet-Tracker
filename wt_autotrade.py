@@ -17,12 +17,22 @@ API только пишет в каталог модуля выбор владе
 «Стоп») и запрос на пересчёт (run.request), а читает оттуда состояние
 службы (live/state.json, live/trades.jsonl), итог бэктеста
 (latest/summary.json) и ход пересчёта (backtest_status.json).
+
+Счета друзей (правило владельца 01.12.2026): владелец вписывает ключ OKX
+друга во вкладке — API кладёт его во входящий accounts/<id>/key.inbox (600),
+служба сразу шифрует его в своё хранилище и стирает входящий; список —
+accounts.json (id и имя, без ключей); «Старт»/«Стоп» друга —
+accounts/<id>/switch.json. Ключи API нигде не пишет в журнал и назад не
+отдаёт: во вкладку — только имя, состояние и итог счёта.
 """
 from __future__ import annotations
 
 import json
 import math
 import os
+import re
+import secrets
+import shutil
 import time
 from typing import Any
 
@@ -328,7 +338,7 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
     return {"ok": True, "on": is_on(data_dir),
             "backtest": latest(data_dir), "running": bs["running"] or bs["requested"],
             "started": bs["started"], "error": bs["error"], "next": bs["next"],
-            "progress": bs["progress"] if bs["running"] else "", "live": lv}
+            "progress": bs["progress"] if bs["running"] else "", "live": lv, "accounts": accounts(data_dir)}
 
 
 def trigger(data_dir: str = DATA_DIR) -> dict[str, Any]:
@@ -365,4 +375,147 @@ def stop_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
     if why:
         return why
     print("[AUTO] стоп (владелец)", flush=True)
+    return status(data_dir)
+
+
+# ── счета друзей ─────────────────────────────────────────────────────────────
+
+ACCOUNTS_MAX = 10   # как в службе (autotrade_live.ACCOUNTS_MAX)
+_ACC_ID = re.compile(r"[0-9a-f]{8}")
+_KEY_FIELDS = ("key", "secret", "passphrase")
+
+
+def _registry(data_dir: str) -> list[dict[str, str]]:
+    try:
+        with open(os.path.join(data_dir, "accounts.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return []
+    rows = got.get("accounts") if isinstance(got, dict) else None
+    return [{"id": r["id"], "name": str(r.get("name") or "")[:40]} for r in _list(rows)
+            if isinstance(r, dict) and isinstance(r.get("id"), str) and _ACC_ID.fullmatch(r["id"])][:ACCOUNTS_MAX]
+
+
+def _save_registry(data_dir: str, rows: list[dict[str, str]]) -> None:
+    os.makedirs(data_dir, exist_ok=True)
+    tmp = os.path.join(data_dir, "accounts.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"accounts": rows}, f, ensure_ascii=False)
+    os.replace(tmp, os.path.join(data_dir, "accounts.json"))
+
+
+def _home(data_dir: str, acc: str) -> str:
+    return os.path.join(data_dir, "accounts", acc)
+
+
+def accounts(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
+    """Счета друзей для вкладки: имя, включён ли, на связи ли служба по нему,
+    капитал, позиций бота, итог закрытых сделок и ошибка (ключ не принят и т.п.).
+    Ключей здесь нет."""
+    out: list[dict[str, Any]] = []
+    for r in _registry(data_dir):
+        home = _home(data_dir, r["id"])
+        lv = live(home)
+        st = lv["stats"] if lv else {}
+        out.append({"id": r["id"], "name": r["name"], "on": is_on(home),
+                    "alive": bool(lv and lv["alive"]), "equity": lv["equity"] if lv else None,
+                    "opens": len(lv["opens"]) if lv else 0, "trades": int(st.get("trades", 0)),
+                    "net": float(st.get("net", 0.0)), "error": lv["error"] if lv else "",
+                    "simulated": bool(lv and lv["simulated"])})
+    return out
+
+
+def _key_of(body: dict[str, Any]) -> dict[str, str] | None:
+    """Ключ OKX из запроса: три строки ASCII без пробелов, до 128 знаков; иначе None."""
+    got = {k: body.get(k) for k in _KEY_FIELDS}
+    if all(isinstance(v, str) and 0 < len(v) <= 128 and v.isascii() and v.strip() == v and " " not in v
+           for v in got.values()):
+        return {k: str(v) for k, v in got.items()}
+    return None
+
+
+def _write_inbox(data_dir: str, acc: str, key: dict[str, str]) -> None:
+    """Входящий ключ — только владельцу службы (600); служба сразу шифрует его и стирает."""
+    home = _home(data_dir, acc)
+    os.makedirs(home, mode=0o700, exist_ok=True)
+    path = os.path.join(home, "key.inbox")
+    tmp = path + ".tmp"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(key, f)
+    os.replace(tmp, path)
+
+
+def account_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Добавить друга: имя и ключ OKX (права — только «Торговля»). Новый счёт —
+    выключен: торговля — после «Старт» у него."""
+    name = body.get("name")
+    if not (isinstance(name, str) and 0 < len(name.strip()) <= 40):
+        return {"ok": False, "error": "bad_name"}
+    key = _key_of(body)
+    if key is None:
+        return {"ok": False, "error": "bad_key"}
+    rows = _registry(data_dir)
+    if len(rows) >= ACCOUNTS_MAX:
+        return {"ok": False, "error": "too_many"}
+    acc = secrets.token_hex(4)
+    try:
+        _write_inbox(data_dir, acc, key)
+        _save_registry(data_dir, [*rows, {"id": acc, "name": name.strip()}])
+    except OSError as e:
+        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+        return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] счёт друга добавлен: {acc} (владелец)", flush=True)
+    return status(data_dir)
+
+
+def account_key(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Заменить ключ OKX друга (ключ не принят, сменился)."""
+    acc = body.get("id")
+    if not any(r["id"] == acc for r in _registry(data_dir)):
+        return {"ok": False, "error": "not_found"}
+    key = _key_of(body)
+    if key is None:
+        return {"ok": False, "error": "bad_key"}
+    try:
+        _write_inbox(data_dir, str(acc), key)
+    except OSError as e:
+        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+        return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] счёт друга {acc}: новый ключ (владелец)", flush=True)
+    return status(data_dir)
+
+
+def account_switch(body: dict[str, Any], on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """«Старт»/«Стоп» счёта друга: «Стоп» — новых входов нет, открытые бот ведёт до выхода."""
+    acc = body.get("id")
+    if not any(r["id"] == acc for r in _registry(data_dir)):
+        return {"ok": False, "error": "not_found"}
+    why = _try_set(on, _home(data_dir, str(acc)))
+    if why:
+        return why
+    print(f"[AUTO] счёт друга {acc}: {'старт' if on else 'стоп'} (владелец)", flush=True)
+    return status(data_dir)
+
+
+def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Удалить друга: только остановленного и без позиций бота (иначе позиции
+    на его счёте остались бы без присмотра); ключ (хранилище) — стирается."""
+    acc = body.get("id")
+    rows = _registry(data_dir)
+    if not any(r["id"] == acc for r in rows):
+        return {"ok": False, "error": "not_found"}
+    home = _home(data_dir, str(acc))
+    lv = live(home)
+    if is_on(home) or (lv and lv["opens"]):
+        return {"ok": False, "error": "busy"}
+    try:
+        _save_registry(data_dir, [r for r in rows if r["id"] != acc])
+        shutil.rmtree(home, ignore_errors=True)
+    except OSError as e:
+        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+        return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] счёт друга {acc} удалён (владелец)", flush=True)
     return status(data_dir)

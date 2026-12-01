@@ -24,10 +24,10 @@ OWNER = "546348566"
 SUMMARY = {"verdict": False, "top": [], "full": None, "equity": [], "trades": []}
 
 
-def request(method: str, path: str, chat: str) -> tuple[int, dict, str]:
+def request(method: str, path: str, chat: str, payload: bytes = b"{}") -> tuple[int, dict, str]:
     """Запрос целиком через Handler, без сокета: код, тело, журнал."""
     h = api.Handler.__new__(api.Handler)
-    body = b"{}" if method == "POST" else b""
+    body = payload if method == "POST" else b""
     req = (f"{method} {path} HTTP/1.1\r\nHost: x\r\nX-Api-Key: k\r\nX-Telegram-Init-Data: sig\r\n"
            f"Content-Length: {len(body)}\r\n\r\n").encode() + body
     h.rfile, h.wfile = io.BytesIO(req), io.BytesIO()
@@ -80,6 +80,22 @@ class OwnerOnlyTest(unittest.TestCase):
         self.assertEqual((code, body["on"], request.switched), (200, True, (1, 0)))  # type: ignore[attr-defined]
         code, body, _ = request("POST", "/api/owner/autotrade/stop", OWNER)
         self.assertEqual((code, body["on"], request.switched), (200, False, (0, 1)))  # type: ignore[attr-defined]
+
+    def test_friend_accounts_only_for_owner_and_key_never_logged(self):
+        """Счета друзей — только владельцу (чужим — 404 без вызова); ключ из
+        тела — в функцию модуля, но не в журнал и не в ответ."""
+        key = {"name": "Саша", "key": "AK-very-secret", "secret": "SK-very-secret", "passphrase": "PP-very-secret"}
+        for op in ("add", "key", "start", "stop", "remove"):
+            fn = {"add": "account_add", "key": "account_key", "remove": "account_remove"}.get(op, "account_switch")
+            with mock.patch.object(api.autotrade, fn, return_value={"ok": True, "accounts": []}) as call:
+                code, body, log = request("POST", f"/api/owner/autotrade/accounts/{op}", "123", json.dumps(key).encode())
+                self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0), op)
+                code, body, log = request("POST", f"/api/owner/autotrade/accounts/{op}", OWNER, json.dumps(key).encode())
+                self.assertEqual((code, body, call.call_count), (200, {"ok": True, "accounts": []}, 1), op)
+                self.assertEqual(call.call_args.args[0], key, op)
+                if op in ("start", "stop"):
+                    self.assertEqual(call.call_args.args[1], op == "start")
+            self.assertNotIn("very-secret", log)
 
     def test_owner_flag_only_for_owner(self):
         with mock.patch.object(api, "OWNER_CHAT_ID", OWNER):
@@ -352,6 +368,67 @@ class ModuleFilesTest(unittest.TestCase):
             trig.assert_called_once()  # итога ещё нет — сразу пересчёт
         self.assertTrue(at.is_on(self.data))
 
+    def test_friend_accounts(self):
+        """Друг: имя и ключ — во входящий файл службы (600), в список — без
+        ключа; новый — остановлен; «Старт»/«Стоп» — его switch.json; удалить —
+        только остановленного и без позиций бота (ключ стирается); не больше
+        10; ключ — три строки латиницей без пробелов, до 128."""
+        key = {"key": "ak", "secret": "sk", "passphrase": "pp"}
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            for bad in ({**key, "name": ""}, {**key, "name": "x" * 41}, {**key, "name": 5}, {"name": "Саша"},
+                        {"name": "Саша", **key, "secret": "s k"}, {"name": "Саша", **key, "key": "к"},
+                        {"name": "Саша", **key, "passphrase": "p" * 129}, {"name": "Саша", **key, "key": " ak"}):
+                got = at.account_add(bad, self.data)
+                self.assertEqual(got["ok"], False, bad)
+                self.assertIn(got["error"], ("bad_name", "bad_key"), bad)
+            self.assertEqual(at.account_add({"name": " Саша ", **key, "x": 1}, self.data)["ok"], True)
+        [a] = at.status(self.data)["accounts"]
+        self.assertRegex(a["id"], r"^[0-9a-f]{8}$")
+        self.assertEqual({k: a[k] for k in ("name", "on", "alive", "equity", "opens", "error")},
+                         {"name": "Саша", "on": False, "alive": False, "equity": None, "opens": 0, "error": ""})
+        home = os.path.join(self.data, "accounts", a["id"])
+        inbox = os.path.join(home, "key.inbox")
+        self.assertEqual(os.stat(inbox).st_mode & 0o777, 0o600)
+        with open(inbox, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), key)
+        with open(os.path.join(self.data, "accounts.json"), encoding="utf-8") as f:
+            self.assertNotIn("sk", json.dumps(json.load(f)).replace("Саша", ""))
+        self.assertNotIn("pp", out.getvalue())
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertEqual(at.account_key({"id": "ffffffff", **key}, self.data)["error"], "not_found")
+            self.assertEqual(at.account_key({"id": a["id"], "key": "x"}, self.data)["error"], "bad_key")
+            os.remove(inbox)
+            self.assertTrue(at.account_key({"id": a["id"], **key, "key": "ak2"}, self.data)["ok"])
+            with open(inbox, encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["key"], "ak2")
+            self.assertEqual(at.account_switch({"id": "../x"}, True, self.data)["error"], "not_found")
+            self.assertTrue(at.account_switch({"id": a["id"]}, True, self.data)["accounts"][0]["on"])
+            self.assertTrue(at.is_on(home))
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "включён — нет")
+            at.account_switch({"id": a["id"]}, False, self.data)
+            os.makedirs(os.path.join(home, "live"), exist_ok=True)
+            with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+                json.dump({"heartbeat": 1, "equity": 512.5, "simulated": True, "error": "",
+                           "opens": [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 1.0,
+                                      "size": 1.0, "notional": 1.0}]}, f)
+            got = at.accounts(self.data)[0]
+            self.assertEqual((got["equity"], got["opens"], got["simulated"]), (512.5, 1, True))
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "с позицией — нет")
+            os.remove(os.path.join(home, "live", "state.json"))
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
+            self.assertFalse(os.path.exists(home), "ключ стёрт вместе с каталогом счёта")
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "not_found")
+            for i in range(at.ACCOUNTS_MAX):
+                self.assertTrue(at.account_add({"name": f"n{i}", **key}, self.data)["ok"])
+            self.assertEqual(at.account_add({"name": "лишний", **key}, self.data)["error"], "too_many")
+        with open(os.path.join(self.data, "accounts.json"), "w", encoding="utf-8") as f:
+            f.write("{мусор")
+        self.assertEqual(at.accounts(self.data), [])
+        with open(os.path.join(self.data, "accounts.json"), "w", encoding="utf-8") as f:
+            json.dump({"accounts": [{"id": "../../etc"}, {"id": "ABCDEF12"}, "x", {"id": "0a1b2c3d", "name": "n" * 50}]}, f)
+        self.assertEqual([(r["id"], len(r["name"])) for r in at.accounts(self.data)], [("0a1b2c3d", 40)])
+
     def test_unwritable_dir_is_a_reason_not_a_crash(self):
         # На сервере у whale-api домашний каталог только на чтение: кнопка
         # должна получить причину, а не 500 («нет связи» в приложении).
@@ -361,6 +438,10 @@ class ModuleFilesTest(unittest.TestCase):
             for got in (at.start_cmd(self.data), at.stop_cmd(self.data)):
                 self.assertEqual((got["ok"], got["error"]), (False, "no_write"))
         self.assertIn("[AUTO] старт: не записать", out.getvalue())
+        with mock.patch.object(at, "_write_inbox", side_effect=PermissionError(13, "Read-only file system")), \
+                mock.patch("sys.stdout", out):
+            got = at.account_add({"name": "Саша", "key": "a", "secret": "b", "passphrase": "c"}, self.data)
+        self.assertEqual((got["ok"], got["error"], at.accounts(self.data)), (False, "no_write", []))
 
     def test_default_dir_is_next_to_api_not_home(self):
         # whale-api может писать только в ReadWritePaths — каталог API среди них.

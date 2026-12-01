@@ -14,6 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account))", "    && opt(v[\"progress\"], str)", "счета друзей — по договору"),
+    ("/^[0-9a-f]{8}$/.test(v[\"id\"] as string)", "true", "счёт друга: id — 8 hex-знаков"),
+    ("bool(v[\"simulated\"]) && (v[\"equity\"] === null || num(v[\"equity\"]))", "bool(v[\"simulated\"]) && true", "счёт друга: капитал — число или нет"),
     ("typeof v === \"number\" && Number.isFinite(v)", "typeof v === \"number\"", "число — конечное"),
     ("const side = (v: unknown): boolean => v === 1 || v === -1;", "const side = (v: unknown): boolean => typeof v === \"number\";",
      "сторона — 1 или −1"),
@@ -61,6 +64,12 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ("    if is_on(home) or (lv and lv[\"opens\"]):", "    if is_on(home):", "друг: с позициями бота — не удалить"),
+    ("0 < len(v) <= 128 and v.isascii()", "0 < len(v) and v.isascii()", "друг: ключ — до 128 знаков"),
+    ("    if len(rows) >= ACCOUNTS_MAX:", "    if len(rows) > ACCOUNTS_MAX:", "друг: не больше 10 счетов"),
+    ("if isinstance(r, dict) and isinstance(r.get(\"id\"), str) and _ACC_ID.fullmatch(r[\"id\"])][:ACCOUNTS_MAX]", "if isinstance(r, dict) and isinstance(r.get(\"id\"), str)][:ACCOUNTS_MAX]", "друг: id — 8 hex-знаков (не путь)"),
+    ("    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)", "    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)", "друг: входящий ключ — только владельцу (600)"),
+    ("        shutil.rmtree(home, ignore_errors=True)", "        pass", "друг: удалён — ключ стёрт"),
     ("    if isinstance(sl, int) and not isinstance(sl, bool) and 0 <= sl < 100:", "    if sl is not None:", "сервер: стойло — целое"),
     ("\"ok\": sc.get(\"ok\") is True}", "\"ok\": bool(sc.get(\"ok\"))}", "сервер: опрос — удачно только да"),
     ("    if px is None or px <= 0 or at is None:", "    if px is None or at is None:", "сервер: цена входа — положительная"),
