@@ -27,6 +27,8 @@ accounts/<id>/switch.json. Ключи API нигде не пишет в журн
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import math
 import os
@@ -34,6 +36,7 @@ import re
 import secrets
 import shutil
 import time
+from collections.abc import Iterator
 from typing import Any
 
 # Каталог модуля. По умолчанию — рядом с API (в git не попадает,
@@ -381,6 +384,34 @@ def stop_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
 # ── счета друзей ─────────────────────────────────────────────────────────────
 
 ACCOUNTS_MAX = 500   # как в службе (autotrade_live.ACCOUNTS_MAX; правило владельца 01.12.2026)
+SERVICE_BEAT_MS = 120_000   # служба пишет service.json каждые 5 с; старше 2 минут — не работает
+
+
+@contextlib.contextmanager
+def _reg_lock(data_dir: str) -> Iterator[None]:
+    """accounts.json правят только под блокировкой файла (запросы API идут
+    параллельно — два добавления разом не теряют друга)."""
+    os.makedirs(data_dir, exist_ok=True)
+    with open(os.path.join(data_dir, "accounts.lock"), "a", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def _service(data_dir: str) -> str:
+    """Можно ли отдать службе ключ друга: '' — да; иначе причина. Служба не
+    работает — ключ лежал бы открытым во входящем, пока её нет; нет ключа
+    хранилища — служба его не сохранит."""
+    try:
+        with open(os.path.join(data_dir, "service.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return "service_down"
+    if not isinstance(got, dict) or int(time.time() * 1000) - _i(got.get("at")) > SERVICE_BEAT_MS:
+        return "service_down"
+    return "" if got.get("vault") is True else "no_vault"
 _ACC_ID = re.compile(r"[0-9a-f]{8}")
 _KEY_FIELDS = ("key", "secret", "passphrase")
 
@@ -433,7 +464,8 @@ def _brief(home: str, now_ms: int) -> dict[str, Any]:
         pass
     beat = _i(st.get("heartbeat"))
     return {"alive": bool(beat) and now_ms - beat < 120_000, "equity": _f(st.get("equity")),
-            "opens": len([x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None]),
+            "opens": len([x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None])
+            + (1 if isinstance(st.get("entering"), dict) else 0),   # вход идёт — уже позиция
             "trades": n, "net": round(net, 2), "error": str(st.get("error") or "")[:300],
             "simulated": st.get("simulated") is True}
 
@@ -479,16 +511,20 @@ def account_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
     key = _key_of(body)
     if key is None:
         return {"ok": False, "error": "bad_key"}
-    rows = _registry(data_dir)
-    if len(rows) >= ACCOUNTS_MAX:
-        return {"ok": False, "error": "too_many"}
-    acc = secrets.token_hex(4)
-    try:
-        _write_inbox(data_dir, acc, key)
-        _save_registry(data_dir, [*rows, {"id": acc, "name": name.strip()}])
-    except OSError as e:
-        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
-        return {"ok": False, "error": "no_write"}
+    why = _service(data_dir)
+    if why:
+        return {"ok": False, "error": why}
+    with _reg_lock(data_dir):
+        rows = _registry(data_dir)
+        if len(rows) >= ACCOUNTS_MAX:
+            return {"ok": False, "error": "too_many"}
+        acc = secrets.token_hex(4)
+        try:
+            _write_inbox(data_dir, acc, key)
+            _save_registry(data_dir, [*rows, {"id": acc, "name": name.strip()}])
+        except OSError as e:
+            print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+            return {"ok": False, "error": "no_write"}
     print(f"[AUTO] счёт друга добавлен: {acc} (владелец)", flush=True)
     return status(data_dir)
 
@@ -501,6 +537,9 @@ def account_key(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
     key = _key_of(body)
     if key is None:
         return {"ok": False, "error": "bad_key"}
+    why = _service(data_dir)
+    if why:
+        return {"ok": False, "error": why}
     try:
         _write_inbox(data_dir, str(acc), key)
     except OSError as e:
@@ -526,18 +565,19 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
     """Удалить друга: только остановленного и без позиций бота (иначе позиции
     на его счёте остались бы без присмотра); ключ (хранилище) — стирается."""
     acc = body.get("id")
-    rows = _registry(data_dir)
-    if not any(r["id"] == acc for r in rows):
-        return {"ok": False, "error": "not_found"}
-    home = _home(data_dir, str(acc))
-    if is_on(home) or _brief(home, 0)["opens"]:
-        return {"ok": False, "error": "busy"}
-    try:
-        _save_registry(data_dir, [r for r in rows if r["id"] != acc])
-        shutil.rmtree(home, ignore_errors=True)
-    except OSError as e:
-        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
-        return {"ok": False, "error": "no_write"}
+    with _reg_lock(data_dir):
+        rows = _registry(data_dir)
+        if not any(r["id"] == acc for r in rows):
+            return {"ok": False, "error": "not_found"}
+        home = _home(data_dir, str(acc))
+        if is_on(home) or _brief(home, 0)["opens"]:
+            return {"ok": False, "error": "busy"}
+        try:
+            _save_registry(data_dir, [r for r in rows if r["id"] != acc])
+            shutil.rmtree(home, ignore_errors=True)
+        except OSError as e:
+            print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+            return {"ok": False, "error": "no_write"}
     print(f"[AUTO] счёт друга {acc} удалён (владелец)", flush=True)
     return status(data_dir)
 

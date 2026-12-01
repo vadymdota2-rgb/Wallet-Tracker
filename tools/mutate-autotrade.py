@@ -64,6 +64,10 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ("    why = _service(data_dir)\n    if why:\n        return {\"ok\": False, \"error\": why}\n    with _reg_lock(data_dir):", "    with _reg_lock(data_dir):", "друг: ключ — только при живой службе"),
+    ("    return \"\" if got.get(\"vault\") is True else \"no_vault\"", "    return \"\"", "друг: нет ключа хранилища — ключ не берём"),
+    ("int(time.time() * 1000) - _i(got.get(\"at\")) > SERVICE_BEAT_MS:", "False:", "друг: служба молчит 2 минуты — не работает"),
+    ("            + (1 if isinstance(st.get(\"entering\"), dict) else 0),   # вход идёт — уже позиция", "            + 0,", "друг: вход идёт — не удалить"),
     ("    if is_on(home) or _brief(home, 0)[\"opens\"]:", "    if is_on(home):", "друг: с позициями бота — не удалить (кратко)"),
     ("        why = _try_set(on, _home(data_dir, r[\"id\"]))", "        why = None", "друзья: «Старт всем»/«Стоп всем»"),
     ("                if pnl is not None:\n                    n, net = n + 1, net + pnl", "                if pnl is not None:\n                    n, net = n + 1, net", "друг: итог — сумма сделок"),

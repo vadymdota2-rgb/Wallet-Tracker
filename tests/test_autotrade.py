@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -118,6 +119,12 @@ class ModuleFilesTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = os.path.join(self.tmp.name, "data")
         at._set_on(True, self.data)
+        self.beat()
+
+    def beat(self, ago_ms: int = 0, vault: bool = True) -> None:
+        """Сигнал жизни службы (service.json): ago_ms назад, есть ли ключ хранилища."""
+        with open(os.path.join(self.data, "service.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": int(time.time() * 1000) - ago_ms, "vault": vault}, f)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -380,6 +387,18 @@ class ModuleFilesTest(unittest.TestCase):
         key = {"key": "ak", "secret": "sk", "passphrase": "pp"}
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
+            # Служба не работает (или без ключа хранилища) — ключ не принимаем:
+            # во входящем он лежал бы открытым, пока её нет.
+            for ago, vault, why in ((at.SERVICE_BEAT_MS + 1, True, "service_down"), (0, False, "no_vault")):
+                self.beat(ago, vault)
+                self.assertEqual(at.account_add({"name": "Саша", **key}, self.data)["error"], why)
+            os.remove(os.path.join(self.data, "service.json"))
+            self.assertEqual(at.account_add({"name": "Саша", **key}, self.data)["error"], "service_down")
+            with open(os.path.join(self.data, "service.json"), "w", encoding="utf-8") as f:
+                f.write("[мусор")
+            self.assertEqual(at.account_add({"name": "Саша", **key}, self.data)["error"], "service_down")
+            self.beat(at.SERVICE_BEAT_MS - 5000)
+            self.assertEqual(at.accounts(self.data), [], "отказ — ничего не записано")
             for bad in ({**key, "name": ""}, {**key, "name": "x" * 41}, {**key, "name": 5}, {"name": "Саша"},
                         {"name": "Саша", **key, "secret": "s k"}, {"name": "Саша", **key, "key": "к"},
                         {"name": "Саша", **key, "passphrase": "p" * 129}, {"name": "Саша", **key, "key": " ak"}):
@@ -402,6 +421,9 @@ class ModuleFilesTest(unittest.TestCase):
         with mock.patch("sys.stdout", io.StringIO()):
             self.assertEqual(at.account_key({"id": "ffffffff", **key}, self.data)["error"], "not_found")
             self.assertEqual(at.account_key({"id": a["id"], "key": "x"}, self.data)["error"], "bad_key")
+            self.beat(vault=False)
+            self.assertEqual(at.account_key({"id": a["id"], **key}, self.data)["error"], "no_vault")
+            self.beat()
             os.remove(inbox)
             self.assertTrue(at.account_key({"id": a["id"], **key, "key": "ak2"}, self.data)["ok"])
             with open(inbox, encoding="utf-8") as f:
@@ -422,6 +444,9 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertEqual((got["equity"], got["opens"], got["simulated"], got["trades"], got["net"]),
                              (512.5, 1, True, 2, 10.25), "итог — сумма годных сделок, мусор — мимо")
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "с позицией — нет")
+            with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+                json.dump({"heartbeat": 1, "opens": [], "entering": {"inst": "BTC-USDT-SWAP"}}, f)
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "вход идёт — нет")
             os.remove(os.path.join(home, "live", "state.json"))
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
             self.assertFalse(os.path.exists(home), "ключ стёрт вместе с каталогом счёта")

@@ -312,6 +312,8 @@ const ACCOUNT_ERRORS: Record<string, string> = {
   not_found: "Такого счёта уже нет — обновите вкладку",
   busy: "Сначала «Стоп» и дождитесь, пока бот закроет позиции на его счёте",
   no_write: "Сервер не может сохранить: нет записи в каталог модуля",
+  service_down: "Служба торговли не работает — ключ не отправлен (он лежал бы открытым, пока её нет)",
+  no_vault: "На сервере нет ключа хранилища: sudo bash tools/autotrade-install.sh — ключ не отправлен",
 };
 
 /** Поля ключа OKX (права — только «Торговля»): уходят только на сервер, назад не приходят. */
@@ -338,6 +340,20 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
   const [busy, setBusy] = useState(false);
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(FRIENDS_PAGE);
+  // Подтверждение — второй кнопкой во вкладке (window.confirm в части клиентов Telegram нет):
+  // первое нажатие «взводит» на 5 секунд, второе — делает.
+  const [arm, setArm] = useState("");
+  useEffect(() => {
+    if (!arm) return;
+    const id = setTimeout(() => setArm(""), 5000);
+    return () => clearTimeout(id);
+  }, [arm]);
+  const sure = (what: string, go: () => void) => {
+    if (arm === what) {
+      setArm("");
+      go();
+    } else setArm(what);
+  };
   const send = (op: "add" | "key" | "start" | "stop" | "remove" | "start_all" | "stop_all", body: Record<string, string>,
                 done: string) => {
     setBusy(true);
@@ -371,8 +387,8 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
                  sub={`капитал ${usd(equity)} · итог ${usd(total, true)}${bad ? ` · с ошибкой ${bad}` : ""}`} />
             <div className="at-switch">
               <Action kind="primary" disabled={busy || on === list.length}
-                      onClick={() => { if (window.confirm(`Включить торговлю всем друзьям (${list.length})?`)) send("start_all", {}, "Включено всем друзьям"); }}>
-                Старт всем
+                      onClick={() => sure("start_all", () => send("start_all", {}, "Включено всем друзьям"))}>
+                {arm === "start_all" ? `Точно всем (${list.length})?` : "Старт всем"}
               </Action>
               <Action kind="danger" disabled={busy || on === 0}
                       onClick={() => send("stop_all", {}, "Остановлено всем друзьям")}>Стоп всем</Action>
@@ -405,9 +421,9 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
             ) : (
               <div className="at-switch">
                 <Action kind="ghost" disabled={busy} onClick={() => { setRekey(a.id); setForm({}); }}>Заменить ключ</Action>
-                <Action kind="ghost" disabled={busy || a.on || a.opens > 0}
-                        onClick={() => { if (window.confirm(`Удалить счёт «${a.name}»? Ключ будет стёрт.`)) send("remove", { id: a.id }, "Счёт удалён"); }}>
-                  Удалить
+                <Action kind={arm === `rm:${a.id}` ? "danger" : "ghost"} disabled={busy || a.on || a.opens > 0}
+                        onClick={() => sure(`rm:${a.id}`, () => send("remove", { id: a.id }, "Счёт удалён, ключ стёрт"))}>
+                  {arm === `rm:${a.id}` ? "Точно удалить?" : "Удалить"}
                 </Action>
               </div>
             )}

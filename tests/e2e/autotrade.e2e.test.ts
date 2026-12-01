@@ -281,9 +281,12 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.locator(".at-acc", { hasText: "Вася" }).waitFor();
     assert.ok(asked.includes('POST accounts/add {"name":"Вася","key":"ak-1","secret":"sk-2","passphrase":"pp-3"}'),
               asked.join("\n"));
-    await screen.locator(".at-acc", { hasText: "Петя" }).getByRole("button", { name: "Удалить" }).click({ trial: true });
-    page.once("dialog", (d) => void d.accept());
-    await screen.locator(".at-acc", { hasText: "Петя" }).getByRole("button", { name: "Удалить" }).click();
+    // Подтверждение — второй кнопкой во вкладке (без window.confirm): первое нажатие — только «взвести».
+    const petya = screen.locator(".at-acc", { hasText: "Петя" });
+    await petya.getByRole("button", { name: "Удалить" }).click();
+    await petya.getByRole("button", { name: "Точно удалить?" }).waitFor();
+    assert.ok(!asked.some((u) => u.startsWith("POST accounts/remove")), "одно нажатие — не удаляет");
+    await petya.getByRole("button", { name: "Точно удалить?" }).click();
     await page.getByText("Сначала «Стоп» и дождитесь").waitFor();
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -306,9 +309,12 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.equal(await screen.locator(".at-acc").count(), 7, "«Друг 4» и «Друг 40»–«Друг 45»");
     await screen.getByLabel("Поиск друга").fill("нет такого");
     await screen.getByText("Никого не нашли").waitFor();
-    page.once("dialog", (d) => void d.accept());
+    let dialogs = 0;
+    page.on("dialog", (d) => { dialogs += 1; void d.dismiss(); });
     await screen.getByRole("button", { name: "Старт всем" }).click();
+    await screen.getByRole("button", { name: "Точно всем (45)?" }).click();
     await screen.getByText("включено 45").waitFor();
+    assert.equal(dialogs, 0, "без системных окон подтверждения");
     assert.ok(await screen.getByRole("button", { name: "Старт всем" }).isDisabled());
     await screen.getByRole("button", { name: "Стоп всем" }).click();
     await screen.getByText("включено 0").waitFor();
