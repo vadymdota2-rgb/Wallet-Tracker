@@ -379,16 +379,20 @@ class ModuleFilesTest(unittest.TestCase):
             trig.assert_called_once()  # итога ещё нет — сразу пересчёт
         self.assertTrue(at.is_on(self.data))
 
-    def test_friend_accounts(self):
-        """Друг: имя и ключ — во входящий файл службы (600), в список — без
-        ключа; новый — остановлен; «Старт»/«Стоп» — его switch.json; удалить —
-        только остановленного и без позиций бота (ключ стирается); не больше
-        10; ключ — три строки латиницей без пробелов, до 128."""
-        key = {"key": "ak", "secret": "sk", "passphrase": "pp"}
-        out = io.StringIO()
-        with mock.patch("sys.stdout", out):
-            # Служба не работает (или без ключа хранилища) — ключ не принимаем:
-            # во входящем он лежал бы открытым, пока её нет.
+    KEY = {"key": "ak", "secret": "sk", "passphrase": "pp"}  # noqa: RUF012 — только читается
+
+    def add_friend(self, out: io.StringIO | None = None) -> tuple[dict, str]:
+        """Друг «Саша» добавлен (служба жива): его запись в списке и каталог счёта."""
+        with mock.patch("sys.stdout", out or io.StringIO()):
+            self.assertEqual(at.account_add({"name": " Саша ", **self.KEY, "x": 1}, self.data)["ok"], True)
+        [a] = at.status(self.data)["accounts"]
+        return a, os.path.join(self.data, "accounts", a["id"])
+
+    def test_friend_key_only_to_a_live_service(self):
+        """Служба не работает (или без ключа хранилища) — ключ не принимаем: во
+        входящем он лежал бы открытым, пока её нет; ничего не записано."""
+        key = self.KEY
+        with mock.patch("sys.stdout", io.StringIO()):
             for ago, vault, why in ((at.SERVICE_BEAT_MS + 1, True, "service_down"), (0, False, "no_vault")):
                 self.beat(ago, vault)
                 self.assertEqual(at.account_add({"name": "Саша", **key}, self.data)["error"], why)
@@ -397,20 +401,26 @@ class ModuleFilesTest(unittest.TestCase):
             with open(os.path.join(self.data, "service.json"), "w", encoding="utf-8") as f:
                 f.write("[мусор")
             self.assertEqual(at.account_add({"name": "Саша", **key}, self.data)["error"], "service_down")
-            self.beat(at.SERVICE_BEAT_MS - 5000)
-            self.assertEqual(at.accounts(self.data), [], "отказ — ничего не записано")
+        self.beat(at.SERVICE_BEAT_MS - 5000)
+        self.assertEqual(at.accounts(self.data), [], "отказ — ничего не записано")
+
+    def test_friend_add_validation_and_inbox(self):
+        """Имя и ключ — проверка; ключ — во входящий файл службы (600), в список
+        и журнал — без ключа; новый — остановлен; ключ — три строки латиницей
+        без пробелов, до 128."""
+        key = self.KEY
+        with mock.patch("sys.stdout", io.StringIO()):
             for bad in ({**key, "name": ""}, {**key, "name": "x" * 41}, {**key, "name": 5}, {"name": "Саша"},
                         {"name": "Саша", **key, "secret": "s k"}, {"name": "Саша", **key, "key": "к"},
                         {"name": "Саша", **key, "passphrase": "p" * 129}, {"name": "Саша", **key, "key": " ak"}):
                 got = at.account_add(bad, self.data)
                 self.assertEqual(got["ok"], False, bad)
                 self.assertIn(got["error"], ("bad_name", "bad_key"), bad)
-            self.assertEqual(at.account_add({"name": " Саша ", **key, "x": 1}, self.data)["ok"], True)
-        [a] = at.status(self.data)["accounts"]
+        out = io.StringIO()
+        a, home = self.add_friend(out)
         self.assertRegex(a["id"], r"^[0-9a-f]{8}$")
         self.assertEqual({k: a[k] for k in ("name", "on", "alive", "equity", "opens", "error")},
                          {"name": "Саша", "on": False, "alive": False, "equity": None, "opens": 0, "error": ""})
-        home = os.path.join(self.data, "accounts", a["id"])
         inbox = os.path.join(home, "key.inbox")
         self.assertEqual(os.stat(inbox).st_mode & 0o777, 0o600)
         with open(inbox, encoding="utf-8") as f:
@@ -418,42 +428,64 @@ class ModuleFilesTest(unittest.TestCase):
         with open(os.path.join(self.data, "accounts.json"), encoding="utf-8") as f:
             self.assertNotIn("sk", json.dumps(json.load(f)).replace("Саша", ""))
         self.assertNotIn("pp", out.getvalue())
+
+    def test_friend_key_switch_and_brief(self):
+        """Новый ключ — во входящий (служба жива, хранилище есть); «Старт»/«Стоп»
+        — его switch.json; кратко о счёте — капитал, позиции, итог сделок."""
+        a, home = self.add_friend()
+        inbox = os.path.join(home, "key.inbox")
         with mock.patch("sys.stdout", io.StringIO()):
-            self.assertEqual(at.account_key({"id": "ffffffff", **key}, self.data)["error"], "not_found")
+            self.assertEqual(at.account_key({"id": "ffffffff", **self.KEY}, self.data)["error"], "not_found")
             self.assertEqual(at.account_key({"id": a["id"], "key": "x"}, self.data)["error"], "bad_key")
             self.beat(vault=False)
-            self.assertEqual(at.account_key({"id": a["id"], **key}, self.data)["error"], "no_vault")
+            self.assertEqual(at.account_key({"id": a["id"], **self.KEY}, self.data)["error"], "no_vault")
             self.beat()
             os.remove(inbox)
-            self.assertTrue(at.account_key({"id": a["id"], **key, "key": "ak2"}, self.data)["ok"])
+            self.assertTrue(at.account_key({"id": a["id"], **self.KEY, "key": "ak2"}, self.data)["ok"])
             with open(inbox, encoding="utf-8") as f:
                 self.assertEqual(json.load(f)["key"], "ak2")
             self.assertEqual(at.account_switch({"id": "../x"}, True, self.data)["error"], "not_found")
             self.assertTrue(at.account_switch({"id": a["id"]}, True, self.data)["accounts"][0]["on"])
             self.assertTrue(at.is_on(home))
+        os.makedirs(os.path.join(home, "live"), exist_ok=True)
+        with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "equity": 512.5, "simulated": True, "error": "",
+                       "opens": [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 1.0,
+                                  "size": 1.0, "notional": 1.0}]}, f)
+        with open(os.path.join(home, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
+            f.write('{"pnl": 12.5}\n{мусор\n{"pnl": "x"}\n[1]\n{"pnl": -2.25}\n')
+        got = at.accounts(self.data)[0]
+        self.assertEqual((got["equity"], got["opens"], got["simulated"], got["trades"], got["net"]),
+                         (512.5, 1, True, 2, 10.25), "итог — сумма годных сделок, мусор — мимо")
+
+    def test_friend_remove_only_stopped_and_empty(self):
+        """Удалить — только остановленного, без позиций бота и без идущего входа;
+        ключ стирается вместе с каталогом счёта."""
+        a, home = self.add_friend()
+        os.makedirs(os.path.join(home, "live"), exist_ok=True)
+        state = os.path.join(home, "live", "state.json")
+        with mock.patch("sys.stdout", io.StringIO()):
+            at.account_switch({"id": a["id"]}, True, self.data)
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "включён — нет")
             at.account_switch({"id": a["id"]}, False, self.data)
-            os.makedirs(os.path.join(home, "live"), exist_ok=True)
-            with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
-                json.dump({"heartbeat": 1, "equity": 512.5, "simulated": True, "error": "",
-                           "opens": [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 1.0,
-                                      "size": 1.0, "notional": 1.0}]}, f)
-            with open(os.path.join(home, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
-                f.write('{"pnl": 12.5}\n{мусор\n{"pnl": "x"}\n[1]\n{"pnl": -2.25}\n')
-            got = at.accounts(self.data)[0]
-            self.assertEqual((got["equity"], got["opens"], got["simulated"], got["trades"], got["net"]),
-                             (512.5, 1, True, 2, 10.25), "итог — сумма годных сделок, мусор — мимо")
-            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "с позицией — нет")
-            with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
-                json.dump({"heartbeat": 1, "opens": [], "entering": {"inst": "BTC-USDT-SWAP"}}, f)
-            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", "вход идёт — нет")
-            os.remove(os.path.join(home, "live", "state.json"))
+            for st, why in (({"heartbeat": 1, "opens": [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1,
+                                                         "px": 1.0, "size": 1.0, "notional": 1.0}]}, "с позицией — нет"),
+                            ({"heartbeat": 1, "opens": [], "entering": {"inst": "BTC-USDT-SWAP"}}, "вход идёт — нет")):
+                with open(state, "w", encoding="utf-8") as f:
+                    json.dump(st, f)
+                self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", why)
+            os.remove(state)
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
             self.assertFalse(os.path.exists(home), "ключ стёрт вместе с каталогом счёта")
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "not_found")
+
+    def test_friends_limit_switch_all_and_registry_guard(self):
+        """Не больше 500; «Старт всем»/«Стоп всем» — только друзьям (свой счёт —
+        своей кнопкой); список — только годные id (не путь), имя — до 40."""
+        with mock.patch("sys.stdout", io.StringIO()):
             for i in range(at.ACCOUNTS_MAX):
-                self.assertTrue(at.account_add({"name": f"n{i}", **key}, self.data)["ok"])
-            self.assertEqual(at.account_add({"name": "лишний", **key}, self.data)["error"], "too_many")
+                self.assertTrue(at.account_add({"name": f"n{i}", **self.KEY}, self.data)["ok"])
+            self.assertEqual(at.account_add({"name": "лишний", **self.KEY}, self.data)["error"], "too_many")
             self.assertEqual(at.ACCOUNTS_MAX, 500)
             got = at.account_switch_all(True, self.data)["accounts"]
             self.assertEqual((len(got), all(a["on"] for a in got)), (500, True), "«Старт всем»")
@@ -467,6 +499,7 @@ class ModuleFilesTest(unittest.TestCase):
         with open(os.path.join(self.data, "accounts.json"), "w", encoding="utf-8") as f:
             json.dump({"accounts": [{"id": "../../etc"}, {"id": "ABCDEF12"}, "x", {"id": "0a1b2c3d", "name": "n" * 50}]}, f)
         self.assertEqual([(r["id"], len(r["name"])) for r in at.accounts(self.data)], [("0a1b2c3d", 40)])
+
 
     def test_unwritable_dir_is_a_reason_not_a_crash(self):
         # На сервере у whale-api домашний каталог только на чтение: кнопка
