@@ -458,6 +458,51 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual((got["equity"], got["opens"], got["simulated"], got["trades"], got["net"]),
                          (512.5, 1, True, 2, 10.25), "итог — сумма годных сделок, мусор — мимо")
 
+    def test_friend_key_and_remove_never_race(self):
+        """Новый ключ и «Старт»/«Стоп» — под замком списка: удаление друга
+        между проверкой и записью оставило бы открытый ключ во входящем
+        удалённого счёта (служба его уже не читает и не стирает)."""
+        import threading  # noqa: PLC0415 — только этому тесту
+        a, home = self.add_friend()
+        os.remove(os.path.join(home, "key.inbox"))
+        got: dict = {}
+        with at._reg_lock(self.data):   # удаление «держит» список
+            t = threading.Thread(target=lambda: got.update(r=at.account_key({"id": a["id"], **self.KEY}, self.data)))
+            u = threading.Thread(target=lambda: got.update(s=at.account_switch({"id": a["id"]}, True, self.data)))
+            with mock.patch("sys.stdout", io.StringIO()):
+                t.start()
+                u.start()
+                t.join(0.3)
+                self.assertTrue(t.is_alive(), "ждёт замка списка")
+                at._save_registry(self.data, [])
+                import shutil  # noqa: PLC0415
+                shutil.rmtree(home)
+        t.join(5)
+        u.join(5)
+        self.assertEqual((got["r"]["error"], got["s"]["error"]), ("not_found", "not_found"))
+        self.assertFalse(os.path.exists(home), "ни ключа, ни каталога удалённого счёта")
+
+    def test_friend_trades_summary_cached_until_file_changes(self):
+        """Итог сделок друга — из памяти, пока trades.jsonl не менялся (500
+        счетов × вся история на каждый показ вкладки — не читаем заново)."""
+        _a, home = self.add_friend()
+        os.makedirs(os.path.join(home, "live"))
+        with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "opens": []}, f)
+        path = os.path.join(home, "live", "trades.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"pnl": 1.5}\n')
+        self.assertEqual(at.accounts(self.data)[0]["net"], 1.5)
+        with mock.patch("builtins.open", wraps=open) as opened:
+            self.assertEqual(at.accounts(self.data)[0]["trades"], 1)
+        self.assertNotIn(path, [c.args[0] for c in opened.call_args_list], "не менялся — не читали заново")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write('{"pnl": 2}\n')
+        self.assertEqual((at.accounts(self.data)[0]["trades"], at.accounts(self.data)[0]["net"]), (2, 3.5),
+                         "дописан — заново")
+        os.remove(path)
+        self.assertEqual(at.accounts(self.data)[0]["trades"], 0)
+
     def test_friend_remove_only_stopped_and_empty(self):
         """Удалить — только остановленного, без позиций бота и без идущего входа;
         ключ стирается вместе с каталогом счёта."""

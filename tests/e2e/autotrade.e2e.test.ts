@@ -281,8 +281,14 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.locator(".at-acc", { hasText: "Вася" }).waitFor();
     assert.ok(asked.includes('POST accounts/add {"name":"Вася","key":"ak-1","secret":"sk-2","passphrase":"pp-3"}'),
               asked.join("\n"));
-    // Подтверждение — второй кнопкой во вкладке (без window.confirm): первое нажатие — только «взвести».
     const petya = screen.locator(".at-acc", { hasText: "Петя" });
+    // «Заменить ключ» → «Отмена»: поля ключа убраны, на сервер ничего не ушло.
+    await petya.getByRole("button", { name: "Заменить ключ" }).click();
+    await petya.getByLabel("Secret key", { exact: true }).fill("sk-x");
+    await petya.getByRole("button", { name: "Отмена" }).click();
+    assert.equal(await petya.getByLabel("Secret key", { exact: true }).count(), 0, "отмена — поля ключа убраны");
+    assert.ok(!asked.some((u) => u.startsWith("POST accounts/key")), "отмена — ключ не отправлен");
+    // Подтверждение — второй кнопкой во вкладке (без window.confirm): первое нажатие — только «взвести».
     await petya.getByRole("button", { name: "Удалить" }).click();
     await petya.getByRole("button", { name: "Точно удалить?" }).waitFor();
     assert.ok(!asked.some((u) => u.startsWith("POST accounts/remove")), "одно нажатие — не удаляет");

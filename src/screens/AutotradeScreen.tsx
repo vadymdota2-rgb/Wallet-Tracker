@@ -370,6 +370,11 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
       toast(done);
     });
   };
+  // Отмена — форма и вписанный ключ стираются из памяти вкладки.
+  const cancel = () => {
+    setForm(null);
+    setRekey("");
+  };
   const keyOk = (v: Record<string, string>) => ["key", "secret", "passphrase"].every((f) => (v[f] ?? "").length > 0);
   const q = find.trim().toLowerCase();
   const hits = q ? list.filter((a) => a.name.toLowerCase().includes(q)) : list;
@@ -414,9 +419,13 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
             {rekey === a.id && form ? (
               <>
                 <KeyFields value={form} set={setForm} />
-                <Action kind="primary" disabled={busy || !keyOk(form)} onClick={() => send("key", { id: a.id, ...form }, "Ключ отправлен — служба проверит его за минуту")}>
-                  Сохранить ключ
-                </Action>
+                <div className="at-switch">
+                  <Action kind="primary" disabled={busy || !keyOk(form)}
+                          onClick={() => send("key", { id: a.id, ...form }, "Ключ отправлен — служба проверит его за минуту; до того работает прежний")}>
+                    Сохранить ключ
+                  </Action>
+                  <Action kind="ghost" disabled={busy} onClick={cancel}>Отмена</Action>
+                </div>
               </>
             ) : (
               <div className="at-switch">
@@ -441,10 +450,13 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
             <KeyFields value={form} set={setForm} />
             <Row title="Ключ OKX друга" wrap
                  sub="Права — только «Торговля» (без вывода: такой бот не примет), привязка к IP сервера. Ключ уходит только на сервер, там хранится зашифрованным и сюда не возвращается. Новый счёт — остановлен: торговля — после «Старт»." />
-            <Action kind="primary" disabled={busy || !(form["name"] ?? "").trim() || !keyOk(form)}
-                    onClick={() => send("add", form, "Друг добавлен — служба проверит ключ за минуту")}>
-              Сохранить
-            </Action>
+            <div className="at-switch">
+              <Action kind="primary" disabled={busy || !(form["name"] ?? "").trim() || !keyOk(form)}
+                      onClick={() => send("add", form, "Друг добавлен — служба проверит ключ за минуту")}>
+                Сохранить
+              </Action>
+              <Action kind="ghost" disabled={busy} onClick={cancel}>Отмена</Action>
+            </div>
           </>
         ) : list.length < FRIENDS_MAX ? (
           <Action kind="ghost" disabled={busy} onClick={() => { setRekey(""); setForm({}); }}>Добавить друга</Action>

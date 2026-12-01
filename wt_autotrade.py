@@ -439,6 +439,39 @@ def _home(data_dir: str, acc: str) -> str:
     return os.path.join(data_dir, "accounts", acc)
 
 
+# Итог закрытых сделок счёта друга: путь → (mtime_ns, размер, сделок, итог).
+# Файл только растёт, а вкладку открывают часто: 500 счетов × вся история на
+# каждый показ — секунды CPU; файл не менялся — итог из памяти.
+_TRADES_SUM: dict[str, tuple[int, int, int, float]] = {}
+
+
+def _trades_sum(path: str) -> tuple[int, float]:
+    """Сделок и итог по trades.jsonl; нет файла — (0, 0)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        _TRADES_SUM.pop(path, None)
+        return 0, 0.0
+    hit = _TRADES_SUM.get(path)
+    if hit is not None and hit[:2] == (st.st_mtime_ns, st.st_size):
+        return hit[2], hit[3]
+    n, net = 0, 0.0
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    t = json.loads(line)
+                except ValueError:
+                    continue
+                pnl = _f(t.get("pnl")) if isinstance(t, dict) else None
+                if pnl is not None:
+                    n, net = n + 1, net + pnl
+    except OSError:
+        return 0, 0.0
+    _TRADES_SUM[path] = (st.st_mtime_ns, st.st_size, n, net)
+    return n, net
+
+
 def _brief(home: str, now_ms: int) -> dict[str, Any]:
     """Коротко о счёте друга — только state.json и итог trades.jsonl (до 500
     счетов на каждый показ вкладки — без разбора всего состояния)."""
@@ -449,19 +482,7 @@ def _brief(home: str, now_ms: int) -> dict[str, Any]:
         st = None
     if not isinstance(st, dict):
         return {"alive": False, "equity": None, "opens": 0, "trades": 0, "net": 0.0, "error": "", "simulated": False}
-    n, net = 0, 0.0
-    try:
-        with open(os.path.join(home, "live", "trades.jsonl"), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    t = json.loads(line)
-                except ValueError:
-                    continue
-                pnl = _f(t.get("pnl")) if isinstance(t, dict) else None
-                if pnl is not None:
-                    n, net = n + 1, net + pnl
-    except OSError:
-        pass
+    n, net = _trades_sum(os.path.join(home, "live", "trades.jsonl"))
     beat = _i(st.get("heartbeat"))
     return {"alive": bool(beat) and now_ms - beat < 120_000, "equity": _f(st.get("equity")),
             "opens": len([x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None])
@@ -530,21 +551,25 @@ def account_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
 
 
 def account_key(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Заменить ключ OKX друга (ключ не принят, сменился)."""
-    acc = body.get("id")
-    if not any(r["id"] == acc for r in _registry(data_dir)):
-        return {"ok": False, "error": "not_found"}
+    """Заменить ключ OKX друга (ключ не принят, сменился). Под замком списка:
+    иначе удаление друга между проверкой и записью оставило бы открытый ключ
+    во входящем удалённого счёта — служба его уже не читает и не стирает.
+    Новый ключ служба проверяет, а прежний работает, пока новый не принят."""
     key = _key_of(body)
     if key is None:
         return {"ok": False, "error": "bad_key"}
-    why = _service(data_dir)
-    if why:
-        return {"ok": False, "error": why}
-    try:
-        _write_inbox(data_dir, str(acc), key)
-    except OSError as e:
-        print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
-        return {"ok": False, "error": "no_write"}
+    acc = body.get("id")
+    with _reg_lock(data_dir):
+        if not any(r["id"] == acc for r in _registry(data_dir)):
+            return {"ok": False, "error": "not_found"}
+        why = _service(data_dir)
+        if why:
+            return {"ok": False, "error": why}
+        try:
+            _write_inbox(data_dir, str(acc), key)
+        except OSError as e:
+            print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
+            return {"ok": False, "error": "no_write"}
     print(f"[AUTO] счёт друга {acc}: новый ключ (владелец)", flush=True)
     return status(data_dir)
 
@@ -552,9 +577,10 @@ def account_key(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
 def account_switch(body: dict[str, Any], on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
     """«Старт»/«Стоп» счёта друга: «Стоп» — новых входов нет, открытые бот ведёт до выхода."""
     acc = body.get("id")
-    if not any(r["id"] == acc for r in _registry(data_dir)):
-        return {"ok": False, "error": "not_found"}
-    why = _try_set(on, _home(data_dir, str(acc)))
+    with _reg_lock(data_dir):   # не воскрешать каталог удалённого счёта
+        if not any(r["id"] == acc for r in _registry(data_dir)):
+            return {"ok": False, "error": "not_found"}
+        why = _try_set(on, _home(data_dir, str(acc)))
     if why:
         return why
     print(f"[AUTO] счёт друга {acc}: {'старт' if on else 'стоп'} (владелец)", flush=True)
@@ -575,6 +601,7 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
         try:
             _save_registry(data_dir, [r for r in rows if r["id"] != acc])
             shutil.rmtree(home, ignore_errors=True)
+            _TRADES_SUM.pop(os.path.join(home, "live", "trades.jsonl"), None)
         except OSError as e:
             print(f"[AUTO] счёт друга: не записать в {data_dir}: {e.strerror or e}", flush=True)
             return {"ok": False, "error": "no_write"}
@@ -584,9 +611,10 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
 
 def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
     """«Старт всем»/«Стоп всем» друзьям (свой счёт — своей кнопкой)."""
-    for r in _registry(data_dir):
-        why = _try_set(on, _home(data_dir, r["id"]))
-        if why:
-            return why
+    with _reg_lock(data_dir):
+        for r in _registry(data_dir):
+            why = _try_set(on, _home(data_dir, r["id"]))
+            if why:
+                return why
     print(f"[AUTO] все счета друзей: {'старт' if on else 'стоп'} (владелец)", flush=True)
     return status(data_dir)
