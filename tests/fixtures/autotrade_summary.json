@@ -156,7 +156,7 @@
   ],
   "skips": {
     "entered": 2,
-    "not_leader": 40,
+    "no_equity": 40,
     "missed_exit": 1
   },
   "per_day": 0.07,

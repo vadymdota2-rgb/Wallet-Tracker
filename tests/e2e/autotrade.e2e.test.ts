@@ -50,7 +50,8 @@ after(async () => {
 });
 
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
-  backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[] }
+  backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[];
+  timers?: boolean }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -64,7 +65,9 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   const asked: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => asked.push(r.url()));
-  await page.clock.setFixedTime(T * 1000);
+  // timers — часы и таймеры страницы под тестом (clock.runFor), иначе — только время.
+  if (o.timers) await page.clock.install({ time: T * 1000 });
+  else await page.clock.setFixedTime(T * 1000);
   await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
   await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
   await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json",
@@ -128,7 +131,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText(SUMMARY["verdict"] ? "Правила окупаются" : "Правила пока не окупаются").waitFor();
     for (const s of ["Бэктест: общая статистика", "Винрейт", "Макс. просадка", "Худшая серия", "Критерий", "Правила",
-      "Сигналы в повторе", "не отобранный трейдер — 40 · вошли — 2 · выход трейдера не попал в базу — вышли на его следующей сделке — 1",
+      "Сигналы в повторе", "доступной маржи нет — 40 · вошли — 2 · выход трейдера не попал в базу — вышли на его следующей сделке — 1",
       "Последняя четверть периода",
       "Первые три четверти", "Капитал на всём периоде", "По бумагам", "Последние сделки модели",
       "Бэктест: откуда плюс и минус", "Вслед за трейдером", "Открыта на конец данных", "Винрейт для нуля",
@@ -213,11 +216,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "Последний пропуск", "у бота уже есть своя позиция", "маржа 6.17% капитала", "Стойло 1 · HYPE · лонг", "стойло $4", "Опрос отобранных", "14 мин круг",
       "Открыта вами — бот на эту бумагу не входит", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
-      "все 3 стойла заняты — 4 · цена хуже 0,5 % от его входа — ждали — 3 · не отобранный трейдер — 3"]) {
+      "все 3 стойла заняты — 4 · цена хуже 0,5 % от его входа — ждали — 3 · трейдер уже закрыл позицию — 3"]) {
       assert.ok(await screen.getByText(s).first().isVisible(), s);
     }
     assert.equal(await screen.getByText("OKX не принимает ордера бота").count(), 0, "ключ в порядке — плашки нет");
-    assert.ok(await screen.getByText(/копирование трейдеров: винрейт от 99 % \(5–200 сделок за 30 дней; не «залётные» — торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз\), каждую позицию закрывают полностью в течение 7 дней/).isVisible());
+    assert.ok(await screen.getByText(/копирование трейдеров: винрейт от 99 % \(5–200 сделок за 30 дней; не «залётные» — торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз\), каждую позицию закрывают полностью в течение 7 дней/).isVisible());
     assert.ok(await screen.getByText(/прямо с Hyperliquid по кругу, один трейдер в минуту \(основная площадка и xyz\) — единственный источник входов: последний — 0xc9d8e7f6…/).isVisible(), "опрос по кругу");
     assert.ok(await screen.getByText(/сигналы — только с Hyperliquid: отобранные опрашиваются по кругу, один в минуту \(база бота — только для отбора трейдеров и бэктеста\); три стойла по трети капитала, по одной позиции на бумагу: трейдер открыл позицию — бот занимает свободное стойло и входит в ту же сторону рыночным ордером, когда цена не хуже 0,5 % от его цены входа \(цена хуже — ждём до 2 часов за всеми трейдерами сразу\); для сигнала стойло — как весь депозит: маржа — как у него: изолированная — та же доля стойла, какую он вложил в позицию от своего капитала, плечо — его \(выше 10× — 10×\), поэтому и ликвидация — как у него \(он доложил маржу в позицию — докладываем и мы, до 95 % стойла\); кросс — и у нас кросс, а весь его капитал — половина стойла \(вторая — запас против ликвидации; позиция — половина стойла × его позиция \/ его капитал, не больше 5 стойл; ликвидацию держит весь счёт\); сделка закрылась — стойло свободно, бот берёт следующий сигнал; держим, сколько держит он \(выхода по времени нет\); дальше — как он: долил — доливаем в его пропорции, пока маржа позиции меньше 95 % её стойла \(кросс — половины; дальше не усредняем\), закрыл часть — закрываем ту же долю; доливы и частичные закрытия — лимитным ордером по своей стороне стакана \(комиссия мейкера меньше\), не исполнился за 20 секунд — переставляем по новой цене, пока не исполнится; закрыл 90 % позиции и больше — закрываем всё/).isVisible());
     // Копия трейдера: своего тейка и стопа нет — повторяем за ним.
@@ -232,7 +235,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText("Без правила «закрытия в 2 разных днях»").isVisible());
     assert.ok(await screen.getByText("столько было бы трейдеров, если снять только его").first().isVisible());
     assert.ok(await screen.getByText("Трейдеров для копирования", { exact: true }).isVisible(), "сколько трейдеров — строкой у бота");
-    assert.ok(await screen.getByText(/винрейт от 99 %, 5–200 сделок за 30 дней, торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз, каждая позиция закрыта полностью в течение 7 дней — из 840 трейдеров с закрытиями/).isVisible());
+    assert.ok(await screen.getByText(/винрейт от 99 %, 5–200 сделок за 30 дней, торгуют от 14 дней в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, в убыточную позицию доливали не больше 3 раз, каждая позиция закрыта полностью в течение 7 дней — из 840 трейдеров с закрытиями/).isVisible());
     assert.ok(await screen.getByText(/14 сделок за 30 дней · в плюс 14 \(100%\) · самая долгая позиция 6.5 ч/).first().isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
@@ -364,6 +367,33 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/трейдер неизвестен \(запись позиции потеряна\) — вслед за ним её не ведём; бот её не закрывает — закройте её сами в OKX/).waitFor();
     assert.equal(await screen.getByText(/его позицию проверяем раз в 30 секунд/).count(), 0, "позицию без трейдера бот не ведёт");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("вкладка обновляется сама раз в 30 секунд; вписанный ключ друга не сбрасывается", async () => {
+    const friend = { id: "0a1b2c3d", name: "Саша", on: false, alive: true, equity: 100, opens: 0, trades: 0, net: 0,
+      error: "", simulated: false };
+    const o: Opts = { owner: true, live: LIVE, accounts: [friend], timers: true };
+    const { ctx, page, errors, asked } = await open(o);
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    const sasha = screen.locator(".at-acc", { hasText: "Саша" });
+    await sasha.getByText("Остановлен", { exact: true }).waitFor();
+    const gets = () => asked.filter((u) => u === `${base}/api/owner/autotrade`).length;
+    const before = gets();
+    await sasha.getByRole("button", { name: "Заменить ключ" }).click();
+    await sasha.getByLabel("Secret key", { exact: true }).fill("sk-x");
+    friend.on = true;   // на сервере друга включили (другая вкладка, «Старт всем»)
+    await page.clock.runFor(29_000);
+    assert.equal(gets(), before, "раньше 30 секунд — не спрашиваем");
+    await page.clock.runFor(1_000);
+    await sasha.getByText("Включён", { exact: true }).waitFor();
+    assert.equal(gets(), before + 1);
+    assert.equal(await sasha.getByLabel("Secret key", { exact: true }).inputValue(), "sk-x", "форма не сброшена");
+    // Правила отбора — без повторов (прежде два правила стояли в тексте дважды).
+    const rules = await screen.getByText(/счёт в убытке пополняли/).first().textContent() ?? "";
+    assert.equal(rules.split("счёт в убытке пополняли").length - 1, 1, rules);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
