@@ -147,6 +147,7 @@ export const SKIP_LABELS: Record<string, string> = {
   no_inst: "бумаги нет на OKX",
   no_price: "нет цены OKX",
   other_asset: "другой актив на OKX",
+  illiquid: "неликвидная монета: оборот OKX за сутки меньше 10 млн $",
   no_equity: "доступной маржи нет",
   bad_params: "неверные параметры бумаги",
   min_size: "меньше минимального ордера",
