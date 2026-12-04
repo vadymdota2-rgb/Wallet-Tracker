@@ -384,6 +384,10 @@ describe("закрытая вкладка «Автоторговля»", () => {
       error: "", simulated: false };
     const o: Opts = { owner: true, live: LIVE, accounts: [friend], timers: true };
     const { ctx, page, errors, asked } = await open(o);
+    // Часы — на паузе до открытия вкладки: её таймер отсчитывает 30 секунд
+    // только по runFor, а не по реальному времени теста (иначе на медленной
+    // машине клики и ввод ключа добавляли к 29 секундам ещё секунду).
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1_000);
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     const sasha = screen.locator(".at-acc", { hasText: "Саша" });
