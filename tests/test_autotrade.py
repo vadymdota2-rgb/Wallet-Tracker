@@ -554,8 +554,18 @@ class ModuleFilesTest(unittest.TestCase):
                     json.dump(st, f)
                 self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "busy", why)
             os.remove(state)
+            deal = json.dumps({"wallet": "0x" + "a" * 40, "pnl": 1.0, "opened": 5}) + "\n"
+            with open(os.path.join(home, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
+                f.write(deal)
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
             self.assertFalse(os.path.exists(home), "ключ стёрт вместе с каталогом счёта")
+            hist = os.path.join(self.data, at.KEPT_HISTORY)
+            names = os.listdir(hist)
+            self.assertEqual(len(names), 1)
+            self.assertRegex(names[0], "^" + a["id"] + r"-\d{13}\.jsonl$", "сделки — в историю (сохранённые трейдеры остаются)")
+            with open(os.path.join(hist, names[0]), encoding="utf-8") as f:
+                self.assertEqual(f.read(), deal)
+            self.assertEqual(oct(os.stat(hist).st_mode & 0o777), "0o700")
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["error"], "not_found")
 
     def test_friends_limit_switch_all_and_registry_guard(self):

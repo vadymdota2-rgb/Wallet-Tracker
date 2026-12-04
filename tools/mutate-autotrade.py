@@ -78,6 +78,7 @@ PY = [
     ("if isinstance(r, dict) and isinstance(r.get(\"id\"), str) and _ACC_ID.fullmatch(r[\"id\"])][:ACCOUNTS_MAX]", "if isinstance(r, dict) and isinstance(r.get(\"id\"), str)][:ACCOUNTS_MAX]", "друг: id — 8 hex-знаков (не путь)"),
     ("    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)", "    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)", "друг: входящий ключ — только владельцу (600)"),
     ("        shutil.rmtree(home, ignore_errors=True)", "        pass", "друг: удалён — ключ стёрт"),
+    ("            _archive_trades(data_dir, home, str(acc))\n", "", "друг: удалён — его сделки в историю (сохранённые трейдеры)"),
     ("        if removed.get(r[\"wallet\"], -1) >= at:\n            continue", "        if False:\n            continue", "сохранённый: удалённый владельцем — сразу без него"),
     ("    if not (isinstance(w, str) and _WALLET.fullmatch(w)):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "    if not isinstance(w, str):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "сохранённый: удалить — только годный кошелёк"),
     ("    with _reg_lock(data_dir):\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",

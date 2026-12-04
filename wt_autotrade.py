@@ -590,9 +590,24 @@ def account_switch(body: dict[str, Any], on: bool, data_dir: str = DATA_DIR) -> 
     return status(data_dir)
 
 
+# Сделки удалённого друга — сюда (<счёт>-<мс>.jsonl), как у службы
+# (autotrade_live.archive_trades): сохранённые по ним трейдеры остаются.
+KEPT_HISTORY = "kept_history"
+
+
+def _archive_trades(data_dir: str, home: str, acc: str) -> None:
+    src = os.path.join(home, "live", "trades.jsonl")
+    with contextlib.suppress(OSError):
+        if os.path.getsize(src) > 0:
+            dst = os.path.join(data_dir, KEPT_HISTORY)
+            os.makedirs(dst, mode=0o700, exist_ok=True)
+            os.replace(src, os.path.join(dst, f"{acc}-{int(time.time() * 1000)}.jsonl"))
+
+
 def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Удалить друга: только остановленного и без позиций бота (иначе позиции
-    на его счёте остались бы без присмотра); ключ (хранилище) — стирается."""
+    на его счёте остались бы без присмотра); ключ (хранилище) — стирается,
+    сделки — в KEPT_HISTORY (сохранённые трейдеры — навсегда)."""
     acc = body.get("id")
     with _reg_lock(data_dir):
         rows = _registry(data_dir)
@@ -603,6 +618,7 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
             return {"ok": False, "error": "busy"}
         try:
             _save_registry(data_dir, [r for r in rows if r["id"] != acc])
+            _archive_trades(data_dir, home, str(acc))
             shutil.rmtree(home, ignore_errors=True)
             _TRADES_SUM.pop(os.path.join(home, "live", "trades.jsonl"), None)
         except OSError as e:
