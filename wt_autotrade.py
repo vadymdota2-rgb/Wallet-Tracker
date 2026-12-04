@@ -203,7 +203,9 @@ def _leaders(v: Any) -> dict[str, Any] | None:
         if all(x is not None for x in nums.values()):
             top.append({"wallet": w["wallet"][:66], **nums})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
-    return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {})}
+    kept = _f(v.get("kept"))   # сохранённых трейдеров вне сегодняшнего отбора
+    return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {}),
+            **({"kept": int(kept)} if kept is not None else {})}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:
@@ -341,7 +343,8 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
     return {"ok": True, "on": is_on(data_dir),
             "backtest": latest(data_dir), "running": bs["running"] or bs["requested"],
             "started": bs["started"], "error": bs["error"], "next": bs["next"],
-            "progress": bs["progress"] if bs["running"] else "", "live": lv, "accounts": accounts(data_dir)}
+            "progress": bs["progress"] if bs["running"] else "", "live": lv, "accounts": accounts(data_dir),
+            "kept": kept(data_dir)}
 
 
 def trigger(data_dir: str = DATA_DIR) -> dict[str, Any]:
@@ -617,4 +620,63 @@ def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
             if why:
                 return why
     print(f"[AUTO] все счета друзей: {'старт' if on else 'стоп'} (владелец)", flush=True)
+    return status(data_dir)
+
+
+# ── сохранённые трейдеры ─────────────────────────────────────────────────────
+
+_WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
+
+
+def _kept_removed(data_dir: str) -> dict[str, int]:
+    try:
+        with open(os.path.join(data_dir, "kept_removed.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return {w: _i(t) for w, t in got.items() if isinstance(w, str) and _WALLET.fullmatch(w)} if isinstance(got, dict) else {}
+
+
+def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
+    """Сохранённые трейдеры (правило владельца 03.12.2026: больше 3 сделок в
+    плюс с нами — навсегда, мимо фильтров) с нашей статистикой — из
+    kept.json службы; удалённый владельцем после расчёта — уже без него."""
+    try:
+        with open(os.path.join(data_dir, "kept.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(got, dict):
+        return []
+    at, removed = _i(got.get("at")), _kept_removed(data_dir)
+    out = []
+    for r in _list(got.get("kept"))[:200]:
+        if not (isinstance(r, dict) and isinstance(r.get("wallet"), str) and _WALLET.fullmatch(r["wallet"])):
+            continue
+        if removed.get(r["wallet"], -1) >= at:
+            continue   # владелец удалил — служба пересчитает список в течение минуты
+        nums = {k: _f(r.get(k)) for k in ("trades", "wins", "pnl", "accounts", "since")}
+        if all(x is not None for x in nums.values()):
+            out.append({"wallet": r["wallet"], **{k: (round(x, 2) if k == "pnl" else int(x)) for k, x in nums.items() if x is not None}})
+    return out
+
+
+def kept_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Удалить сохранённого трейдера (только владелец, вручную): дальше его
+    отбирают фильтры; снова сохранённым он станет только по новым сделкам."""
+    w = body.get("wallet")
+    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+        return {"ok": False, "error": "bad_wallet"}
+    with _reg_lock(data_dir):
+        removed = _kept_removed(data_dir)
+        removed[w] = int(time.time() * 1000)
+        try:
+            tmp = os.path.join(data_dir, "kept_removed.json.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(removed, f)
+            os.replace(tmp, os.path.join(data_dir, "kept_removed.json"))
+        except OSError as e:
+            print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {e.strerror or e}", flush=True)
+            return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] сохранённый трейдер {w[:10]}… удалён (владелец)", flush=True)
     return status(data_dir)

@@ -40,6 +40,19 @@ test("счета друзей: годные — да; id не из 8 hex, пол
   assert.equal(validAutotrade({ ...GOOD, accounts: {} }), false);
 });
 
+test("сохранённые трейдеры: годные — да; поля не того типа — отказ; число вне отбора — число", () => {
+  const k = { wallet: `0x${"a".repeat(40)}`, trades: 9, wins: 8, pnl: 42.5, accounts: 2, since: 100 };
+  assert.ok(validAutotrade({ ...GOOD, kept: [] }));
+  assert.ok(validAutotrade({ ...GOOD, kept: [k] }));
+  for (const bad of [{ wallet: 5 }, { trades: "9" }, { wins: null }, { pnl: Number.NaN }, { accounts: "2" }, { since: undefined }]) {
+    assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, ...bad }] }), false, JSON.stringify(bad));
+  }
+  assert.equal(validAutotrade({ ...GOOD, kept: {} }), false);
+  const leaders = LIVE["leaders"] as Record<string, unknown>;
+  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: 2 } } }));
+  assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: "2" } } }), false);
+});
+
 test("любое рисуемое поле не того типа — отказ", () => {
   const stats = LIVE["stats"] as Record<string, unknown>;
   const open = (LIVE["opens"] as Record<string, unknown>[])[0]!;
@@ -116,7 +129,7 @@ test("короткое имя контракта", () => {
 
 test("пропуски за сутки — по убыванию, по-русски; неизвестный код — как есть", () => {
   assert.equal(skipsLine({ chase: 2, market: 7, new_code: 1 }),
-    "ключу OKX закрыт рынок — 7 · цена хуже 0,5 % от его входа — ждали — 2 · new_code — 1");
+    "ключу OKX закрыт рынок — 7 · цена хуже 0,8 % от его входа — ждали — 2 · new_code — 1");
   assert.equal(skipsLine({}), "");
   assert.equal(skipsLine({ whale_out: 4 }), "трейдер уже закрыл позицию — 4");
 });

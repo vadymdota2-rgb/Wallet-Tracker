@@ -282,6 +282,9 @@ export const autotradeStop = () =>
 export const autotradeAccount = (op: "add" | "key" | "start" | "stop" | "remove" | "start_all" | "stop_all",
                                  body: Record<string, string>) =>
   call<AutotradeReply>(`/api/owner/autotrade/accounts/${op}`, { method: "POST", body }).then(checkAutotrade);
+/** Удалить сохранённого трейдера (только владелец): дальше его отбирают фильтры. */
+export const autotradeKeptRemove = (wallet: string) =>
+  call<AutotradeReply>("/api/owner/autotrade/kept/remove", { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeRun = () =>
   call<{ ok: boolean; running?: boolean; started?: boolean }>("/api/owner/autotrade/run", { method: "POST", body: {} });
 export const bonusAct = (kind: string, act: "open" | "claim") =>

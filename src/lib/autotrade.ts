@@ -80,7 +80,8 @@ function live(v: unknown): boolean {
   return bool(v["alive"]) && num(v["heartbeat"]) && bool(v["simulated"]) && str(v["error"])
     && (v["equity"] === null || num(v["equity"]))
     && arr(v["opens"], liveOpen)
-    && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader) && opt(x["funnel"], funnel))
+    && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader) && opt(x["funnel"], funnel)
+      && opt(x["kept"], num))
     && arr(v["positions"], (p) => isObj(p) && str(p["instId"]) && opt(p["upl"], str))
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))
@@ -99,10 +100,13 @@ const account = (v: unknown): boolean =>
   && bool(v["on"]) && bool(v["alive"]) && bool(v["simulated"]) && (v["equity"] === null || num(v["equity"]))
   && nums(v, ["opens", "trades", "net"]) && str(v["error"]);
 
+const kept = (v: unknown): boolean =>
+  isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]);
+
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
     && bool(v["on"]) && bool(v["running"]) && nums(v, ["started", "next"]) && str(v["error"])
-    && opt(v["progress"], str) && opt(v["accounts"], (a) => arr(a, account))
+    && opt(v["progress"], str) && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))
     && (v["backtest"] === null || summary(v["backtest"]))
     && (v["live"] === null || live(v["live"]));
 }
@@ -129,9 +133,10 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 /** Причины пропуска сигналов (коды службы whale-autotrade) — по-русски. */
 export const SKIP_LABELS: Record<string, string> = {
   whale_out: "трейдер уже закрыл позицию",
-  chase: "цена хуже 0,5 % от его входа — ждали",
+  chase: "цена хуже 0,8 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
   own_open: "все 3 стойла заняты",
+  slot_full: "стойло трейдера занято его позициями целиком",
   own_same: "на бумаге уже позиция бота",
   manual_same: "на бумаге ваша позиция",
   entering: "прошлый ордер входа ещё не проверен",

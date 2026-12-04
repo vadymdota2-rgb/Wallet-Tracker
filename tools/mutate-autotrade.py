@@ -14,7 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
-    ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account))", "    && opt(v[\"progress\"], str)", "счета друзей — по договору"),
+    ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account)) && opt(v[\"kept\"], (a) => arr(a, kept))", "    && opt(v[\"progress\"], str) && opt(v[\"kept\"], (a) => arr(a, kept))", "счета друзей — по договору"),
+    ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account)) && opt(v[\"kept\"], (a) => arr(a, kept))", "    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account))", "сохранённые трейдеры — по договору"),
     ("/^[0-9a-f]{8}$/.test(v[\"id\"] as string)", "true", "счёт друга: id — 8 hex-знаков"),
     ("bool(v[\"simulated\"]) && (v[\"equity\"] === null || num(v[\"equity\"]))", "bool(v[\"simulated\"]) && true", "счёт друга: капитал — число или нет"),
     ("typeof v === \"number\" && Number.isFinite(v)", "typeof v === \"number\"", "число — конечное"),
@@ -56,7 +57,8 @@ TS = [
     ('    && str(s["margin_mode"]) && s["fee_maker_pct"]', '    && true && s["fee_maker_pct"]', "итог: режим маржи — строка"),
     ('"max_margin_pct", "fee_taker_pct", "slot_pct"])', '"max_margin_pct", "slot_pct"])', "итог: комиссия тейкера — число"),
     ('    && num(v["funding"])\n', '\n', "итог: фандинг — число"),
-    (" && opt(x[\"funnel\"], funnel))", ")", "отбор по шагам — по договору"),
+    (" && opt(x[\"funnel\"], funnel)\n", "\n", "отбор по шагам — по договору"),
+    ("\n      && opt(x[\"kept\"], num))", ")", "сохранённых вне отбора — число по договору"),
     ("Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);", "Array.isArray(v);", "шаг отбора — [название, число]"),
     ("  && opt(v[\"td\"], str)", "", "позиция бота: режим маржи — строка"),
     (", \"slot\", \"slot_cap\"].every((k) => opt(v[k], num))", "].every((k) => opt(v[k], num))", "позиция: стойло — число"),
@@ -76,6 +78,8 @@ PY = [
     ("if isinstance(r, dict) and isinstance(r.get(\"id\"), str) and _ACC_ID.fullmatch(r[\"id\"])][:ACCOUNTS_MAX]", "if isinstance(r, dict) and isinstance(r.get(\"id\"), str)][:ACCOUNTS_MAX]", "друг: id — 8 hex-знаков (не путь)"),
     ("    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)", "    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)", "друг: входящий ключ — только владельцу (600)"),
     ("        shutil.rmtree(home, ignore_errors=True)", "        pass", "друг: удалён — ключ стёрт"),
+    ("        if removed.get(r[\"wallet\"], -1) >= at:\n            continue", "        if False:\n            continue", "сохранённый: удалённый владельцем — сразу без него"),
+    ("    if not (isinstance(w, str) and _WALLET.fullmatch(w)):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "    if not isinstance(w, str):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "сохранённый: удалить — только годный кошелёк"),
     ("    with _reg_lock(data_dir):\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "    with contextlib.nullcontext():\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "друг: новый ключ — под замком списка (не в удалённый счёт)"),
@@ -117,7 +121,7 @@ PY = [
     ("if isinstance(p, dict) and isinstance(p.get(\"instId\"), str)]", "if isinstance(p, dict)]", "сервер: позиция — с именем бумаги"),
     ("            if n is not None:\n                rows.append", "            if True:\n                rows.append", "отбор по шагам — без мусора"),
     ("_list(v.get(k))[:12]", "_list(v.get(k))", "отбор по шагам — не больше 12 строк"),
-    ('"top": top, **({"funnel": funnel} if funnel is not None else {})}', '"top": top}', "отбор по шагам — во вкладку"),
+    ('"top": top, **({"funnel": funnel} if funnel is not None else {}),', '"top": top,', "отбор по шагам — во вкладку"),
     ('    if v.get("td") in ("isolated", "cross"):', '    if v.get("td"):', "позиция бота: режим маржи — только известный"),
 ]
 

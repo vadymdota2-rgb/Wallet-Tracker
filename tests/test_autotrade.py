@@ -102,6 +102,15 @@ class OwnerOnlyTest(unittest.TestCase):
                     self.assertEqual(call.call_args.args[1], op == "start")
             self.assertNotIn("very-secret", log)
 
+    def test_kept_remove_only_for_owner(self):
+        """Удалить сохранённого трейдера — только владельцу (чужим — 404 без вызова)."""
+        w = {"wallet": "0x" + "a" * 40}
+        with mock.patch.object(api.autotrade, "kept_remove", return_value={"ok": True}) as call:
+            code, body, _log = request("POST", "/api/owner/autotrade/kept/remove", "123", json.dumps(w).encode())
+            self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+            code, body, _log = request("POST", "/api/owner/autotrade/kept/remove", OWNER, json.dumps(w).encode())
+            self.assertEqual((code, body, call.call_count, call.call_args.args[0]), (200, {"ok": True}, 1, w))
+
     def test_owner_flag_only_for_owner(self):
         with mock.patch.object(api, "OWNER_CHAT_ID", OWNER):
             self.assertTrue(api.is_owner(OWNER))
@@ -387,6 +396,31 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertEqual(at.account_add({"name": " Саша ", **self.KEY, "x": 1}, self.data)["ok"], True)
         [a] = at.status(self.data)["accounts"]
         return a, os.path.join(self.data, "accounts", a["id"])
+
+    def test_kept_traders_list_and_manual_removal(self):
+        """Сохранённые трейдеры — из kept.json службы, по договору (мусорные
+        строки — без них); удалить — только годный кошелёк; удалённый
+        пропадает из ответа сразу, а не через минуту (когда служба
+        пересчитает), — а сохранённый снова после удаления (служба
+        пересчитала позже) — виден."""
+        w, v = "0x" + "a" * 40, "0x" + "b" * 40
+        row = {"trades": 9, "wins": 8, "pnl": 42.567, "accounts": 2, "since": 100}
+        with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": 1000, "kept": [{"wallet": w, **row}, {"wallet": v, **row}, {"wallet": "../x", **row},
+                                            {"wallet": "0x" + "c" * 40, "trades": "много"}, "мусор"]}, f)
+        self.assertEqual(at.kept(self.data), [{"wallet": w, **row, "pnl": 42.57}, {"wallet": v, **row, "pnl": 42.57}])
+        with mock.patch("sys.stdout", io.StringIO()):
+            for bad in ({}, {"wallet": "0x12"}, {"wallet": "../../etc"}, {"wallet": 5}):
+                self.assertEqual(at.kept_remove(bad, self.data), {"ok": False, "error": "bad_wallet"}, bad)
+            got = at.kept_remove({"wallet": w}, self.data)
+        self.assertEqual([k["wallet"] for k in got["kept"]], [v], "удалённый — сразу без него")
+        with open(os.path.join(self.data, "kept_removed.json"), encoding="utf-8") as f:
+            self.assertIn(w, json.load(f))
+        with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": int(time.time() * 1000) + 60_000, "kept": [{"wallet": w, **row}]}, f)
+        self.assertEqual([k["wallet"] for k in at.kept(self.data)], [w], "снова сохранён по новым сделкам — виден")
+        os.remove(os.path.join(self.data, "kept.json"))
+        self.assertEqual(at.kept(self.data), [])
 
     def test_friend_key_only_to_a_live_service(self):
         """Служба не работает (или без ключа хранилища) — ключ не принимаем: во
