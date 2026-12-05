@@ -66,7 +66,7 @@ jobs:
           wt_markets.py tests/test_markets.py tests/test_markets_fuzz.py tests/test_markets_security.py tests/test_markets_policy.py tests/test_markets_route.py tools/mutate-markets.py tools/load-markets.py wt_screen.py tests/test_screen.py tests/test_screen_contract.py
           tests/test_screen_fuzz.py tests/test_screen_security.py tools/mutate-screen.py tests/test_premium_contract.py
           wt_autotrade.py tests/test_autotrade.py tests/test_autotrade_contract.py tools/mutate-autotrade.py
-          wt_hl_budget.py tests/test_hl_budget.py wt_okx_budget.py tests/test_okx_budget.py
+          wt_hl_budget.py tests/test_hl_budget.py wt_okx_budget.py tests/test_okx_budget.py tests/test_autotrade_policy.py
       # Биткоин: SQL собирается из констант модуля (окна, пороги, условия),
       # всё пришедшее снаружи — только параметрами «?» — поэтому без S608;
       # setup() принимает общие механизмы сервера поимённо — без PLR0913.

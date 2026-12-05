@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAccountDetail, checkAutotrade, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -146,6 +146,15 @@ test("круг опроса: пять трейдеров в минуту (12 с 
   assert.equal(lapText(4), "48 с круг");
   assert.equal(lapText(0), "0 с круг");
   assert.equal(lapText(-3), "0 с круг");
+});
+
+test("«Пересчитать сейчас»: только известные поля нужных типов; мусор — null", () => {
+  assert.deepEqual(checkRun({ ok: true, started: true, running: false, extra: "<script>" }), { ok: true, started: true, running: false });
+  assert.deepEqual(checkRun({ ok: false, error: "no_write" }), { ok: false, error: "no_write" });
+  assert.deepEqual(checkRun({ ok: true, started: null }), { ok: true }, "null — как нет поля");
+  for (const bad of [null, "x", [], {}, { ok: "true" }, { ok: true, started: 1 }, { ok: false, error: 5 }]) {
+    assert.equal(checkRun(bad), null, JSON.stringify(bad));
+  }
 });
 
 test("короткое имя контракта", () => {

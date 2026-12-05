@@ -148,6 +148,13 @@ export function lapText(n: number): string {
   return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;
 }
 
+/** Ответ на «Пересчитать сейчас» — только известные поля нужных типов; иначе null (как «нет связи»). */
+export function checkRun(r: unknown): { ok: boolean; running?: boolean; started?: boolean; error?: string } | null {
+  if (!isObj(r) || !bool(r["ok"]) || !opt(r["running"], bool) || !opt(r["started"], bool) || !opt(r["error"], str)) return null;
+  const running = r["running"], started = r["started"], error = r["error"];
+  return { ok: r["ok"], ...(bool(running) ? { running } : {}), ...(bool(started) ? { started } : {}), ...(str(error) ? { error } : {}) };
+}
+
 /** Запас до ликвидации: на сколько % цена должна пройти против позиции от
  *  нынешней (нет — от цены входа), чтобы OKX её ликвидировал. Цены
  *  ликвидации нет (OKX не дал оценку) — null; уже за ней — 0. */

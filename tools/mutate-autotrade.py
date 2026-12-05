@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ('  if (!isObj(r) || !bool(r["ok"]) || !opt(r["running"], bool) || !opt(r["started"], bool) || !opt(r["error"], str)) return null;',
+     '  if (!isObj(r)) return null;', "пересчёт: ответ — только известные поля нужных типов"),
     ('nums(k, ["at", "wallets", "hot"])', 'nums(k, ["at", "wallets"])', "опрос: число трейдеров с копиями — число"),
     ("export const SCAN_SEC = 12;", "export const SCAN_SEC = 30;", "круг опроса: пять трейдеров в минуту"),
     ("  return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;", "  return `${Math.ceil(sec / 60)} мин круг`;", "круг опроса: меньше минуты — в секундах"),

@@ -148,7 +148,7 @@ export function BacktestScreen() {
   const run = () => {
     void autotradeRun().then((r) => {
       if (!r?.ok) {
-        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может записать запрос" : "Не вышло запустить", "err");
+        toast(r?.error === "no_write" ? "Сервер не может записать запрос" : "Не вышло запустить", "err");
         return;
       }
       toast(r.started ? "Пересчёт запущен — обычно 5–30 минут, ход — в строке «Пересчёт»" : "Уже считается");
