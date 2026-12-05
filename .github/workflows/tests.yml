@@ -273,8 +273,9 @@ jobs:
         run: python tools/mutate-etf.py
 
   # Автоторговля (вкладка и сервер): проверка ответа во вкладке и сборка
-  # ответа из файлов службы — 18 порч, все обязаны ронять тесты. Саму
-  # торговлю проверяет WhaleScanner (autotrade-mutation).
+  # ответа из файлов службы — около 100 порч, все обязаны ронять тесты; сервер
+  # (wt_autotrade.py) — каждая строка и ветвление под тестами (100 %). Саму
+  # торговлю проверяет WhaleScanner (autotrade-mutation, покрытие там же).
   mutation-autotrade:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -292,3 +293,7 @@ jobs:
         env:
           AUTOTRADE_CONTRACT_CASES: "150"
         run: python tools/mutate-autotrade.py
+      - name: Покрытие сервера автоторговли — 100 % строк и ветвлений
+        run: |
+          pipx run coverage==7.6.1 run --branch --include='*/wt_autotrade.py' -m unittest tests.test_autotrade tests.test_autotrade_contract
+          pipx run coverage==7.6.1 report -m --fail-under=100

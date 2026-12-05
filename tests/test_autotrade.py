@@ -441,6 +441,64 @@ class ModuleFilesTest(unittest.TestCase):
         empty = at.account_detail(a["id"], self.data)
         self.assertEqual((empty["stats"]["trades"], empty["trades"], empty["opens"], empty["events"]), (0, [], [], []))
 
+    def test_write_failures_and_spoiled_files_never_raise(self):
+        """Диск не принял запись или файл службы испорчен — ответ с причиной
+        (no_write) или пустое, а не исключение в API (уровень карточки халвинга)."""
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+                json.dump([1], f)
+            self.assertEqual(at.kept(self.data), [], "не объект — пусто")
+            os.makedirs(os.path.join(self.data, "live"), exist_ok=True)
+            with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
+                json.dump([1], f)
+            self.assertIsNone(at.live(self.data), "не объект — службы как нет")
+            with mock.patch.object(at, "_request_run", side_effect=OSError(13, "нет прав")):
+                self.assertEqual(at.trigger(self.data), {"ok": False, "error": "no_write"})
+            with mock.patch.object(at.os, "replace", side_effect=OSError(28, "нет места")):
+                self.assertEqual(at.kept_remove({"wallet": "0x" + "a" * 40}, self.data), {"ok": False, "error": "no_write"})
+            path = os.path.join(self.data, "t.jsonl")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('{"pnl": 1}\n')
+            with mock.patch("builtins.open", side_effect=OSError(5, "сбой чтения")):
+                self.assertEqual(at._trades_sum(path), (0, 0.0))
+            self.assertEqual(at._trades_sum(path), (1, 1.0), "прочитался — и в память")
+            a, home = self.add_friend()
+            with mock.patch.object(at, "_write_inbox", side_effect=OSError(28, "нет места")):
+                self.assertEqual(at.account_key({"id": a["id"], **self.KEY}, self.data), {"ok": False, "error": "no_write"})
+            refused = {"ok": False, "error": "no_write"}
+            with mock.patch.object(at, "_try_set", return_value=refused):
+                self.assertEqual(at.account_switch({"id": a["id"]}, True, self.data), refused)
+                self.assertEqual(at.account_switch_all(True, self.data), refused)
+            with mock.patch.object(at, "_save_registry", side_effect=OSError(28, "нет места")):
+                self.assertEqual(at.account_remove({"id": a["id"]}, self.data), refused)
+            self.assertTrue(os.path.isdir(home), "не сохранили список — каталог друга цел")
+        self.assertIn("не записать", out.getvalue())
+
+    def test_stale_inbox_tmp_and_empty_trades_and_start_with_report(self):
+        """Обрывок прошлой записи ключа (key.inbox.tmp) — заменяется новым;
+        пустой файл сделок удалённого друга — в историю не переносится;
+        «Старт» при готовом итоге бэктеста — без лишнего пересчёта."""
+        with mock.patch("sys.stdout", io.StringIO()):
+            a, home = self.add_friend()
+            with open(os.path.join(home, "key.inbox.tmp"), "w", encoding="utf-8") as f:
+                f.write("обрывок")
+            at._write_inbox(self.data, a["id"], {"key": "k", "secret": "s", "passphrase": "p"})
+            self.assertFalse(os.path.exists(os.path.join(home, "key.inbox.tmp")))
+            with open(os.path.join(home, "key.inbox"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["key"], "k")
+            at.account_switch({"id": a["id"]}, False, self.data)
+            os.makedirs(os.path.join(home, "live"), exist_ok=True)
+            open(os.path.join(home, "live", "trades.jsonl"), "w").close()   # пустой
+            self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
+            self.assertFalse(os.path.exists(os.path.join(self.data, at.KEPT_HISTORY)))
+            os.makedirs(os.path.join(self.data, "latest"), exist_ok=True)
+            shutil.copy(os.path.join(os.path.dirname(__file__), "fixtures", "autotrade_summary.json"),
+                        os.path.join(self.data, "latest", "summary.json"))
+            with mock.patch.object(at, "trigger") as trig:
+                at.start_cmd(self.data)
+            trig.assert_not_called()
+
     def test_kept_traders_list_and_manual_removal(self):
         """Сохранённые трейдеры — из kept.json службы, по договору (мусорные
         строки — без них); удалить — только годный кошелёк; удалённый

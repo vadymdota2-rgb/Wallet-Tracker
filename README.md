@@ -485,7 +485,7 @@ noImplicitOverride, noPropertyAccessFromIndexSignature, noImplicitReturns).
 | Сервер: кнопки (файлы-запросы), ответ вкладке из файлов службы | `wt_autotrade.py`, маршруты `/api/owner/autotrade…` в `whale_api.py` |
 | Проверка ответа в приложении, короткие имена контрактов | `src/lib/autotrade.ts` (`validAutotrade`, `checkAutotrade`, `shortInst`) |
 | Вкладки | `src/screens/AutotradeScreen.tsx` (торговля), `src/screens/BacktestScreen.tsx` (бэктест), общее — `src/screens/autotradeUi.tsx` |
-| Тесты | `tests/test_autotrade.py`, `tests/test_autotrade_contract.py`, `tests/autotrade.test.ts`, `tests/e2e/autotrade.e2e.test.ts`; торговля — WhaleScanner `tests/autotrade_live*_test.py` |
+| Тесты | `tests/test_autotrade.py`, `tests/test_autotrade_contract.py`, `tests/autotrade.test.ts`, свойства — `tests/autotrade.props.test.ts`, `tests/e2e/autotrade.e2e.test.ts`; сервер — 100 % строк и ветвлений (проверка в CI); торговля — WhaleScanner `tests/autotrade_live*_test.py` (тоже 100 %) |
 | Образцы — договор сервера и вкладки | `tests/fixtures/autotrade_summary.json`, `autotrade_live.json` (и файлы службы `autotrade_live_state.json`, `autotrade_live_trades.jsonl`) |
 
 Правила владельца (в коде службы — константы, мутации их охраняют;
