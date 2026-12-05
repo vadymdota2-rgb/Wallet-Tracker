@@ -16,10 +16,10 @@
    "upl": 49.2,
    "margin_pct": 6.17,
    "lev": 5.0,
-   "td": "isolated",
-   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0",
+   "slot_cap": 4200.0,
    "slot": 0,
-   "slot_cap": 4200.0
+   "td": "isolated",
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   }
  ],
  "leaders": {
@@ -123,6 +123,12 @@
   "px": 150.1,
   "at": 1794999900000
  },
+ "scan": {
+  "at": 1794999960000,
+  "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
+  "wallets": 14,
+  "ok": true
+ },
  "skips_24h": {
   "own_open": 4,
   "chase": 3,
@@ -172,7 +178,8 @@
    "closed": 1794676000000.0,
    "px_in": 100000.0,
    "px_out": 101000.0,
-   "pnl": 77.0
+   "pnl": 77.0,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   },
   {
    "coin": "BTC",
@@ -183,7 +190,8 @@
    "closed": 1794712000000.0,
    "px_in": 100000.0,
    "px_out": 101000.0,
-   "pnl": 77.0
+   "pnl": 77.0,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   },
   {
    "coin": "BTC",
@@ -194,7 +202,8 @@
    "closed": 1794748000000.0,
    "px_in": 100000.0,
    "px_out": 97300.0,
-   "pnl": -270.0
+   "pnl": -270.0,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   },
   {
    "coin": "BTC",
@@ -205,13 +214,8 @@
    "closed": 1794784000000.0,
    "px_in": 100000.0,
    "px_out": 101000.0,
-   "pnl": 77.0
+   "pnl": 77.0,
+   "wallet": "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0"
   }
- ],
- "scan": {
-  "at": 1794999960000,
-  "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
-  "wallets": 14,
-  "ok": true
- }
+ ]
 }

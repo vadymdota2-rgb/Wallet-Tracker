@@ -217,6 +217,8 @@ def _trade(v: Any) -> dict[str, Any] | None:
     if side is None or any(x is None for x in req.values()):
         return None
     out: dict[str, Any] = {"coin": v["coin"], "inst": v["inst"], "side": side, "why": v["why"], **req}
+    if isinstance(v.get("wallet"), str) and v["wallet"]:
+        out["wallet"] = v["wallet"][:66]   # трейдер, за которым была сделка
     for k in ("fee", "funding"):
         x = _f(v.get(k))
         if x is not None:
@@ -266,31 +268,8 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
         return None
     if not isinstance(st, dict):
         return None
-    trades: list[dict[str, Any]] = []
-    try:
-        with open(os.path.join(d, "trades.jsonl"), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    t = _trade(json.loads(line))
-                except ValueError:
-                    continue
-                if t is not None:
-                    trades.append(t)
-    except OSError:
-        pass
-    trades.sort(key=lambda x: x["closed"])
-    pnl = [float(t["pnl"]) for t in trades]
-    wins, losses = [x for x in pnl if x > 0], [x for x in pnl if x <= 0]
-    eq = peak = dd = 0.0
-    curve: list[list[float]] = []
-    for t in trades:
-        eq += float(t["pnl"])
-        peak = max(peak, eq)
-        dd = max(dd, peak - eq)
-        curve.append([int(t["closed"]), round(eq, 2)])
-    first = min((int(t["opened"]) for t in trades), default=0)
     now_ms = int((now if now is not None else time.time()) * 1000)
-    days = max(1.0, (now_ms - first) / 86_400_000) if first else 1.0
+    trades, stats, curve = _history(d, now_ms)
     beat = _i(st.get("heartbeat"))
     positions = [{"instId": p["instId"], **({"upl": _s(p["upl"])} if _s(p.get("upl")) not in (None, "") else {})}
                  for p in _list(st.get("positions")) if isinstance(p, dict) and isinstance(p.get("instId"), str)]
@@ -315,8 +294,6 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     skips = _skips(st.get("skips"), now_ms)
     # Свои позиции бота: новых — до 3 (стойла службы), записей всего — до 12 (OPENS_KEEP).
     opens = [x for x in (_open(v) for v in _list(st.get("opens"))) if x is not None][:12]
-    fees = sum(t.get("fee", 0.0) for t in trades)
-    funding = sum(t.get("funding", 0.0) for t in trades)
     return {
         "alive": bool(beat) and now_ms - beat < 120_000, "heartbeat": beat, "simulated": st.get("simulated") is True,
         "error": str(st.get("error") or ""), "equity": _f(st.get("equity")), "opens": opens,
@@ -325,15 +302,48 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
         "scan": scan,
         "skips_24h": skips,
         "events": [e for e in _list(st.get("events")) if isinstance(e, str)][-20:],
-        "stats": {"trades": len(pnl), "win_pct": round(100 * len(wins) / len(pnl), 1) if pnl else 0.0,
-                  "net": round(sum(pnl), 2), "avg_win": round(sum(wins) / len(wins), 2) if wins else 0.0,
-                  "avg_loss": round(sum(losses) / len(losses), 2) if losses else 0.0,
-                  "pf": round(sum(wins) / -sum(losses), 3) if losses and sum(losses) < 0 else None,
-                  "max_dd": round(dd, 2), "per_day": round(len(pnl) / days, 2) if pnl else 0.0,
-                  "fees": round(fees, 2), "funding": round(funding, 2)},
-        "equity_curve": curve[-500:],
+        "stats": stats, "equity_curve": curve,
         "trades": [{k: v for k, v in t.items() if k not in ("fee", "funding")} for t in trades[-50:]],
     }
+
+
+def _history(d: str, now_ms: int) -> tuple[list[dict[str, Any]], dict[str, Any], list[list[float]]]:
+    """Закрытые сделки счёта (каталог live: свой или друга) по времени
+    закрытия, их статистика и кривая итога (до 500 точек); испорченная
+    строка файла — без неё."""
+    trades: list[dict[str, Any]] = []
+    try:
+        with open(os.path.join(d, "trades.jsonl"), encoding="utf-8") as f:
+            for line in f:
+                try:
+                    t = _trade(json.loads(line))
+                except ValueError:
+                    continue
+                if t is not None:
+                    trades.append(t)
+    except OSError:
+        pass
+    trades.sort(key=lambda x: x["closed"])
+    pnl = [float(t["pnl"]) for t in trades]
+    wins, losses = [x for x in pnl if x > 0], [x for x in pnl if x <= 0]
+    eq = peak = dd = 0.0
+    curve: list[list[float]] = []
+    for t in trades:
+        eq += float(t["pnl"])
+        peak = max(peak, eq)
+        dd = max(dd, peak - eq)
+        curve.append([int(t["closed"]), round(eq, 2)])
+    first = min((int(t["opened"]) for t in trades), default=0)
+    days = max(1.0, (now_ms - first) / 86_400_000) if first else 1.0
+    fees = sum(t.get("fee", 0.0) for t in trades)
+    funding = sum(t.get("funding", 0.0) for t in trades)
+    stats = {"trades": len(pnl), "win_pct": round(100 * len(wins) / len(pnl), 1) if pnl else 0.0,
+             "net": round(sum(pnl), 2), "avg_win": round(sum(wins) / len(wins), 2) if wins else 0.0,
+             "avg_loss": round(sum(losses) / len(losses), 2) if losses else 0.0,
+             "pf": round(sum(wins) / -sum(losses), 3) if losses and sum(losses) < 0 else None,
+             "max_dd": round(dd, 2), "per_day": round(len(pnl) / days, 2) if pnl else 0.0,
+             "fees": round(fees, 2), "funding": round(funding, 2)}
+    return trades, stats, curve[-500:]
 
 
 def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
@@ -501,6 +511,30 @@ def accounts(data_dir: str = DATA_DIR, now: float | None = None) -> list[dict[st
     now_ms = int((now if now is not None else time.time()) * 1000)
     return [{"id": r["id"], "name": r["name"], "on": is_on(_home(data_dir, r["id"])),
              **_brief(_home(data_dir, r["id"]), now_ms)} for r in _registry(data_dir)]
+
+
+ACCOUNT_TRADES = 200   # сделок друга в развороте — последние (статистика — по всем)
+
+
+def account_detail(acc: str, data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any]:
+    """Разворот друга во вкладке: статистика по всем его закрытым сделкам,
+    кривая итога, история (последние ACCOUNT_TRADES сделок, с трейдером),
+    позиции бота на его счёте сейчас и журнал бота по нему. Только чтение;
+    ключей здесь нет. Нет такого друга — not_found."""
+    if not (isinstance(acc, str) and _ACC_ID.fullmatch(acc)) or not any(r["id"] == acc for r in _registry(data_dir)):
+        return {"ok": False, "error": "not_found"}
+    d = os.path.join(_home(data_dir, acc), "live")
+    trades, stats, curve = _history(d, int((now if now is not None else time.time()) * 1000))
+    try:
+        with open(os.path.join(d, "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = None
+    state = st if isinstance(st, dict) else {}
+    return {"ok": True, "id": acc, "stats": stats, "equity_curve": curve,
+            "trades": [{k: v for k, v in t.items() if k not in ("fee", "funding")} for t in trades[-ACCOUNT_TRADES:]],
+            "opens": [x for x in (_open(v) for v in _list(state.get("opens"))) if x is not None][:12],
+            "events": [e for e in _list(state.get("events")) if isinstance(e, str)][-20:]}
 
 
 def _key_of(body: dict[str, Any]) -> dict[str, str] | None:

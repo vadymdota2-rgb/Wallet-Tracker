@@ -10,6 +10,7 @@
 import io
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -101,6 +102,16 @@ class OwnerOnlyTest(unittest.TestCase):
                 if op in ("start", "stop"):
                     self.assertEqual(call.call_args.args[1], op == "start")
             self.assertNotIn("very-secret", log)
+
+    def test_friend_detail_only_for_owner(self):
+        """Разворот друга — только владельцу (чужим — 404 без вызова); id — из адреса."""
+        with mock.patch.object(api.autotrade, "account_detail", return_value={"ok": True, "id": "0a1b2c3d"}) as call:
+            code, body, _log = request("GET", "/api/owner/autotrade/account?id=0a1b2c3d", "123")
+            self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+            code, body, _log = request("GET", "/api/owner/autotrade/account?id=0a1b2c3d", OWNER)
+            self.assertEqual((code, body, call.call_args.args), (200, {"ok": True, "id": "0a1b2c3d"}, ("0a1b2c3d",)))
+            request("GET", "/api/owner/autotrade/account", OWNER)
+            self.assertEqual(call.call_args.args, ("",), "без id — пустой (модуль ответит not_found)")
 
     def test_kept_remove_only_for_owner(self):
         """Удалить сохранённого трейдера — только владельцу (чужим — 404 без вызова)."""
@@ -396,6 +407,39 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertEqual(at.account_add({"name": " Саша ", **self.KEY, "x": 1}, self.data)["ok"], True)
         [a] = at.status(self.data)["accounts"]
         return a, os.path.join(self.data, "accounts", a["id"])
+
+    def test_friend_detail_stats_history_positions(self):
+        """Разворот друга: статистика по всем его сделкам (испорченная строка
+        — без неё), кривая итога, история — последние ACCOUNT_TRADES с
+        трейдером, позиции бота и журнал по его счёту; чужой или неверный id
+        — not_found; ключей в ответе нет."""
+        a, home = self.add_friend()
+        os.makedirs(os.path.join(home, "live"), exist_ok=True)
+        w = "0x" + "c" * 40
+        rows = [{"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "why": "трейдер вышел", "opened": 1000 + i,
+                 "closed": 2000 + i, "px_in": 100.0, "px_out": 101.0, "pnl": 3.0 if i % 3 else -1.0, "fee": 0.1,
+                 "wallet": w} for i in range(at.ACCOUNT_TRADES + 5)]
+        with open(os.path.join(home, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
+            f.write("{мусор\n" + "".join(json.dumps(r) + "\n" for r in rows))
+        with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"opens": [{"coin": "ETH", "inst": "ETH-USDT-SWAP", "side": -1, "opened": 5, "px": 3000.0,
+                                  "size": 1.0, "notional": 300.0, "wallet": w, "td": "cross"}, {"coin": 1}],
+                       "events": ["вход ETH", 7]}, f)
+        d = at.account_detail(a["id"], self.data, now=1.0)
+        self.assertEqual((d["ok"], d["id"], d["stats"]["trades"], d["stats"]["fees"]), (True, a["id"], at.ACCOUNT_TRADES + 5, 20.5))
+        self.assertEqual(d["stats"]["win_pct"], round(100 * sum(1 for r in rows if r["pnl"] > 0) / len(rows), 1))
+        self.assertEqual(len(d["trades"]), at.ACCOUNT_TRADES)
+        self.assertEqual((d["trades"][-1]["closed"], d["trades"][-1]["wallet"]), (2000 + at.ACCOUNT_TRADES + 4, w))
+        self.assertNotIn("fee", d["trades"][0])
+        self.assertEqual(len(d["equity_curve"]), at.ACCOUNT_TRADES + 5)
+        self.assertEqual([(o["inst"], o["td"]) for o in d["opens"]], [("ETH-USDT-SWAP", "cross")])
+        self.assertEqual(d["events"], ["вход ETH"])
+        self.assertNotIn("secret", json.dumps(d).lower())
+        for bad in ("ffffffff", "../x", "", 5):
+            self.assertEqual(at.account_detail(bad, self.data), {"ok": False, "error": "not_found"}, bad)  # type: ignore[arg-type]
+        shutil.rmtree(os.path.join(home, "live"))
+        empty = at.account_detail(a["id"], self.data)
+        self.assertEqual((empty["stats"]["trades"], empty["trades"], empty["opens"], empty["events"]), (0, [], [], []))
 
     def test_kept_traders_list_and_manual_removal(self):
         """Сохранённые трейдеры — из kept.json службы, по договору (мусорные

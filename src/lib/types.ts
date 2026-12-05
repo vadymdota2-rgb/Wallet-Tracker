@@ -1361,6 +1361,26 @@ export interface AtLiveTrade {
   px_out: number;
   pnl: number;
   why: string;
+  /** Трейдер, за которым была сделка. */
+  wallet?: string;
+}
+
+/** Статистика закрытых сделок счёта (свой или друга). */
+export interface AtLiveStats {
+  trades: number; win_pct: number; net: number; avg_win: number; avg_loss: number;
+  pf: number | null; max_dd: number; per_day: number; fees: number; funding: number;
+}
+
+/** Разворот друга во вкладке: статистика, история сделок, позиции бота и журнал по его счёту. */
+export interface AtAccountDetail {
+  ok: true;
+  id: string;
+  stats: AtLiveStats;
+  equity_curve: [number, number][];
+  /** Последние сделки (до 200) по времени закрытия; статистика — по всем. */
+  trades: AtLiveTrade[];
+  opens: AtLiveOpen[];
+  events: string[];
 }
 
 /** Реальная торговля (служба whale-autotrade). */
@@ -1395,8 +1415,7 @@ export interface AtLive {
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
   skips_24h?: Record<string, number>;
   events: string[];
-  stats: { trades: number; win_pct: number; net: number; avg_win: number; avg_loss: number;
-    pf: number | null; max_dd: number; per_day: number; fees: number; funding: number };
+  stats: AtLiveStats;
   equity_curve: [number, number][];
   trades: AtLiveTrade[];
 }

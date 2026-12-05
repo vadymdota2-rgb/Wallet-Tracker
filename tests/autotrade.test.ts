@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAutotrade, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { checkAccountDetail, checkAutotrade, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -133,4 +133,16 @@ test("пропуски за сутки — по убыванию, по-русс�
   assert.equal(skipsLine({}), "");
   assert.equal(skipsLine({ whale_out: 4 }), "трейдер уже закрыл позицию — 4");
   assert.equal(skipsLine({ illiquid: 3 }), "неликвидная монета: оборот OKX за сутки меньше 10 млн $ — 3");
+});
+
+test("разворот друга: годный — как есть; отказ — с причиной; мусор — null", () => {
+  const d = { ok: true, id: "0a1b2c3d", stats: LIVE["stats"], equity_curve: [[1, 2]], trades: LIVE["trades"],
+    opens: LIVE["opens"], events: ["вход"] };
+  assert.equal(checkAccountDetail(d), d);
+  assert.deepEqual(checkAccountDetail({ ok: false, error: "not_found" }), { ok: false, error: "not_found" });
+  for (const bad of [null, "x", { ...d, id: 5 }, { ...d, stats: { ...(d.stats as Record<string, unknown>), net: "1" } },
+    { ...d, trades: [{ ...(d.trades as Record<string, unknown>[])[0], wallet: 5 }] }, { ...d, opens: [{}] },
+    { ...d, events: [1] }, { ...d, equity_curve: [[1]] }, { ok: false }]) {
+    assert.equal(checkAccountDetail(bad), null, JSON.stringify(bad));
+  }
 });

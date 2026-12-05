@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ("    && arr(r[\"trades\"], liveTrade) && arr(r[\"opens\"], liveOpen) && arr(r[\"events\"], str)", "    && arr(r[\"opens\"], liveOpen) && arr(r[\"events\"], str)", "разворот друга — сделки по договору"),
+    ("&& str(v[\"why\"]) && opt(v[\"wallet\"], str);", "&& str(v[\"why\"]);", "сделка — трейдер по договору"),
     ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account)) && opt(v[\"kept\"], (a) => arr(a, kept))", "    && opt(v[\"progress\"], str) && opt(v[\"kept\"], (a) => arr(a, kept))", "счета друзей — по договору"),
     ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account)) && opt(v[\"kept\"], (a) => arr(a, kept))", "    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account))", "сохранённые трейдеры — по договору"),
     ("/^[0-9a-f]{8}$/.test(v[\"id\"] as string)", "true", "счёт друга: id — 8 hex-знаков"),
@@ -66,6 +68,9 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ('or not any(r["id"] == acc for r in _registry(data_dir)):\n        return {"ok": False, "error": "not_found"}\n    d = ', ':\n        return {"ok": False, "error": "not_found"}\n    d = ', "разворот друга — только из списка"),
+    ('for t in trades[-ACCOUNT_TRADES:]]', 'for t in trades]', "разворот друга — последние 200 сделок"),
+    ('        out["wallet"] = v["wallet"][:66]   # трейдер, за которым была сделка', '        pass', "сделка — с трейдером"),
     ("    why = _service(data_dir)\n    if why:\n        return {\"ok\": False, \"error\": why}\n    with _reg_lock(data_dir):", "    with _reg_lock(data_dir):", "друг: ключ — только при живой службе"),
     ("    return \"\" if got.get(\"vault\") is True else \"no_vault\"", "    return \"\"", "друг: нет ключа хранилища — ключ не берём"),
     ("int(time.time() * 1000) - _i(got.get(\"at\")) > SERVICE_BEAT_MS:", "False:", "друг: служба молчит 2 минуты — не работает"),
@@ -94,9 +99,10 @@ PY = [
     ("    if not isinstance(e, dict) or not isinstance(e.get(\"inst\"), str) or _side(e.get(\"side\")) is None:",
      "    if not isinstance(e, dict):", "сервер: ордер входа — с бумагой и стороной"),
     ("if x is not None][:12]\n", "if x is not None]\n", "сервер: записей позиций бота — не больше 12"),
-    ("if x is not None][:12]", "][:12]", "сервер: испорченная позиция — не в ответ"),
+    ("_list(st.get(\"opens\"))) if x is not None][:12]", "_list(st.get(\"opens\")))][:12]", "сервер: испорченная позиция — не в ответ"),
+    ("_list(state.get(\"opens\"))) if x is not None][:12]", "_list(state.get(\"opens\")))][:12]", "разворот друга: испорченная позиция — не в ответ"),
     ("for k in (\"mark\", \"upl\", \"margin_pct\", \"lev\", \"slot_cap\"):", "for k in (\"mark\", \"upl\"):", "сервер: маржа и плечо позиции — во вкладку"),
-    ("    if isinstance(v.get(\"wallet\"), str) and v[\"wallet\"]:\n", "    if False:\n", "сервер: трейдер позиции — во вкладку"),
+    ("    if isinstance(v.get(\"wallet\"), str) and v[\"wallet\"]:\n        out[\"wallet\"] = v[\"wallet\"][:66]      #", "    if False:\n        out[\"wallet\"] = v[\"wallet\"][:66]      #", "сервер: трейдер позиции — во вкладку"),
     ("            \"progress\": bs[\"progress\"] if bs[\"running\"] else \"\",", "            \"progress\": bs[\"progress\"],",
      "сервер: ход — только пока идёт пересчёт"),
     ("    return x if math.isfinite(x) else None\n", "    return x\n", "сервер: NaN и бесконечность — не числа"),
@@ -106,7 +112,8 @@ PY = [
     ("\"error\": str(st.get(\"error\") or \"\"), \"equity\": _f(st.get(\"equity\")),", "\"error\": str(st.get(\"error\") or \"\"), \"equity\": st.get(\"equity\"),", "сервер: капитал — число или null"),
     ("if isinstance(e, str)][-20:],", "if isinstance(e, str)],", "сервер: журнал — 20 строк"),
     ("for t in trades[-50:]],", "for t in trades],", "сервер: сделки — 50 последних"),
-    ("if k not in (\"fee\", \"funding\")}", "}", "сервер: в сделках — только то, что рисует вкладка"),
+    ("if k not in (\"fee\", \"funding\")} for t in trades[-50:]]", "} for t in trades[-50:]]", "сервер: в сделках — только то, что рисует вкладка"),
+    ("if k not in (\"fee\", \"funding\")} for t in trades[-ACCOUNT_TRADES:]]", "} for t in trades[-ACCOUNT_TRADES:]]", "разворот друга: в сделках — только то, что рисует вкладка"),
     ("not now_ms - 24 * 3_600_000 < hour + 3_600_000", "False", "сервер: пропуски — только за сутки"),
     ("            if isinstance(code, str) and x is not None and x > 0:", "            if isinstance(code, str):",
      "сервер: пропуски — только числа"),

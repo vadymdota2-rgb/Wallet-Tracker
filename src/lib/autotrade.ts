@@ -8,7 +8,7 @@
  * (tests/fixtures/autotrade_*.json) и тест, который гоняет эту проверку
  * через Node на ответах сервера (tests/test_autotrade_contract.py).
  */
-import type { AutotradeReply } from "./types";
+import type { AtAccountDetail, AutotradeReply } from "./types";
 
 type Obj = Record<string, unknown>;
 
@@ -72,11 +72,15 @@ const liveOpen = (v: unknown): boolean =>
 
 const liveTrade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
-  && nums(v, ["opened", "closed", "px_in", "px_out", "pnl"]) && str(v["why"]);
+  && nums(v, ["opened", "closed", "px_in", "px_out", "pnl"]) && str(v["why"]) && opt(v["wallet"], str);
+
+const liveStats = (s: unknown): boolean =>
+  isObj(s) && nums(s, ["trades", "win_pct", "net", "avg_win", "avg_loss", "max_dd", "per_day", "fees", "funding"])
+  && (s["pf"] === null || num(s["pf"]));
 
 function live(v: unknown): boolean {
   if (!isObj(v)) return false;
-  const s = v["stats"], skip = v["last_skip"], blocked = v["blocked"];
+  const skip = v["last_skip"], blocked = v["blocked"];
   return bool(v["alive"]) && num(v["heartbeat"]) && bool(v["simulated"]) && str(v["error"])
     && (v["equity"] === null || num(v["equity"]))
     && arr(v["opens"], liveOpen)
@@ -89,9 +93,17 @@ function live(v: unknown): boolean {
     && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "at"]))
     && opt(v["scan"], (k) => isObj(k) && str(k["wallet"]) && nums(k, ["at", "wallets"]) && bool(k["ok"]))
     && arr(v["events"], str)
-    && isObj(s) && nums(s, ["trades", "win_pct", "net", "avg_win", "avg_loss", "max_dd", "per_day", "fees", "funding"])
-    && (s["pf"] === null || num(s["pf"]))
+    && liveStats(v["stats"])
     && arr(v["equity_curve"], pair) && arr(v["trades"], liveTrade);
+}
+
+/** Разворот друга (/api/owner/autotrade/account): годный — как есть; отказ с
+ *  причиной (ok: false, error) — как есть; мусор — null («нет связи»). */
+export function checkAccountDetail(r: unknown): AtAccountDetail | { ok: false; error: string } | null {
+  if (isObj(r) && r["ok"] === false && str(r["error"])) return { ok: false, error: r["error"] };
+  return isObj(r) && r["ok"] === true && str(r["id"]) && liveStats(r["stats"]) && arr(r["equity_curve"], pair)
+    && arr(r["trades"], liveTrade) && arr(r["opens"], liveOpen) && arr(r["events"], str)
+    ? r as unknown as AtAccountDetail : null;
 }
 
 /** Ответ годен для вкладки (ok: true) — каждое поле, которое она рисует, нужного типа. */

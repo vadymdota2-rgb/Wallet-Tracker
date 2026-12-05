@@ -51,7 +51,7 @@ after(async () => {
 
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
   backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[];
-  timers?: boolean; kept?: Record<string, unknown>[] }
+  timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>> }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -94,6 +94,13 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
     asked.push(`POST kept/remove ${JSON.stringify(body)}`);
     o.kept = (o.kept ?? []).filter((k) => k["wallet"] !== body["wallet"]);
     return r.fulfill({ contentType: "application/json", body: reply() });
+  });
+  // Разворот друга (wt_autotrade.account_detail): статистика и история по id; нет — not_found.
+  await ctx.route(`${base}/api/owner/autotrade/account?*`, (r) => {
+    const id = new URL(r.request().url()).searchParams.get("id") ?? "";
+    asked.push(`GET account ${id}`);
+    const d = o.detail?.[id];
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify(d ?? { ok: false, error: "not_found" }) });
   });
   // Счета друзей: сервер (wt_autotrade.account_*) — что прислали и ответ с новым списком.
   await ctx.route(`${base}/api/owner/autotrade/accounts/*`, (r) => {
@@ -406,6 +413,46 @@ describe("закрытая вкладка «Автоторговля»", () => {
     // Правила отбора — без повторов (прежде два правила стояли в тексте дважды).
     const rules = await screen.getByText(/счёт в убытке пополняли/).first().textContent() ?? "";
     assert.equal(rules.split("счёт в убытке пополняли").length - 1, 1, rules);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("друг: статистика и история сделок — разворотом под ним", async () => {
+    const w = `0x${"c".repeat(40)}`;
+    const friend = { id: "0a1b2c3d", name: "Саша", on: true, alive: true, equity: 1200, opens: 1, trades: 35, net: 41.5,
+      error: "", simulated: false };
+    const trades = Array.from({ length: 35 }, (_, i) => ({ coin: "BTC", inst: "BTC-USDT-SWAP", side: i % 2 ? -1 : 1,
+      opened: (T - 86_400 + i * 60) * 1000, closed: (T - 86_400 + i * 60 + 30) * 1000, px_in: 100_000, px_out: 101_000,
+      pnl: i === 34 ? -7.25 : 1.5, why: "трейдер вышел", wallet: w }));
+    const detail = { ok: true, id: friend.id, equity_curve: [[(T - 3600) * 1000, 1], [T * 1000, 41.5]],
+      stats: { trades: 35, win_pct: 97.1, net: 41.5, avg_win: 1.5, avg_loss: -7.25, pf: 7.03, max_dd: 7.25, per_day: 35,
+        fees: -3.2, funding: 0.4 },
+      trades, opens: [{ coin: "ETH", inst: "ETH-USDT-SWAP", side: -1, opened: (T - 600) * 1000, px: 3000, notional: 300,
+        upl: -2.5, lev: 10, slot: 1, td: "cross", wallet: w }], events: ["вход ETH-USDT-SWAP шорт по рынку"] };
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, accounts: [friend],
+      detail: { [friend.id]: detail } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    const sasha = screen.locator(".at-acc", { hasText: "Саша" });
+    await sasha.getByText("Включён", { exact: true }).waitFor();
+    assert.ok(!asked.some((u) => u.startsWith("GET account")), "свёрнут — не спрашиваем");
+    await sasha.getByRole("button", { name: "Статистика" }).click();
+    const box = sasha.locator(".at-detail");
+    await box.getByText("История сделок: 35").waitFor();
+    assert.ok(await box.getByText(/^97[.,]1\s?%$/).isVisible(), await box.innerText());
+    assert.deepEqual(asked.filter((u) => u.startsWith("GET account")), [`GET account ${friend.id}`]);
+    assert.ok(await box.getByText("35 сделок · 35 в день").isVisible(), "итог и сделок");
+    assert.ok(await box.getByText("Позиции бота: 1").isVisible());
+    assert.ok(await box.getByText(/ETH · шорт/).isVisible(), "позиция бота на его счёте");
+    assert.ok(await box.getByText("История сделок: 35").isVisible());
+    assert.equal(await box.getByText(/трейдер вышел · трейдер 0xcccccccc…/).count(), 30, "первые 30, новые сверху");
+    assert.match(await box.locator(".row").filter({ hasText: "трейдер вышел" }).first().innerText(), /7[.,]25/,
+      "последняя сделка — сверху");
+    await box.getByRole("button", { name: "Показать ещё (5)" }).click();
+    assert.equal(await box.getByText(/трейдер вышел · трейдер 0xcccccccc…/).count(), 35);
+    assert.ok(await box.getByText("вход ETH-USDT-SWAP шорт по рынку").isVisible(), "журнал бота по его счёту");
+    await sasha.getByRole("button", { name: "Скрыть" }).click();
+    assert.equal(await sasha.locator(".at-detail").count(), 0, "свернули");
     assert.deepEqual(errors, []);
     await ctx.close();
   });

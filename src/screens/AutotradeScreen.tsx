@@ -14,11 +14,13 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Empty, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptRemove, autotradeRun, autotradeStart, autotradeStop, fetchAutotrade } from "../lib/api";
+import { autotradeAccount, autotradeKeptRemove, autotradeRun, autotradeStart, autotradeStop, fetchAutotrade,
+  fetchAutotradeAccount } from "../lib/api";
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtAccount, AtGroup, AtKept, AtLeader, AtLive, AtStats, AtSummary, AutotradeReply } from "../lib/types";
+import type { AtAccount, AtAccountDetail, AtGroup, AtKept, AtLeader, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade, AtStats,
+  AtSummary, AutotradeReply } from "../lib/types";
 
 /** Как часто вкладка берёт свежее состояние с сервера, пока открыта. */
 const REFRESH_MS = 30_000;
@@ -180,6 +182,85 @@ function Active({ s }: { s: AtSummary }) {
 
 
 /** Реальная торговля на OKX: счёт, позиция бота, статистика, сделки. */
+/** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
+function LiveStatsRows({ s }: { s: AtLiveStats }) {
+  return (
+    <>
+      <Row title="Итог" value={usd(s.net, true)} tone={s.net >= 0 ? "up" : "dn"}
+           sub={`${s.trades} сделок · ${s.per_day} в день`} valueSub={`комиссии ${usd(s.fees, true)} · фандинг ${usd(s.funding, true)}`} />
+      <Row title="Винрейт" value={pct(s.win_pct, 1, false)} tone={s.win_pct >= 50 ? "up" : "dn"}
+           sub={`прибыль ${usd(s.avg_win, true)} · убыток ${usd(s.avg_loss, true)}`} />
+      <Row title="Profit factor" value={pf(s.pf)} />
+      <Row title="Макс. просадка" value={usd(-s.max_dd)} tone="dn" sub="по закрытым сделкам" />
+    </>
+  );
+}
+
+/** Закрытые сделки — новые сверху: бумага, сторона, вход → выход, причина, трейдер. */
+function TradeRows({ trades, limit }: { trades: AtLiveTrade[]; limit: number }) {
+  return (
+    <>
+      {[...trades].reverse().slice(0, limit).map((t, i) => (
+        <Row key={i} wrap title={`${shortInst(t.inst)} · ${t.side > 0 ? "лонг" : "шорт"}`}
+             sub={`${when(t.opened)} по ${price(t.px_in)} → ${when(t.closed)}${t.px_out ? ` по ${price(t.px_out)}` : ""} · ${t.why}`
+               + (t.wallet ? ` · трейдер ${wal(t.wallet)}` : "")}
+             value={usd(t.pnl, true)} tone={t.pnl >= 0 ? "up" : "dn"} />
+      ))}
+    </>
+  );
+}
+
+/** Позиция бота коротко (разворот друга). */
+function OpenRow({ op }: { op: AtLiveOpen }) {
+  return (
+    <Row wrap title={`${op.slot !== undefined ? `Стойло ${op.slot + 1} · ` : ""}${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}`}
+         sub={`вход ${when(op.opened)} по ${price(op.px)} · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
+           + `${op.td === "isolated" ? " · изолированная" : op.td === "cross" ? " · кросс" : ""}`
+           + ` · трейдер ${wal(op.wallet ?? "")}${op.exit_why ? ` · закрываем: ${op.exit_why}` : ""}`}
+         value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />
+  );
+}
+
+const DETAIL_PAGE = 30;   // сделок друга в развороте — по 30 (сервер отдаёт до 200 последних)
+
+/** Разворот друга: его статистика, график итога, позиции бота, история сделок и журнал.
+ *  Грузится при открытии и заново, когда у счёта изменились сделки или позиции (stamp). */
+function FriendDetail({ id, stamp }: { id: string; stamp: string }) {
+  const [d, setD] = useState<AtAccountDetail | "load" | "err" | "gone">("load");
+  const [shown, setShown] = useState(DETAIL_PAGE);
+  useEffect(() => {
+    let alive = true;
+    void fetchAutotradeAccount(id).then((r) => {
+      if (alive) setD(r === null ? "err" : r.ok ? r : "gone");
+    });
+    return () => { alive = false; };
+  }, [id, stamp]);
+  if (d === "load") return <Row title="Статистика загружается…" />;
+  if (d === "err") return <Row title="Статистика не загрузилась" tone="dn" sub="нет связи с сервером — откройте ещё раз" />;
+  if (d === "gone") return <Row title="Такого счёта уже нет" tone="dn" sub="обновите вкладку" />;
+  return (
+    <div className="at-detail">
+      <LiveStatsRows s={d.stats} />
+      {d.equity_curve.length > 1 ? <TrendChart values={d.equity_curve.map((p) => p[1])} /> : null}
+      <Row title={`Позиции бота: ${d.opens.length}`} sub={d.opens.length ? "сейчас на его счёте" : "сейчас позиций нет"} />
+      {d.opens.map((op) => <OpenRow key={op.inst} op={op} />)}
+      <Row title={`История сделок: ${d.stats.trades}`} wrap
+           sub={d.trades.length ? (d.stats.trades > d.trades.length ? `показаны последние ${d.trades.length}` : "новые сверху")
+             : "закрытых сделок пока нет"} />
+      <TradeRows trades={d.trades} limit={shown} />
+      {d.trades.length > shown ? (
+        <Action kind="ghost" onClick={() => setShown((n) => n + DETAIL_PAGE)}>{`Показать ещё (${d.trades.length - shown})`}</Action>
+      ) : null}
+      {d.events.length ? (
+        <>
+          <Row title="Журнал бота по его счёту" />
+          {[...d.events].reverse().slice(0, 10).map((e, i) => <Row key={i} title={e} wrap />)}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function Live({ l, on }: { l: AtLive; on: boolean }) {
   const s = l.stats;
   const opens = l.opens;
@@ -273,12 +354,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
 
       <SectionTitle>Статистика реальной торговли</SectionTitle>
       <Card pad={false}>
-        <Row title="Итог" value={usd(s.net, true)} tone={s.net >= 0 ? "up" : "dn"}
-             sub={`${s.trades} сделок · ${s.per_day} в день`} valueSub={`комиссии ${usd(s.fees, true)} · фандинг ${usd(s.funding, true)}`} />
-        <Row title="Винрейт" value={pct(s.win_pct, 1, false)} tone={s.win_pct >= 50 ? "up" : "dn"}
-             sub={`прибыль ${usd(s.avg_win, true)} · убыток ${usd(s.avg_loss, true)}`} />
-        <Row title="Profit factor" value={pf(s.pf)} />
-        <Row title="Макс. просадка" value={usd(-s.max_dd)} tone="dn" sub="по закрытым сделкам" />
+        <LiveStatsRows s={s} />
       </Card>
       {l.equity_curve.length > 1 ? (
         <Card><TrendChart values={l.equity_curve.map((p) => p[1])} /></Card>
@@ -288,11 +364,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
         <>
           <SectionTitle>Сделки бота</SectionTitle>
           <Card pad={false}>
-            {[...l.trades].reverse().slice(0, 30).map((t, i) => (
-              <Row key={i} wrap title={`${shortInst(t.inst)} · ${t.side > 0 ? "лонг" : "шорт"}`}
-                   sub={`${when(t.opened)} по ${price(t.px_in)} → ${when(t.closed)}${t.px_out ? ` по ${price(t.px_out)}` : ""} · ${t.why}`}
-                   value={usd(t.pnl, true)} tone={t.pnl >= 0 ? "up" : "dn"} />
-            ))}
+            <TradeRows trades={l.trades} limit={30} />
           </Card>
         </>
       ) : null}
@@ -348,6 +420,14 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
   // Подтверждение — второй кнопкой во вкладке (window.confirm в части клиентов Telegram нет):
   // первое нажатие «взводит» на 5 секунд, второе — делает.
   const [arm, setArm] = useState("");
+  // Развёрнутые друзья (статистика и история под строкой друга).
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setOpen((o) => {
+    const n = new Set(o);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
   useEffect(() => {
     if (!arm) return;
     const id = setTimeout(() => setArm(""), 5000);
@@ -420,7 +500,9 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
             <div className="at-switch">
               <Action kind="primary" disabled={busy || a.on} onClick={() => send("start", { id: a.id }, `${a.name}: включено`)}>Старт</Action>
               <Action kind="danger" disabled={busy || !a.on} onClick={() => send("stop", { id: a.id }, `${a.name}: остановлено`)}>Стоп</Action>
+              <Action kind="ghost" onClick={() => toggle(a.id)}>{open.has(a.id) ? "Скрыть" : "Статистика"}</Action>
             </div>
+            {open.has(a.id) ? <FriendDetail id={a.id} stamp={`${a.trades}:${a.opens}:${a.net}`} /> : null}
             {rekey === a.id && form ? (
               <>
                 <KeyFields value={form} set={setForm} />
