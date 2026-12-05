@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -190,4 +190,20 @@ test("разворот друга: годный — как есть; отказ 
     { ...d, events: [1] }, { ...d, equity_curve: [[1]] }, { ok: false }]) {
     assert.equal(checkAccountDetail(bad), null, JSON.stringify(bad));
   }
+});
+
+test("ruleHint: у каждого правила воронки — пояснение, неизвестное — без него", () => {
+  const funnel = (LIVE["leaders"] as { funnel: { steps: [string, number][]; without: [string, number][] } }).funnel;
+  for (const [name] of [...funnel.steps.slice(1), ...funnel.without]) {
+    assert.match(ruleHint(name), / · $/, name);
+  }
+  // Все правила службы (WhaleScanner core.trader_rules) — по порядку.
+  for (const name of ["5–200 закрытий", "винрейт от 98 %", "позиции не дольше 10 дней", "торгует от 14 дней",
+    "сделки закрывал минимум в 2 разных днях", "без ликвидаций", "плюсов не меньше 2 × минусов",
+    "пополнял счёт в убытке не больше 2 раз", "доливов в убыток не больше 3 в позиции", "ROI за 30 дней от 10 %"]) {
+    assert.match(ruleHint(name), / · $/, name);
+  }
+  assert.match(ruleHint("сделки закрывал минимум в 2 разных днях"), /^не один удачный заход/);
+  assert.equal(ruleHint("новое правило службы"), "");
+  assert.equal(ruleHint("все кошельки с закрытиями"), "");
 });
