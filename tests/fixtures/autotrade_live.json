@@ -14,6 +14,7 @@
    "notional": 4920.0,
    "mark": 40.4,
    "upl": 49.2,
+   "liq": 32.5,
    "margin_pct": 6.17,
    "lev": 5.0,
    "slot_cap": 4200.0,

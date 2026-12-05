@@ -14,6 +14,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ("  const ref = op.mark !== undefined && op.mark > 0 ? op.mark : op.px;", "  const ref = op.px;", "ликвидация: запас — от нынешней цены"),
+    ("(op.side > 0 ? ref - op.liq : op.liq - ref)", "(ref - op.liq)", "ликвидация: запас шорта — вверх"),
+    ("  return Math.max(0, ((op.side", "  return (((op.side", "ликвидация: за ценой — 0, не минус"),
+    ("  if (op.liq === undefined || !(op.liq > 0) || !(ref > 0)) return null;", "  if (op.liq === undefined) return null;", "ликвидация: нет оценки — null"),
+    ('"upl", "liq", "margin_pct"', '"upl", "margin_pct"', "ликвидация: цена — число"),
     ("    && arr(r[\"trades\"], liveTrade) && arr(r[\"opens\"], liveOpen) && arr(r[\"events\"], str)", "    && arr(r[\"opens\"], liveOpen) && arr(r[\"events\"], str)", "разворот друга — сделки по договору"),
     ("&& str(v[\"why\"]) && opt(v[\"wallet\"], str);", "&& str(v[\"why\"]);", "сделка — трейдер по договору"),
     ("    && opt(v[\"progress\"], str) && opt(v[\"accounts\"], (a) => arr(a, account)) && opt(v[\"kept\"], (a) => arr(a, kept))", "    && opt(v[\"progress\"], str) && opt(v[\"kept\"], (a) => arr(a, kept))", "счета друзей — по договору"),
@@ -50,7 +55,7 @@ TS = [
     ("nums(x, [\"day\", \"count\", \"wallets\"]) && arr(x[\"top\"], leader)", "true", "трейдеры на сутки — по договору"),
     ("\n    && opt(v[\"pending\"], (k) => isObj(k) && str(k[\"inst\"]) && side(k[\"side\"]) && nums(k, [\"px\", \"at\"]))", "",
      "ордер входа — по договору"),
-    ("[\"mark\", \"upl\", \"margin_pct\", \"lev\", \"slot\", \"slot_cap\"].every((k) => opt(v[k], num))", "true", "позиция: цена, доход, маржа, плечо — числа"),
+    ("[\"mark\", \"upl\", \"liq\", \"margin_pct\", \"lev\", \"slot\", \"slot_cap\"].every((k) => opt(v[k], num))", "true", "позиция: цена, доход, маржа, плечо — числа"),
     (" && opt(v[\"wallet\"], str) && opt(v[\"exit_why\"], str);", ";", "позиция: трейдер и причина выхода — строки"),
     ('    && str(s["margin_mode"]) && s["fee_maker_pct"] === undefined', '    && str(s["margin_mode"])', "итог прежней версии (с мейкером) — нет"),
     ('    && v["check"] === undefined && v["calibration"] === undefined && v["venue"] === undefined', '    && v["calibration"] === undefined && v["venue"] === undefined', "итог прежней версии (со сверкой) — нет"),
@@ -68,6 +73,7 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ("    if liq is not None and liq > 0:", "    if liq is not None:", "ликвидация: ноль и минус — нет"),
     ('or not any(r["id"] == acc for r in _registry(data_dir)):\n        return {"ok": False, "error": "not_found"}\n    d = ', ':\n        return {"ok": False, "error": "not_found"}\n    d = ', "разворот друга — только из списка"),
     ('for t in trades[-ACCOUNT_TRADES:]]', 'for t in trades]', "разворот друга — последние 200 сделок"),
     ('        out["wallet"] = v["wallet"][:66]   # трейдер, за которым была сделка', '        pass', "сделка — с трейдером"),

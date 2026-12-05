@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Action, Card, Empty, Row, SectionTitle } from "../components/ui";
 import { fetchAutotrade } from "../lib/api";
+import { LIQ_NEAR_PCT, liqGap } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
-import type { AtLeader, AutotradeReply } from "../lib/types";
+import type { AtLeader, AtLiveOpen, AutotradeReply } from "../lib/types";
 
 /** Как часто вкладка берёт свежее состояние с сервера, пока открыта. */
 export const REFRESH_MS = 30_000;
@@ -37,6 +38,14 @@ export const pf = (v: number | null) => (v === null ? "∞" : v.toFixed(2));
 
 export const price = (v: number) => (v >= 1000 ? v.toLocaleString("ru-RU", { maximumFractionDigits: 2 })
   : v.toPrecision(5).replace(/\.?0+$/, ""));
+
+/** Где ликвидация позиции: цена и запас от нынешней цены; близко — с
+ *  предупреждением; OKX не дал оценку — так и пишем. */
+export function liqText(op: AtLiveOpen): string {
+  const gap = liqGap(op);
+  if (op.liq === undefined || gap === null) return "ликвидация: OKX не даёт оценку";
+  return `${gap < LIQ_NEAR_PCT ? "⚠ " : ""}ликвидация ${price(op.liq)} — до неё ${gap.toFixed(1)}%`;
+}
 
 /** «1 сделка», «3 сделки», «5 сделок». */
 export const deals = (n: number) => {

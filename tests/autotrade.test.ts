@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAccountDetail, checkAutotrade, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { checkAccountDetail, checkAutotrade, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -65,7 +65,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, side: 2 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, px: "1" }] } },
     { ...GOOD, live: { ...LIVE, opens: undefined } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, lev: "10" }] } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, margin_pct: Number.NaN }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, wallet: 1 }] } },
-    { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } },
+    { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, liq: "32.5" }] } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_taker_pct: "0.05" } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), margin_mode: 1 } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
@@ -118,6 +118,20 @@ test("кнопки: отказ с причиной — как есть; испо
   assert.ok(brokenBt && brokenBt.backtest === null && brokenBt.live !== null);
   assert.equal(checkAutotrade({ ...GOOD, live: { ...LIVE, alive: "yes" } }), null);
   assert.equal(checkAutotrade(GOOD), GOOD);
+});
+
+test("запас до ликвидации: от нынешней цены (нет — от входа), по стороне; нет оценки OKX — null", () => {
+  assert.equal(liqGap({ side: 1, px: 90, mark: 100, liq: 80 }), 20, "лонг: цена падает к ликвидации");
+  assert.equal(liqGap({ side: -1, px: 90, mark: 100, liq: 125 }), 25, "шорт: цена растёт к ликвидации");
+  assert.equal(liqGap({ side: 1, px: 50, liq: 40 }), 20, "нет нынешней — от цены входа");
+  assert.equal(liqGap({ side: 1, px: 50, mark: 0, liq: 40 }), 20);
+  assert.equal(liqGap({ side: 1, px: 100, mark: 70, liq: 80 }), 0, "уже за ценой ликвидации — 0, не минус");
+  for (const op of [{ side: 1, px: 100, mark: 100 }, { side: 1, px: 100, liq: 0 }, { side: 1, px: 0, liq: 5 },
+    { side: 1, px: 100, liq: Number.NaN }]) {
+    assert.equal(liqGap(op), null, JSON.stringify(op));
+  }
+  const open = (LIVE["opens"] as { side: number; px: number; mark: number; liq: number }[])[0]!;
+  assert.ok(Math.abs(liqGap(open)! - 19.554) < 0.01, "образец: лонг 40,4 → ликвидация 32,5");
 });
 
 test("короткое имя контракта", () => {

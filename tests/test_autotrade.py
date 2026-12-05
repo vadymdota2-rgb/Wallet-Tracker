@@ -303,6 +303,11 @@ class ModuleFilesTest(unittest.TestCase):
             got = at.live(self.data, now=1)["opens"][0]
             self.assertEqual(("mark" in got, "lev" in got, "wallet" in got, "td" in got, "slot" in got, "slot_cap" in got, got["upl"]),
                              (False, False, False, False, False, False, 1.0), bad)
+        # Цена ликвидации (оценка OKX) — во вкладку; не число, ноль, минус — нет.
+        for liq, want in ((51234.5, 51234.5), (0, None), (-1, None), ("5", None), (True, None), (float("nan"), None)):
+            with open(os.path.join(d, "state.json"), "w") as f:
+                json.dump({"heartbeat": 1, "opens": [{**op, "liq": liq}]}, f)
+            self.assertEqual(at.live(self.data, now=1)["opens"][0].get("liq"), want, liq)
 
     def test_scan_round_robin_status(self):
         """Опрос отобранных на Hyperliquid по кругу — во вкладку: кто последний,

@@ -237,7 +237,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByRole("heading", { name: "Реальная торговля на OKX" }).waitFor();
     for (const s of ["торгует", "Капитал счёта", "Позиции бота: 1", "HYPE · лонг", "BTC · не бота",
       "OKX не даёт торговать", "STX — исключены на 7 дней",
-      "Последний пропуск", "у бота уже есть своя позиция", "маржа 6.17% капитала", "Стойло 1 · HYPE · лонг", "стойло $4", "Опрос отобранных", "7 мин круг",
+      "Последний пропуск", "у бота уже есть своя позиция", "маржа 6.17% капитала", "ликвидация 32.5 — до неё 19.6%", "Стойло 1 · HYPE · лонг", "стойло $4", "Опрос отобранных", "7 мин круг",
       "Открыта вами — бот на эту бумагу не входит", "Статистика реальной торговли", "Винрейт", "Макс. просадка",
       "Сделки бота", "BTC · лонг", "Журнал бота", "Пропуски сигналов за сутки",
       "все 3 стойла заняты — 4 · цена хуже 0,8 % от его входа — ждали — 3 · трейдер уже закрыл позицию — 3"]) {
@@ -484,7 +484,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       stats: { trades: 35, win_pct: 97.1, net: 41.5, avg_win: 1.5, avg_loss: -7.25, pf: 7.03, max_dd: 7.25, per_day: 35,
         fees: -3.2, funding: 0.4 },
       trades, opens: [{ coin: "ETH", inst: "ETH-USDT-SWAP", side: -1, opened: (T - 600) * 1000, px: 3000, notional: 300,
-        upl: -2.5, lev: 10, slot: 1, td: "cross", wallet: w }], events: ["вход ETH-USDT-SWAP шорт по рынку"] };
+        upl: -2.5, mark: 3100, liq: 3255, lev: 10, slot: 1, td: "cross", wallet: w }], events: ["вход ETH-USDT-SWAP шорт по рынку"] };
     const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, accounts: [friend],
       detail: { [friend.id]: detail } });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
@@ -500,6 +500,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await box.getByText("35 сделок · 35 в день").isVisible(), "итог и сделок");
     assert.ok(await box.getByText("Позиции бота: 1").isVisible());
     assert.ok(await box.getByText(/ETH · шорт/).isVisible(), "позиция бота на его счёте");
+    assert.ok(await box.getByText(/сейчас 3\s100 · ⚠ ликвидация 3\s255 — до неё 5\.0%/).isVisible(),
+      "где ликвидация позиции друга и сколько до неё (близко — с предупреждением)");
     assert.ok(await box.getByText("История сделок: 35").isVisible());
     assert.equal(await box.getByText(/трейдер вышел · трейдер 0xcccccccc…/).count(), 30, "первые 30, новые сверху");
     assert.match(await box.locator(".row").filter({ hasText: "трейдер вышел" }).first().innerText(), /7[.,]25/,

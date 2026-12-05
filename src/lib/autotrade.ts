@@ -8,7 +8,7 @@
  * (tests/fixtures/autotrade_*.json) и тест, который гоняет эту проверку
  * через Node на ответах сервера (tests/test_autotrade_contract.py).
  */
-import type { AtAccountDetail, AutotradeReply } from "./types";
+import type { AtAccountDetail, AtLiveOpen, AutotradeReply } from "./types";
 
 type Obj = Record<string, unknown>;
 
@@ -66,7 +66,7 @@ function summary(v: unknown): boolean {
 
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
-  && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "margin_pct", "lev", "slot", "slot_cap"].every((k) => opt(v[k], num))
+  && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "liq", "margin_pct", "lev", "slot", "slot_cap"].every((k) => opt(v[k], num))
   && opt(v["td"], str)
   && opt(v["wallet"], str) && opt(v["exit_why"], str);
 
@@ -138,6 +138,18 @@ export function checkAutotrade<T extends { ok?: unknown }>(r: T | null): T | nul
   }
   return null;
 }
+
+/** Запас до ликвидации: на сколько % цена должна пройти против позиции от
+ *  нынешней (нет — от цены входа), чтобы OKX её ликвидировал. Цены
+ *  ликвидации нет (OKX не дал оценку) — null; уже за ней — 0. */
+export function liqGap(op: Pick<AtLiveOpen, "side" | "px" | "mark" | "liq">): number | null {
+  const ref = op.mark !== undefined && op.mark > 0 ? op.mark : op.px;
+  if (op.liq === undefined || !(op.liq > 0) || !(ref > 0)) return null;
+  return Math.max(0, ((op.side > 0 ? ref - op.liq : op.liq - ref) / ref) * 100);
+}
+
+/** Запас до ликвидации меньше этого, % — во вкладке предупреждение. */
+export const LIQ_NEAR_PCT = 10;
 
 /** Короткое имя контракта: «BTC-USDT-SWAP», «BTC-USD_UM_XPERP-310404» → «BTC». */
 export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-USD[CT]?_UM_XPERP-\d+$/, "");

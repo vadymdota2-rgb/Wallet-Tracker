@@ -158,6 +158,9 @@ def _open(v: Any) -> dict[str, Any] | None:
         x = _f(v.get(k))
         if x is not None:
             out[k] = x
+    liq = _f(v.get("liq"))
+    if liq is not None and liq > 0:
+        out["liq"] = liq                      # цена ликвидации по оценке OKX
     sl = v.get("slot")
     if isinstance(sl, int) and not isinstance(sl, bool) and 0 <= sl < 100:
         out["slot"] = sl                      # стойло (0, 1, 2): треть капитала на входе — slot_cap

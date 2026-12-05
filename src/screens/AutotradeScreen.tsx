@@ -22,7 +22,7 @@ import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AutotradeReply } from "../lib/types";
 import { useApp } from "../store/app";
-import { Leaders, LoadFailed, LostRow, deals, pf, price, useAutotrade, wal, when } from "./autotradeUi";
+import { Leaders, LoadFailed, LostRow, deals, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -56,7 +56,8 @@ function TradeRows({ trades, limit }: { trades: AtLiveTrade[]; limit: number }) 
 function OpenRow({ op }: { op: AtLiveOpen }) {
   return (
     <Row wrap title={`${op.slot !== undefined ? `Стойло ${op.slot + 1} · ` : ""}${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}`}
-         sub={`вход ${when(op.opened)} по ${price(op.px)} · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
+         sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"} · ${liqText(op)}`
+           + ` · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
            + `${op.td === "isolated" ? " · изолированная" : op.td === "cross" ? " · кросс" : ""}`
            + ` · трейдер ${wal(op.wallet ?? "")}${op.exit_why ? ` · закрываем: ${op.exit_why}` : ""}`}
          value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />
@@ -142,7 +143,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
       <Card pad={false}>
         {opens.map((op) => [
           <Row key={op.inst} wrap title={`${op.slot !== undefined ? `Стойло ${op.slot + 1} · ` : ""}${shortInst(op.inst)} · ${op.side > 0 ? "лонг" : "шорт"}`}
-               sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"}`
+               sub={`вход ${when(op.opened)} по ${price(op.px)} · сейчас ${op.mark ? price(op.mark) : "—"} · ${liqText(op)}`
                  + ` · трейдер ${wal(op.wallet ?? "")} · ${usd(op.notional)}${op.lev ? ` · плечо ${op.lev}×` : ""}`
                  + `${op.margin_pct ? ` · маржа ${op.margin_pct}% капитала${op.td === "isolated" ? " (изолированная)" : op.td === "cross" ? " (кросс: его капитал — половина стойла)" : ""}` : ""}`
                  + `${op.slot_cap ? ` · стойло ${usd(op.slot_cap)}` : ""}`}
