@@ -139,6 +139,15 @@ export function checkAutotrade<T extends { ok?: unknown }>(r: T | null): T | nul
   return null;
 }
 
+/** Опрос отобранных по кругу: один кошелёк раз в SCAN_SEC секунд (служба: 12 — пять в минуту). */
+export const SCAN_SEC = 12;
+
+/** Длина круга опроса для n отобранных: «48 с круг», «3 мин круг». */
+export function lapText(n: number): string {
+  const sec = Math.max(0, n) * SCAN_SEC;
+  return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;
+}
+
 /** Запас до ликвидации: на сколько % цена должна пройти против позиции от
  *  нынешней (нет — от цены входа), чтобы OKX её ликвидировал. Цены
  *  ликвидации нет (OKX не дал оценку) — null; уже за ней — 0. */
@@ -157,7 +166,7 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 /** Причины пропуска сигналов (коды службы whale-autotrade) — по-русски. */
 export const SKIP_LABELS: Record<string, string> = {
   whale_out: "трейдер уже закрыл позицию",
-  chase: "цена хуже 0,8 % от его входа — ждали",
+  chase: "цена хуже 0,5 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
   own_open: "все 3 стойла заняты",
   slot_full: "стойло трейдера занято его позициями целиком",

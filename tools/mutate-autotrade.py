@@ -14,6 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ("export const SCAN_SEC = 12;", "export const SCAN_SEC = 30;", "круг опроса: пять трейдеров в минуту"),
+    ("  return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;", "  return `${Math.ceil(sec / 60)} мин круг`;", "круг опроса: меньше минуты — в секундах"),
     ("  const ref = op.mark !== undefined && op.mark > 0 ? op.mark : op.px;", "  const ref = op.px;", "ликвидация: запас — от нынешней цены"),
     ("(op.side > 0 ? ref - op.liq : op.liq - ref)", "(ref - op.liq)", "ликвидация: запас шорта — вверх"),
     ("  return Math.max(0, ((op.side", "  return (((op.side", "ликвидация: за ценой — 0, не минус"),

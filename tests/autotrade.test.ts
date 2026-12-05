@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAccountDetail, checkAutotrade, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { checkAccountDetail, checkAutotrade, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -134,6 +134,14 @@ test("запас до ликвидации: от нынешней цены (не
   assert.ok(Math.abs(liqGap(open)! - 19.554) < 0.01, "образец: лонг 40,4 → ликвидация 32,5");
 });
 
+test("круг опроса: пять трейдеров в минуту (12 с на кошелёк)", () => {
+  assert.equal(lapText(14), "3 мин круг", "14 × 12 с = 168 с");
+  assert.equal(lapText(5), "1 мин круг");
+  assert.equal(lapText(4), "48 с круг");
+  assert.equal(lapText(0), "0 с круг");
+  assert.equal(lapText(-3), "0 с круг");
+});
+
 test("короткое имя контракта", () => {
   for (const [inst, want] of [["BTC-USDT-SWAP", "BTC"], ["BTC-USD_UM_XPERP-310404", "BTC"],
     ["H-USD_UM_XPERP-310815", "H"], ["XAU-USDT-SWAP", "XAU"], ["ETH-USDC-SWAP", "ETH-USDC-SWAP"]] as const) {
@@ -143,7 +151,7 @@ test("короткое имя контракта", () => {
 
 test("пропуски за сутки — по убыванию, по-русски; неизвестный код — как есть", () => {
   assert.equal(skipsLine({ chase: 2, market: 7, new_code: 1 }),
-    "ключу OKX закрыт рынок — 7 · цена хуже 0,8 % от его входа — ждали — 2 · new_code — 1");
+    "ключу OKX закрыт рынок — 7 · цена хуже 0,5 % от его входа — ждали — 2 · new_code — 1");
   assert.equal(skipsLine({}), "");
   assert.equal(skipsLine({ whale_out: 4 }), "трейдер уже закрыл позицию — 4");
   assert.equal(skipsLine({ illiquid: 3 }), "неликвидная монета: оборот OKX за сутки меньше 10 млн $ — 3");
