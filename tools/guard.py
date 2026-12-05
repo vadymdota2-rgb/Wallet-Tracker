@@ -320,7 +320,7 @@ say("свечи: Binance (зеркало vision), Hyperliquid с HIP-3, Bybit, K
     all(u in _cd for u in ('"/klines-vision"', '"/klines-hl"', "/klines-bybit?", "/klines-kucoin?"))
     and "export async function loadOlder(" in _cd and "wss://data-stream.binance.vision/ws/" in _cd
     and "wss://api.hyperliquid.xyz/ws" in _cd and "startPoll()" in _cd
-    and "location = /klines-hl {" in _cngx and "proxy_pass https://api.hyperliquid.xyz/info;" in _cngx
+    and "location = /klines-hl {" in _cngx and "proxy_pass http://whale_api/api/klines-hl;" in _cngx and "api.hyperliquid.xyz" not in _cngx
     and _cngx.count("proxy_cache klines;") == 5 and "zone=kl:10m" in _cngx)
 say("график: 14 таймфреймов, 6 видов, 53 индикатора + 5 своих, 21 инструмент рисования",
     "export const TFS: Tf[] = [\"1m\", \"3m\", \"5m\", \"15m\", \"30m\", \"1h\", \"2h\", \"4h\", \"6h\", \"12h\", \"1d\", \"3d\", \"1w\", \"1M\"];" in _cd

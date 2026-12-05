@@ -158,6 +158,28 @@ def run(path: str, cmd: list[str], muts: list[tuple[str, str, str]]) -> list[str
     return alive
 
 
+# Общий бюджет Hyperliquid сервера (wt_hl_budget.py) и свечи графика через
+# него (whale_api.klines_hl): автоторговля — в первую очередь.
+HB = [
+    ("    reserve = min(RESERVE_MAX, max(RESERVE_MIN, 2 * auto_used)) if alive else 0", "    reserve = 0", "бюджет HL: резерв автоторговли"),
+    ("    return min(SERVER_PER_MINUTE - reserve - (total - auto_used), SERVER_PER_MINUTE - total)",
+     "    return SERVER_PER_MINUTE - reserve - (total - auto_used)", "бюджет HL: остальным — не больше остатка всего бюджета"),
+    ("    alive = at <= now_ms and now_ms - at < ALIVE_MS", "    alive = at <= now_ms", "бюджет HL: служба молчит — резерва нет"),
+    ("        if not (now_s - 60 < int(k) <= now_s and", "        if not (int(k) <= now_s and", "бюджет HL: окно — 60 секунд"),
+    ("        if t is None or a is None or not 0 <= a <= t <= CELL_MAX:", "        if t is None or a is None:", "бюджет HL: порча ячейки — вон"),
+    ("    return 20 + math.ceil(n / 60)", "    return 20", "бюджет HL: вес свечей — по их числу"),
+    ("    if kind in LIGHT:\n        return 2", "    if False:\n        return 2", "бюджет HL: лёгкие запросы — вес 2"),
+    ("    return got is not False", "    return True", "бюджет HL: нельзя — запроса нет"),
+]
+API = [
+    ("    if not wt_hl_budget.take(payload):\n        return None", "    if False:\n        return None", "бюджет HL: hl_post — через учёт"),
+    ("            if path == \"/api/klines-hl\":", "            if False:", "свечи графика — без подписи Telegram"),
+    ("    if clean is None:\n        return 400", "    if False:\n        return 400", "свечи графика — только по образцу"),
+    ("            or set(req) != {\"coin\", \"interval\", \"startTime\", \"endTime\"}:", "            or False:", "свечи графика — без лишних полей"),
+    ("and 0 <= start < end <= int(time.time() * 1000) + 86_400_000):", "and 0 <= start < end):", "свечи графика — не из далёкого будущего"),
+]
+
+
 def main() -> int:
     env_py = [sys.executable, "-m", "unittest", "tests.test_autotrade", "tests.test_autotrade_contract"]
     both = ["sh", "-c", "node --test tests/autotrade.test.ts tests/autotrade.props.test.ts && " + " ".join(env_py)]
@@ -168,8 +190,11 @@ def main() -> int:
         return 2
     a1 = run(os.path.join(ROOT, "src", "lib", "autotrade.ts"), both, TS)
     a2 = run(os.path.join(ROOT, "wt_autotrade.py"), env_py, PY)
-    alive = a1 + a2
-    total = len(TS) + len(PY) - len(EQUIV)
+    hb_py = [sys.executable, "-m", "unittest", "tests.test_hl_budget"]
+    a3 = run(os.path.join(ROOT, "wt_hl_budget.py"), hb_py, HB)
+    a4 = run(os.path.join(ROOT, "whale_api.py"), hb_py, API)
+    alive = a1 + a2 + a3 + a4
+    total = len(TS) + len(PY) + len(HB) + len(API) - len(EQUIV)
     print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")
     return 1 if alive else 0
 

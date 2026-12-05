@@ -1062,6 +1062,42 @@ def hl_post(payload: dict, timeout: float = 6.0, max_bytes: int = 0):
         return None
 
 
+# Свечи Hyperliquid для графика приложения (/klines-hl: nginx кэширует 4 с и
+# отдаёт сюда): раньше nginx ходил в Hyperliquid сам — мимо общего бюджета
+# сервера (автоторговля — в первую очередь). Теперь — только запрос свечей,
+# поле за полем по образцу, и через бюджет (вес — по числу свечей).
+_HL_KLINE_COIN = re.compile(r"(?:[a-z0-9]{1,12}:)?[A-Za-z0-9]{1,24}")
+HL_KLINES_MAX_BYTES = 4 << 20
+
+
+def klines_hl_body(body: dict) -> dict | None:
+    """Тело запроса свечей Hyperliquid от графика — только известные поля и
+    годные значения; иначе None."""
+    req = body.get("req")
+    if set(body) != {"type", "req"} or body.get("type") != "candleSnapshot" or not isinstance(req, dict) \
+            or set(req) != {"coin", "interval", "startTime", "endTime"}:
+        return None
+    coin, iv, start, end = req["coin"], req["interval"], req["startTime"], req["endTime"]
+    ok_int = all(isinstance(x, int) and not isinstance(x, bool) for x in (start, end))
+    if not (isinstance(coin, str) and _HL_KLINE_COIN.fullmatch(coin) and iv in wt_hl_budget.CANDLE_MS and ok_int
+            and 0 <= start < end <= int(time.time() * 1000) + 86_400_000):
+        return None
+    return {"type": "candleSnapshot", "req": {"coin": coin, "interval": iv, "startTime": start, "endTime": end}}
+
+
+def klines_hl(body: dict) -> tuple[int, object]:
+    """Свечи для графика: (код, ответ). Тело не то — 400; бюджет сервера занят
+    (автоторговля — в первую очередь) или Hyperliquid не ответил — 503 (nginx
+    его не кэширует; график возьмёт другой источник или повторит)."""
+    clean = klines_hl_body(body)
+    if clean is None:
+        return 400, {"ok": False, "error": "bad_request"}
+    got = hl_post(clean, timeout=15.0, max_bytes=HL_KLINES_MAX_BYTES)
+    if not isinstance(got, list):
+        return 503, {"ok": False, "error": "busy"}
+    return 200, got
+
+
 def spot_prices() -> dict[int, float]:
     """
     Индекс спотового токена Hyperliquid → цена в долларах.
@@ -17451,6 +17487,10 @@ class Handler(BaseHTTPRequestHandler):
             # Тело читаем всегда: иначе непрочитанные байты остаются в сокете
             # и портят следующий запрос на том же keep-alive соединении.
             body = self._body(CHART_SNAP_MAX if path == "/api/chart/snap" else 0)
+            if path == "/api/klines-hl":   # свечи графика — открыты всем, как сам график
+                code, out = klines_hl(body)
+                self._json(code, out)
+                return
             if not chat:
                 self._json(401, {"ok": False, "error": "unauthorized"})
                 return

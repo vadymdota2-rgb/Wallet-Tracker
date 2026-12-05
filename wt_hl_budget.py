@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
 import time
 from typing import Any
@@ -43,9 +44,26 @@ PATH = os.path.join(os.path.abspath(os.path.expanduser(
     os.environ.get("WT_AUTOTRADE_DIR") or "~/WalletTracker/autotrade_data")), "hl_budget.json")
 
 
+# Свечи (candleSnapshot): 20 и ещё 1 за каждые 60 свечей ответа (до 5000 свечей).
+CANDLE_MS = {"1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000, "1h": 3_600_000,
+             "2h": 7_200_000, "4h": 14_400_000, "8h": 28_800_000, "12h": 43_200_000, "1d": 86_400_000,
+             "3d": 259_200_000, "1w": 604_800_000, "1M": 2_592_000_000}
+CANDLES_MAX = 5000
+
+
 def weight(payload: dict[str, Any]) -> int:
-    """Вес запроса Hyperliquid: лёгкие — 2, остальные — 20."""
-    return 2 if payload.get("type") in LIGHT else 20
+    """Вес запроса Hyperliquid: лёгкие — 2; свечи — 20 и по 1 за каждые 60
+    свечей окна (неизвестно сколько — как за 5000); остальные — 20."""
+    kind = payload.get("type")
+    if kind in LIGHT:
+        return 2
+    if kind != "candleSnapshot":
+        return 20
+    req = payload.get("req")
+    req = req if isinstance(req, dict) else {}
+    step, start, end = CANDLE_MS.get(str(req.get("interval"))), _int(req.get("startTime")), _int(req.get("endTime"))
+    n = CANDLES_MAX if step is None or start is None or end is None or end <= start else min(CANDLES_MAX, (end - start) // step + 1)
+    return 20 + math.ceil(n / 60)
 
 
 def _int(v: object) -> int | None:
@@ -119,7 +137,17 @@ def take_ledger(path: str, w: int, now_ms: int) -> bool | None:
         os.close(fd)
 
 
+_warned: list[str] = []   # о недоступном учёте — одна строка на процесс
+
+
 def take(payload: dict[str, Any], path: str | None = None) -> bool:
     """Можно ли этому API сейчас запрос к Hyperliquid (и учесть его); учёта
-    нет — можно (как до общего бюджета)."""
-    return take_ledger(path or PATH, weight(payload), int(time.time() * 1000)) is not False
+    нет — можно (как до общего бюджета). Каталог модуля есть, а файл учёта
+    не открыть (права) — приоритет автоторговли не работает: одна строка в
+    журнал."""
+    path = path or PATH
+    got = take_ledger(path, weight(payload), int(time.time() * 1000))
+    if got is None and os.path.isdir(os.path.dirname(path)) and path not in _warned:
+        _warned.append(path)
+        print(f"[HL] общий учёт бюджета Hyperliquid недоступен ({path}) — запросы без учёта", flush=True)
+    return got is not False
