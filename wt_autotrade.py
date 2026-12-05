@@ -664,11 +664,10 @@ def account_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, 
 
 def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
     """«Старт всем»/«Стоп всем» друзьям (свой счёт — своей кнопкой)."""
-    with _reg_lock(data_dir):
-        for r in _registry(data_dir):
-            why = _try_set(on, _home(data_dir, r["id"]))
-            if why:
-                return why
+    with _reg_lock(data_dir):   # первый отказ записи — остальных не трогаем, причина — в ответ
+        why = next((w for r in _registry(data_dir) if (w := _try_set(on, _home(data_dir, r["id"])))), None)
+    if why:
+        return why
     print(f"[AUTO] все счета друзей: {'старт' if on else 'стоп'} (владелец)", flush=True)
     return status(data_dir)
 
