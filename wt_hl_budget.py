@@ -31,6 +31,7 @@ import json
 import math
 import os
 import time
+from collections.abc import Callable
 from typing import Any
 
 SERVER_PER_MINUTE = 1150   # все процессы сервера (лимит адреса 1200, запас 50)
@@ -108,9 +109,10 @@ def decide(led: object, w: int, autotrade: bool, now_ms: int) -> tuple[dict[str,
     return {"auto_at": now_ms if autotrade else at, "sec": keep}, ok, left
 
 
-def take_ledger(path: str, w: int, now_ms: int) -> bool | None:
-    """Запрос этого API через общий учёт: True — можно (записано), False —
-    нельзя, None — учёт недоступен."""
+def ledger_update(path: str, fn: Callable[[object], tuple[dict[str, Any], bool]]) -> bool | None:
+    """Общий файл учёта под flock (этот и wt_okx_budget): прочитать (порча,
+    больше 1 МБ — с нуля), решить fn, записать. → решение fn; файл
+    недоступен — None."""
     try:
         fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o660)
     except OSError:
@@ -127,7 +129,7 @@ def take_ledger(path: str, w: int, now_ms: int) -> bool | None:
             led: object = json.loads(raw)
         except ValueError:
             led = {}
-        out, ok, _left = decide(led, w, False, now_ms)
+        out, ok = fn(led)
         os.ftruncate(fd, 0)
         os.pwrite(fd, json.dumps(out, separators=(",", ":")).encode(), 0)
         return ok
@@ -135,6 +137,15 @@ def take_ledger(path: str, w: int, now_ms: int) -> bool | None:
         return None
     finally:
         os.close(fd)
+
+
+def take_ledger(path: str, w: int, now_ms: int) -> bool | None:
+    """Запрос этого API через общий учёт: True — можно (записано), False —
+    нельзя, None — учёт недоступен."""
+    def fn(led: object) -> tuple[dict[str, Any], bool]:
+        out, ok, _left = decide(led, w, False, now_ms)
+        return out, ok
+    return ledger_update(path, fn)
 
 
 _warned: list[str] = []   # о недоступном учёте — одна строка на процесс

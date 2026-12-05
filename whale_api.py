@@ -44,6 +44,7 @@ import wt_btc  # noqa: E402
 import wt_mcap
 import wt_autotrade as autotrade
 import wt_hl_budget  # noqa: E402 — общий бюджет Hyperliquid сервера (автоторговля — в первую очередь)
+import wt_okx_budget  # noqa: E402 — публичные запросы OKX сервера (автоторговля — в первую очередь)
 import wt_treasury as treasury
 import wt_digest_img as dgi
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
@@ -7521,7 +7522,12 @@ def _get_json_raw(url: str, timeout: float, headers: dict | None = None, max_byt
 
 def get_json(url: str, timeout: float = 10.0, max_bytes: int = 0):
     """GET с разбором JSON. Ошибка сети — это None, а не исключение;
-    max_bytes > 0 — ответ длиннее тоже None."""
+    max_bytes > 0 — ответ длиннее тоже None. Публичный OKX — через общий
+    учёт адреса сервера (wt_okx_budget: автоторговля — в первую очередь);
+    места нет — тоже None, без запроса."""
+    ep = wt_okx_budget.endpoint(url)
+    if ep is not None and not wt_okx_budget.take(ep):
+        return None
     host = next((h for h in RELAY_HOSTS if url.startswith(h)), "")
     if not host or not RELAY or not API_KEY:
         return _get_json_raw(url, timeout, max_bytes=max_bytes)

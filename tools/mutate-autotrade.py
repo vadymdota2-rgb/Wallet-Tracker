@@ -171,7 +171,21 @@ HB = [
     ("    if kind in LIGHT:\n        return 2", "    if False:\n        return 2", "бюджет HL: лёгкие запросы — вес 2"),
     ("    return got is not False", "    return True", "бюджет HL: нельзя — запроса нет"),
 ]
+# Публичные запросы OKX сервера (wt_okx_budget.py): автоторговля — в первую очередь.
+OKB = [
+    ("    room = limit - (limit // 2 if alive and ep in TRADE_PATHS and not trade else 0)", "    room = limit",
+     "учёт OKX: половина пути торговли — ей"),
+    ("    alive = at <= now_ms and now_ms - at < ALIVE_MS", "    alive = at <= now_ms", "учёт OKX: служба молчит — места ей нет"),
+    ("and now_s - WINDOW_S < int(k) <= now_s and", "and int(k) <= now_s and", "учёт OKX: окно — 2 секунды"),
+    ("            if t is not None and a is not None and a <= t:", "            if t is not None and a is not None:", "учёт OKX: порча ячейки — вон"),
+    ("    ok = bool(API_PATH.fullmatch(ep)) and (trade or used + 1 <= room)", "    ok = trade or used + 1 <= room", "учёт OKX: путь — по образцу"),
+    ("        if time.monotonic() >= end:\n            return False", "        if True:\n            return False", "учёт OKX: место ждём"),
+    ("        if got is not False:\n            break", "        if True:\n            break", "учёт OKX: нельзя — запроса нет"),
+    ('    if not url.startswith(BASE + "/api/v5/"):', '    if "okx.com/api/v5/" not in url:', "учёт OKX: только публичный OKX"),
+]
 API = [
+    ("    if ep is not None and not wt_okx_budget.take(ep):\n        return None", "    if False:\n        return None",
+     "учёт OKX: get_json — через учёт"),
     ("    if not wt_hl_budget.take(payload):\n        return None", "    if False:\n        return None", "бюджет HL: hl_post — через учёт"),
     ("            if path == \"/api/klines-hl\":", "            if False:", "свечи графика — без подписи Telegram"),
     ("    if clean is None:\n        return 400", "    if False:\n        return 400", "свечи графика — только по образцу"),
@@ -190,11 +204,12 @@ def main() -> int:
         return 2
     a1 = run(os.path.join(ROOT, "src", "lib", "autotrade.ts"), both, TS)
     a2 = run(os.path.join(ROOT, "wt_autotrade.py"), env_py, PY)
-    hb_py = [sys.executable, "-m", "unittest", "tests.test_hl_budget"]
+    hb_py = [sys.executable, "-m", "unittest", "tests.test_hl_budget", "tests.test_okx_budget"]
     a3 = run(os.path.join(ROOT, "wt_hl_budget.py"), hb_py, HB)
     a4 = run(os.path.join(ROOT, "whale_api.py"), hb_py, API)
-    alive = a1 + a2 + a3 + a4
-    total = len(TS) + len(PY) + len(HB) + len(API) - len(EQUIV)
+    a5 = run(os.path.join(ROOT, "wt_okx_budget.py"), hb_py, OKB)
+    alive = a1 + a2 + a3 + a4 + a5
+    total = len(TS) + len(PY) + len(HB) + len(API) + len(OKB) - len(EQUIV)
     print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")
     return 1 if alive else 0
 
