@@ -173,7 +173,7 @@ export const shortInst = (inst: string): string => inst.replace(/-USDT-SWAP$|-US
 /** Причины пропуска сигналов (коды службы whale-autotrade) — по-русски. */
 export const SKIP_LABELS: Record<string, string> = {
   whale_out: "трейдер уже закрыл позицию",
-  chase: "цена хуже 0,5 % от его входа — ждали",
+  chase: "цена хуже 0,6 % от его входа — ждали",
   limit_miss: "рыночный ордер входа не исполнился",
   own_open: "все 3 стойла заняты",
   slot_full: "стойло трейдера занято его позициями целиком",
