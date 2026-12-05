@@ -13,17 +13,16 @@
  */
 import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
-import { Action, Card, Empty, Row, SectionTitle, Skeleton } from "../components/ui";
+import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotrade,
-  fetchAutotradeAccount } from "../lib/api";
+import { autotradeAccount, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount } from "../lib/api";
 import { shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AutotradeReply } from "../lib/types";
 import { useApp } from "../store/app";
-import { Leaders, REFRESH_MS, deals, pf, price, wal, when } from "./autotradeUi";
+import { Leaders, LoadFailed, LostRow, deals, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -452,28 +451,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
 
 /** Вкладка: кнопки «Старт»/«Стоп» и пересчёт, реальная торговля, бэктест. */
 export function AutotradeScreen() {
-  const [st, setSt] = useState<AutotradeReply | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    void fetchAutotrade().then((r) => {
-      if (!alive) return;
-      if (r?.ok) setSt(r);
-      else setFailed(true);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [tick]);
-
-  // Пока вкладка открыта — свежее состояние раз в 30 секунд: «на связи», позиции,
-  // итог, счета друзей и ход пересчёта (формы друзей при этом не сбрасываются).
-  useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), REFRESH_MS);
-    return () => clearInterval(id);
-  }, []);
+  const { st, set: setSt, failed, lost, retry } = useAutotrade();
 
   const [busy, setBusy] = useState(false);
   const flip = (on: boolean) => {
@@ -492,11 +470,12 @@ export function AutotradeScreen() {
 
   const open = useApp((s) => s.open);
 
-  if (failed) return <Frame title="Автоторговля"><Empty text="Нет доступа или нет связи с сервером" /></Frame>;
+  if (failed) return <Frame title="Автоторговля"><LoadFailed retry={retry} /></Frame>;
   if (!st) return <Frame title="Автоторговля"><Skeleton rows={6} /></Frame>;
 
   return (
     <Frame title="Автоторговля" sub="Копирование трейдеров Hyperliquid · фьючерсы OKX">
+      <LostRow at={lost} />
       <Card>
         <Row title="Модуль" value={st.on ? "Включён" : "Остановлен"} tone={st.on ? "up" : "dn"}
              sub={st.on ? (st.live ? "Бот входит в сделки; ночью — пересчёт бэктеста" : "Ночной пересчёт идёт")

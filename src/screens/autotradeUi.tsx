@@ -2,9 +2,11 @@
  * Общее для закрытых вкладок владельца «Автоторговля» и «Бэктест»:
  * частота обновления, короткий кошелёк, время, цена, PF и список трейдеров.
  */
-import { Card, Row, SectionTitle } from "../components/ui";
+import { useEffect, useRef, useState } from "react";
+import { Action, Card, Empty, Row, SectionTitle } from "../components/ui";
+import { fetchAutotrade } from "../lib/api";
 import { pct, usd } from "../lib/format";
-import type { AtLeader } from "../lib/types";
+import type { AtLeader, AutotradeReply } from "../lib/types";
 
 /** Как часто вкладка берёт свежее состояние с сервера, пока открыта. */
 export const REFRESH_MS = 30_000;
@@ -41,3 +43,76 @@ export const deals = (n: number) => {
   const d = n % 10, h = n % 100;
   return `${n} ${d === 1 && h !== 11 ? "сделка" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "сделки" : "сделок"}`;
 };
+
+/** Состояние вкладки владельца с сервера и его обновление.
+ *
+ *  Раз в REFRESH_MS — свежее, но только пока вкладка на экране: свёрнутое
+ *  приложение (Telegram в фоне) запросов не шлёт — телефон всё равно обрывает
+ *  им сеть; развернули — сразу свежее. Сбой обновления, когда данные уже
+ *  есть, не стирает экран: прежние данные остаются, `lost` — когда сервер не
+ *  ответил (следующий удачный ответ его снимает). `failed` — только если
+ *  данных не было ни разу (тогда — «Повторить»). */
+export function useAutotrade() {
+  const [st, setSt] = useState<AutotradeReply | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [lost, setLost] = useState(0);
+  const [tick, setTick] = useState(0);
+  const have = useRef(false);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchAutotrade().then((r) => {
+      if (!alive) return;
+      if (r?.ok) {
+        have.current = true;
+        setSt(r);
+        setFailed(false);
+        setLost(0);
+      } else if (have.current) setLost(Date.now());
+      else setFailed(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tick]);
+
+  useEffect(() => {
+    const refresh = () => setTick((n) => n + 1);
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+    const back = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, []);
+
+  const set = (r: AutotradeReply) => {
+    have.current = true;
+    setSt(r);
+    setLost(0);
+  };
+  const retry = () => {
+    setFailed(false);
+    setTick((n) => n + 1);
+  };
+  return { st, set, failed, lost, retry, refresh: () => setTick((n) => n + 1) };
+}
+
+/** Первая загрузка не удалась: причина и «Повторить» (а не тупик). */
+export function LoadFailed({ retry }: { retry: () => void }) {
+  return (
+    <>
+      <Empty text="Нет доступа или нет связи с сервером" hint="Проверьте интернет и нажмите «Повторить»" />
+      <Action kind="ghost" onClick={retry}>Повторить</Action>
+    </>
+  );
+}
+
+/** Сервер не ответил на обновление: данные на экране — прежние. */
+export function LostRow({ at }: { at: number }) {
+  return at ? (
+    <Row title="Нет связи с сервером" tone="dn" wrap
+         sub={`на экране — данные до ${when(at)}; обновится само, как только сервер ответит`} />
+  ) : null;
+}

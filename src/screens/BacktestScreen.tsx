@@ -7,16 +7,15 @@
  * Данные — тот же ответ, что у «Автоторговли» (/api/owner/autotrade: только
  * владельцу, остальным 404), из него вкладка берёт только бэктест.
  */
-import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Empty, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeRun, fetchAutotrade } from "../lib/api";
+import { autotradeRun } from "../lib/api";
 import { skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
-import type { AtGroup, AtStats, AtSummary, AutotradeReply } from "../lib/types";
-import { Leaders, REFRESH_MS, deals, pf, price, wal, when } from "./autotradeUi";
+import type { AtGroup, AtStats, AtSummary } from "../lib/types";
+import { Leaders, LoadFailed, LostRow, deals, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 function StatsRows({ s }: { s: AtStats }) {
   return (
@@ -144,27 +143,7 @@ function Active({ s }: { s: AtSummary }) {
 
 /** Реальная торговля на OKX: счёт, позиция бота, статистика, сделки. */
 export function BacktestScreen() {
-  const [st, setSt] = useState<AutotradeReply | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    void fetchAutotrade().then((r) => {
-      if (!alive) return;
-      if (r?.ok) setSt(r);
-      else setFailed(true);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [tick]);
-
-  // Пока вкладка открыта — свежий ход пересчёта раз в 30 секунд.
-  useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), REFRESH_MS);
-    return () => clearInterval(id);
-  }, []);
+  const { st, failed, lost, retry, refresh } = useAutotrade();
 
   const run = () => {
     void autotradeRun().then((r) => {
@@ -173,16 +152,17 @@ export function BacktestScreen() {
         return;
       }
       toast(r.started ? "Пересчёт запущен — обычно 5–30 минут, ход — в строке «Пересчёт»" : "Уже считается");
-      setTick((n) => n + 1);
+      refresh();
     });
   };
 
-  if (failed) return <Frame title="Бэктест"><Empty text="Нет доступа или нет связи с сервером" /></Frame>;
+  if (failed) return <Frame title="Бэктест"><LoadFailed retry={retry} /></Frame>;
   if (!st) return <Frame title="Бэктест"><Skeleton rows={6} /></Frame>;
 
   const b = st.backtest;
   return (
     <Frame title="Бэктест" sub="Сделки трейдеров бота за 30 дней на нашей модели">
+      <LostRow at={lost} />
       <Card>
         <Row title="Пересчёт" sub={st.running ? `идёт с ${when(st.started * 1000)}${st.progress ? ` · ${st.progress}` : ""}`
                : `следующий ${when(st.next * 1000)} (ночью, пока модуль включён)`}

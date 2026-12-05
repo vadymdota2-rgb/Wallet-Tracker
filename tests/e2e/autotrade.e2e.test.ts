@@ -426,6 +426,53 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
+  test("свернули приложение — экран не отваливается: прежние данные, «нет связи», потом само", async () => {
+    const o: Opts = { owner: true, live: LIVE, timers: true };
+    const { ctx, page, errors, asked } = await open(o);
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1_000);
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Статистика реальной торговли").waitFor();
+    const gets = () => asked.filter((u) => u === `${base}/api/owner/autotrade`).length;
+    // Свернули (Telegram в фоне): запросов нет, сколько бы ни прошло.
+    const hide = (hidden: boolean) => page.evaluate((h) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+    await hide(true);
+    const before = gets();
+    await page.clock.runFor(95_000);
+    assert.equal(gets(), before, "в фоне — не спрашиваем");
+    // Развернули — сразу свежее; сервер в этот раз не ответил — экран тот же, строка «нет связи».
+    o.reply = "404";
+    await hide(false);
+    await screen.getByText("Нет связи с сервером", { exact: true }).waitFor();
+    assert.equal(gets(), before + 1, "развернули — сразу запрос");
+    assert.ok(await screen.getByText("Статистика реальной торговли").isVisible(), "прежние данные — на месте");
+    assert.equal(await screen.getByText("Нет доступа или нет связи с сервером").count(), 0);
+    // Сервер снова отвечает — строка уходит сама.
+    o.reply = "ok";
+    await page.clock.runFor(30_000);
+    await screen.getByText("Нет связи с сервером", { exact: true }).waitFor({ state: "detached" });
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("первая загрузка не удалась — «Повторить» (и в «Бэктесте»)", async () => {
+    for (const tab of ["Автоторговля", "Бэктест"]) {
+      const o: Opts = { owner: true, live: LIVE, reply: "404" };
+      const { ctx, page, errors } = await open(o);
+      await page.locator(".drawer-row", { hasText: tab }).click();
+      const screen = page.locator(".sheet .screen");
+      await screen.getByText("Нет доступа или нет связи с сервером").waitFor();
+      o.reply = "ok";
+      await screen.getByRole("button", { name: "Повторить" }).click();
+      await screen.getByText(tab === "Бэктест" ? "Бэктест: общая статистика" : "Статистика реальной торговли").waitFor();
+      assert.deepEqual(errors, [], tab);
+      await ctx.close();
+    }
+  });
+
   test("друг: статистика и история сделок — разворотом под ним", async () => {
     const w = `0x${"c".repeat(40)}`;
     const friend = { id: "0a1b2c3d", name: "Саша", on: true, alive: true, equity: 1200, opens: 1, trades: 35, net: 41.5,
