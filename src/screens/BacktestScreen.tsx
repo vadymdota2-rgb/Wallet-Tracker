@@ -11,7 +11,7 @@ import { Frame } from "./Screen";
 import { Action, Card, Empty, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
 import { autotradeRun } from "../lib/api";
-import { skipsLine } from "../lib/autotrade";
+import { avgLeaders, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtGroup, AtStats, AtSummary } from "../lib/types";
@@ -193,7 +193,7 @@ export function BacktestScreen() {
                    + "своей ликвидации нет — выходим с ним, а на кроссе — и по стоп-крану (убыток его копий больше половины стойла + 10 %); каждая сделка — тейкер; затраты — комиссия OKX и фандинг. Живой бот видит позицию на опросе по кругу, ждёт цену не хуже 0,6 % до 10 минут и ведёт не больше 3 трейдеров разом"} />
             {b.leaders.days.length ? (
               <Row title="Трейдеров" wrap value={`${b.leaders.days[b.leaders.days.length - 1]![1]}`}
-                   sub={`как у бота на сутки ${when(b.leaders.days[b.leaders.days.length - 1]![0])} — их сделки наложены на бота`} />
+                   sub={`отбор — на каждые сутки периода, как у бота: по их сделкам за 30 дней до этих суток, без будущего; в последние сутки (${when(b.leaders.days[b.leaders.days.length - 1]![0])}) — столько, в среднем за сутки — ${avgLeaders(b.leaders.days)}`} />
             ) : null}
             <Row title="Сигналы в повторе" wrap sub={skipsLine(b.skips)} />
             <Row title="Данные" wrap
@@ -218,7 +218,7 @@ export function BacktestScreen() {
           ) : null}
 
           <Groups title="Наш итог по трейдерам" rows={b.by_wallet} label={wal} />
-          <Leaders title="Трейдеры бэктеста (как у бота сегодня)" rows={b.leaders.last} />
+          <Leaders title="Трейдеры бэктеста (отбор последних суток)" rows={b.leaders.last} />
           <Groups title="По бумагам" rows={b.by_coin} />
 
           {b.trades.length ? (

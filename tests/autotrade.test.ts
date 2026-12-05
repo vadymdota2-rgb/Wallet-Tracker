@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -155,6 +155,13 @@ test("«Пересчитать сейчас»: только известные �
   for (const bad of [null, "x", [], {}, { ok: "true" }, { ok: true, started: 1 }, { ok: false, error: 5 }]) {
     assert.equal(checkRun(bad), null, JSON.stringify(bad));
   }
+});
+
+test("бэктест: трейдеров в среднем за сутки", () => {
+  assert.equal(avgLeaders([[1, 2], [2, 3]]), "2.5");
+  assert.equal(avgLeaders([[1, 4], [2, 4]]), "4");
+  assert.equal(avgLeaders([]), "0");
+  assert.equal(avgLeaders([[1, Number.NaN], [2, 6]]), "6", "мусор — не в счёт");
 });
 
 test("короткое имя контракта", () => {

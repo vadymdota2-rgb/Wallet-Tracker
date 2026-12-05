@@ -155,6 +155,12 @@ export function checkRun(r: unknown): { ok: boolean; running?: boolean; started?
   return { ok: r["ok"], ...(bool(running) ? { running } : {}), ...(bool(started) ? { started } : {}), ...(str(error) ? { error } : {}) };
 }
 
+/** Бэктест: трейдеров в среднем за сутки периода (отбор — на каждые сутки), одна цифра после запятой. */
+export function avgLeaders(days: readonly (readonly number[])[]): string {
+  const n = days.filter((d) => Number.isFinite(d[1]));
+  return n.length ? (n.reduce((s, d) => s + (d[1] ?? 0), 0) / n.length).toFixed(1).replace(/\.0$/, "") : "0";
+}
+
 /** Запас до ликвидации: на сколько % цена должна пройти против позиции от
  *  нынешней (нет — от цены входа), чтобы OKX её ликвидировал. Цены
  *  ликвидации нет (OKX не дал оценку) — null; уже за ней — 0. */
