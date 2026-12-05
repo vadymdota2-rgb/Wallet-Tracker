@@ -43,6 +43,7 @@ export const pl: Dict = {
   alerts_title: "Historia alertów",
   already_tracking: "⚠️ Już śledzisz ten portfel.",
   at_title: "Autotrading",
+  bt_title: "Backtest",
   back_button: "← Wstecz",
   big_empty: "Brak transakcji w tym okresie.",
   big_perp_title: "Największe pozycje",

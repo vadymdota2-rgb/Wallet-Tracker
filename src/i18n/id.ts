@@ -43,6 +43,7 @@ export const id: Dict = {
   alerts_title: "Riwayat notifikasi",
   already_tracking: "⚠️ Anda sudah melacak dompet ini.",
   at_title: "Trading otomatis",
+  bt_title: "Backtest",
   back_button: "← Kembali",
   big_empty: "Belum ada transaksi di periode ini.",
   big_perp_title: "Posisi terbesar",

@@ -73,6 +73,7 @@ const SCREEN_TITLE: Record<ScreenName, DictKey> = {
   token: "tk_title",
   bonus: "bn_title",
   autotrade: "at_title",
+  backtest: "bt_title",
   lock: "menu_premium",
 };
 
@@ -338,6 +339,13 @@ export default function App() {
                       onClick={() => { haptic("select"); openFromMenu("autotrade"); }}>
                 <span aria-hidden="true">🤖</span>
                 {bare(t(lang, "at_title"))}
+              </button>
+            ) : null}
+            {owner ? (
+              <button type="button" className="drawer-row"
+                      onClick={() => { haptic("select"); openFromMenu("backtest"); }}>
+                <span aria-hidden="true">🧪</span>
+                {bare(t(lang, "bt_title"))}
               </button>
             ) : null}
             {/* Внизу меню — отсчёт до халвинга; дата сборки здесь была

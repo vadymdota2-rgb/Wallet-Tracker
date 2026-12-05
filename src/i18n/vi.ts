@@ -43,6 +43,7 @@ export const vi: Dict = {
   alerts_title: "Lịch sử cảnh báo",
   already_tracking: "⚠️ Bạn đã theo dõi ví này.",
   at_title: "Giao dịch tự động",
+  bt_title: "Kiểm thử lại",
   back_button: "← Quay lại",
   big_empty: "Chưa có giao dịch trong khoảng này.",
   big_perp_title: "Vị thế lớn nhất",

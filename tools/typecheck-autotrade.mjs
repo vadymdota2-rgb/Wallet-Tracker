@@ -7,7 +7,8 @@
 import { spawnSync } from "node:child_process";
 
 const MODULE = [
-  "src/lib/autotrade.ts", "src/screens/AutotradeScreen.tsx", "tests/autotrade.test.ts", "tests/e2e/autotrade.e2e.test.ts",
+  "src/lib/autotrade.ts", "src/screens/AutotradeScreen.tsx", "src/screens/BacktestScreen.tsx", "src/screens/autotradeUi.tsx",
+  "tests/autotrade.test.ts", "tests/e2e/autotrade.e2e.test.ts",
 ];
 const FLAGS = ["--exactOptionalPropertyTypes", "--noImplicitOverride", "--noPropertyAccessFromIndexSignature", "--noImplicitReturns"];
 

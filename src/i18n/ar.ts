@@ -43,6 +43,7 @@ export const ar: Dict = {
   alerts_title: "سجل التنبيهات",
   already_tracking: "⚠️ أنت تتابع هذه المحفظة بالفعل.",
   at_title: "التداول الآلي",
+  bt_title: "الاختبار الرجعي",
   back_button: "← رجوع",
   big_empty: "لا توجد صفقات في هذه الفترة بعد.",
   big_perp_title: "أكبر المراكز",

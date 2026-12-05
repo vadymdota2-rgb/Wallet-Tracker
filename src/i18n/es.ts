@@ -43,6 +43,7 @@ export const es: Dict = {
   alerts_title: "Historial de alertas",
   already_tracking: "⚠️ Ya estás siguiendo esta billetera.",
   at_title: "Trading automático",
+  bt_title: "Backtest",
   back_button: "← Atrás",
   big_empty: "Aún no hay operaciones en este periodo.",
   big_perp_title: "Mayores posiciones",

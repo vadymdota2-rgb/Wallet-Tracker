@@ -43,6 +43,7 @@ export const ru: Dict = {
   alerts_title: "История алертов",
   already_tracking: "⚠️ Вы уже отслеживаете этот кошелёк.",
   at_title: "Автоторговля",
+  bt_title: "Бэктест",
   back_button: "← Назад",
   big_empty: "За этот период сделок пока нет.",
   big_perp_title: "Крупнейшие позиции",

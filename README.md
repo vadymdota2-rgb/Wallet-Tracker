@@ -471,12 +471,20 @@ noImplicitOverride, noPropertyAccessFromIndexSignature, noImplicitReturns).
 `whale-autotrade`): ключи OKX есть только у неё. API и приложение ключей не
 видят — они показывают состояние и передают кнопки.
 
+Две закрытые вкладки в меню (только владельцу): **«Автоторговля»** — «Старт»/«Стоп»,
+счета друзей (с разворотом статистики), сохранённые трейдеры, позиции,
+статистика и сделки реальной торговли; **«Бэктест»** — всё о бэктесте: ход
+пересчёта и «Пересчитать сейчас» (и при «Стопе»), вердикт и критерий, правила,
+общая статистика, откуда плюс и минус (в т. ч. стоп-кран), открытая позиция
+модели, четверти периода, график капитала, итог по трейдерам и бумагам, сделки
+модели. Из «Автоторговли» в бэктест — строкой «Бэктест».
+
 | Часть | Файл |
 |---|---|
 | Торговля, бэктест ночью и по кнопке (повтор истории по правилам живого бота, ход — во вкладке), автоочистка | WhaleScanner `tools/autotrade_live.py`, `tools/autotrade_replay.py` |
 | Сервер: кнопки (файлы-запросы), ответ вкладке из файлов службы | `wt_autotrade.py`, маршруты `/api/owner/autotrade…` в `whale_api.py` |
 | Проверка ответа в приложении, короткие имена контрактов | `src/lib/autotrade.ts` (`validAutotrade`, `checkAutotrade`, `shortInst`) |
-| Вкладка | `src/screens/AutotradeScreen.tsx` |
+| Вкладки | `src/screens/AutotradeScreen.tsx` (торговля), `src/screens/BacktestScreen.tsx` (бэктест), общее — `src/screens/autotradeUi.tsx` |
 | Тесты | `tests/test_autotrade.py`, `tests/test_autotrade_contract.py`, `tests/autotrade.test.ts`, `tests/e2e/autotrade.e2e.test.ts`; торговля — WhaleScanner `tests/autotrade_live*_test.py` |
 | Образцы — договор сервера и вкладки | `tests/fixtures/autotrade_summary.json`, `autotrade_live.json` (и файлы службы `autotrade_live_state.json`, `autotrade_live_trades.jsonl`) |
 

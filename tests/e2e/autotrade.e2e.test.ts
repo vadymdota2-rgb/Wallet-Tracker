@@ -81,6 +81,10 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   await ctx.route(`${base}/api/owner/autotrade`, (r) => o.reply === "404"
     ? r.fulfill({ status: 404, contentType: "application/json", body: '{"ok":false,"error":"not_found"}' })
     : r.fulfill({ contentType: "application/json", body: reply() }));
+  await ctx.route(`${base}/api/owner/autotrade/run`, (r) => {
+    asked.push("POST run");
+    return r.fulfill({ contentType: "application/json", body: '{"ok":true,"started":true,"running":true}' });
+  });
   for (const [path, value] of [["start", true], ["stop", false]] as const) {
     await ctx.route(`${base}/api/owner/autotrade/${path}`, (r) => {
       asked.push(`POST ${path}`);
@@ -135,14 +139,15 @@ describe("закрытая вкладка «Автоторговля»", () => {
   test("не владельцу — ни пункта, ни запроса", async () => {
     const { ctx, page, errors, asked } = await open({ owner: false });
     assert.equal(await page.locator(".drawer-row", { hasText: "Автоторговля" }).count(), 0);
+    assert.equal(await page.locator(".drawer-row", { hasText: "Бэктест" }).count(), 0);
     assert.ok(!asked.some((u) => u.includes("/api/owner/")), asked.join("\n"));
     assert.deepEqual(errors, []);
     await ctx.close();
   });
 
-  test("владельцу — пункт меню и статистика бэктеста", async () => {
+  test("владельцу — пункт меню «Бэктест» и вся статистика бэктеста в нём", async () => {
     const { ctx, page, errors } = await open({ owner: true });
-    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    await page.locator(".drawer-row", { hasText: "Бэктест" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText(SUMMARY["verdict"] ? "Правила окупаются" : "Правила пока не окупаются").waitFor();
     for (const s of ["Бэктест: общая статистика", "Винрейт", "Макс. просадка", "Худшая серия", "Критерий", "Правила",
@@ -207,7 +212,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const start = screen.getByRole("button", { name: "Старт", exact: true });
     const stop = screen.getByRole("button", { name: "Стоп", exact: true });
     assert.ok(await stop.isDisabled());
-    assert.ok(await screen.getByRole("button", { name: "Пересчитать сейчас" }).isEnabled(), "пересчёт — и при «Стопе»");
+    // Бэктест — отдельной вкладкой: здесь только ссылка на неё.
+    for (const s of ["Пересчитать сейчас", "Бэктест: общая статистика", "Последние сделки модели", "Правила окупаются",
+      "Правила пока не окупаются", "Последняя четверть периода"]) {
+      assert.equal(await screen.getByText(s, { exact: true }).count(), 0, s);
+    }
     await start.click();
     await screen.getByText("Включён", { exact: true }).waitFor();
     assert.ok(await start.isDisabled());
@@ -479,7 +488,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
   test("бэктест — сделки отобранных трейдеров на боте и ход пересчёта", async () => {
     const { ctx, page, errors } = await open({ owner: true, running: true,
       progress: "повтор: 40 % (400 000 из 1 000 000 сделок трейдеров), сделок 3, запросов к OKX 120" });
-    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    await page.locator(".drawer-row", { hasText: "Бэктест" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок трейдеров\)/).waitFor();
     assert.ok(await screen.getByText(/сделки отобранных трейдеров, наложенные на бота, как будто он зашёл с каждым в каждую сделку: трейдеры — те же, что у бота сегодня \(по их сделкам за 30 дней до текущих суток, и сохранённые\), за период — все их сделки; отбор: винрейт от 98 %, ROI от 10 %/).first().isVisible());
@@ -491,6 +500,22 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText("0xb1c2d3e4…").first().isVisible());
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(wide <= 0, `шире экрана на ${wide}px`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("из «Автоторговли» — строкой в бэктест; «Пересчитать сейчас» — и при «Стопе»", async () => {
+    const { ctx, page, errors, asked } = await open({ owner: true, on: false });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    await page.locator(".sheet .screen").getByText("Остановлен", { exact: true }).waitFor();
+    await page.locator(".sheet .screen").getByText("Бэктест", { exact: true }).click();
+    const bt = page.locator(".sheet .screen").last();
+    await bt.getByText("Бэктест: общая статистика").waitFor();
+    const run = bt.getByRole("button", { name: "Пересчитать сейчас" });
+    assert.ok(await run.isEnabled(), "пересчёт — и при «Стопе»");
+    await run.click();
+    await page.getByText(/Пересчёт запущен/).waitFor();
+    assert.ok(asked.includes("POST run"), asked.join("\n"));
     assert.deepEqual(errors, []);
     await ctx.close();
   });
