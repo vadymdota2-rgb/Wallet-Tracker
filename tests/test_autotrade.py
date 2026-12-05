@@ -149,6 +149,22 @@ class ModuleFilesTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_module_files_only_for_owner(self):
+        """Файлы модуля, что пишет API, — 600 (имена друзей, кошельки трейдеров), каталог — 700."""
+        with mock.patch.object(at, "_service", return_value=""), mock.patch("sys.stdout"):
+            at.account_add({"name": "Саша", "key": "K1", "secret": "S1", "passphrase": "P1"}, self.data)
+            at.kept_remove({"wallet": "0x" + "a" * 40}, self.data)
+        at._request_run(self.data)
+        with open(os.path.join(self.data, "switch.json.tmp"), "w", encoding="utf-8") as f:
+            f.write("{}")   # временный от прежней записи — права всё равно 600
+        os.chmod(os.path.join(self.data, "switch.json.tmp"), 0o644)   # проверка: запись закроет до 600
+        at._set_on(False, self.data)
+        for name in ("switch.json", "run.request", "accounts.json", "kept_removed.json"):
+            self.assertEqual(os.stat(os.path.join(self.data, name)).st_mode & 0o777, 0o600, name)
+        with tempfile.TemporaryDirectory() as d:
+            at._set_on(True, os.path.join(d, "new"))
+            self.assertEqual(os.stat(os.path.join(d, "new")).st_mode & 0o777, 0o700)
+
     def test_leaders_from_service_state_cleaned(self):
         """Трейдеры на сутки из state.json службы — по договору: мусорные строки —
         без них, испорченный блок — нет списка (вкладка его просто не рисует)."""

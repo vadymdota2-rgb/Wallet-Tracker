@@ -78,6 +78,7 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ("    os.fchmod(fd, 0o600)   # временный", "    pass   # временный", "файлы модуля: временный от прежней записи — тоже 600"),
     ('"hot": max(0, _i(sc.get("hot")))', '"hot": _i(sc.get("hot"))', "опрос: трейдеров с копиями — не меньше 0"),
     ("    if liq is not None and liq > 0:", "    if liq is not None:", "ликвидация: ноль и минус — нет"),
     ('or not any(r["id"] == acc for r in _registry(data_dir)):\n        return {"ok": False, "error": "not_found"}\n    d = ', ':\n        return {"ok": False, "error": "not_found"}\n    d = ', "разворот друга — только из списка"),

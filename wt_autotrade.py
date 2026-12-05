@@ -60,12 +60,20 @@ def is_on(data_dir: str = DATA_DIR) -> bool:
     return isinstance(got, dict) and got.get("on") is True
 
 
+def _write_json(path: str, obj: Any) -> None:
+    """Файл модуля — только владельцу (600: имена друзей, кошельки трейдеров),
+    атомарно: через временный рядом."""
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    os.fchmod(fd, 0o600)   # временный мог остаться от прежней записи с другими правами
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
 def _set_on(on: bool, data_dir: str) -> None:
-    os.makedirs(data_dir, exist_ok=True)
-    tmp = os.path.join(data_dir, "switch.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"on": on, "at": int(time.time())}, f)
-    os.replace(tmp, os.path.join(data_dir, "switch.json"))
+    os.makedirs(data_dir, mode=0o700, exist_ok=True)
+    _write_json(os.path.join(data_dir, "switch.json"), {"on": on, "at": int(time.time())})
 
 
 def _try_set(on: bool, data_dir: str) -> dict[str, Any] | None:
@@ -91,9 +99,8 @@ def latest(data_dir: str = DATA_DIR) -> dict[str, Any] | None:
 
 
 def _request_run(data_dir: str) -> None:
-    os.makedirs(data_dir, exist_ok=True)
-    with open(os.path.join(data_dir, "run.request"), "w", encoding="utf-8") as f:
-        json.dump({"at": int(time.time())}, f)
+    os.makedirs(data_dir, mode=0o700, exist_ok=True)
+    _write_json(os.path.join(data_dir, "run.request"), {"at": int(time.time())})
 
 
 def backtest_status(data_dir: str = DATA_DIR) -> dict[str, Any]:
@@ -446,11 +453,8 @@ def _registry(data_dir: str) -> list[dict[str, str]]:
 
 
 def _save_registry(data_dir: str, rows: list[dict[str, str]]) -> None:
-    os.makedirs(data_dir, exist_ok=True)
-    tmp = os.path.join(data_dir, "accounts.json.tmp")
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"accounts": rows}, f, ensure_ascii=False)
-    os.replace(tmp, os.path.join(data_dir, "accounts.json"))
+    os.makedirs(data_dir, mode=0o700, exist_ok=True)
+    _write_json(os.path.join(data_dir, "accounts.json"), {"accounts": rows})
 
 
 def _home(data_dir: str, acc: str) -> str:
@@ -725,10 +729,7 @@ def kept_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
         removed = _kept_removed(data_dir)
         removed[w] = int(time.time() * 1000)
         try:
-            tmp = os.path.join(data_dir, "kept_removed.json.tmp")
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(removed, f)
-            os.replace(tmp, os.path.join(data_dir, "kept_removed.json"))
+            _write_json(os.path.join(data_dir, "kept_removed.json"), removed)
         except OSError as e:
             print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {e.strerror or e}", flush=True)
             return {"ok": False, "error": "no_write"}
