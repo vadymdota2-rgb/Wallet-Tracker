@@ -178,6 +178,7 @@ export const SKIP_LABELS: Record<string, string> = {
   rejected: "ордер отклонён",
   missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
   unconfirmed: "исполнение не подтверждено",
+  net: "OKX не ответил (сеть или перегрузка) — сигнал ждал повтора",
   entered: "вошли",
 };
 
