@@ -63,6 +63,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 # Сколько ответ живёт в кэше, с.
@@ -182,12 +183,19 @@ class _Limited(Exception):
     """Hyperliquid ответил 429: лимит запросов адреса выбран."""
 
 
+# Общий бюджет Hyperliquid сервера (wt_hl_budget.take — ставит whale_api):
+# автоторговля — в первую очередь; нельзя сейчас — как 429 (пауза и повтор).
+HL_TAKE: Callable[[dict[str, Any]], bool] | None = None
+
+
 def _fetch(url: str, body: dict[str, Any], timeout: float) -> bytes | None:
     """POST JSON. Любая ошибка сети, ответ больше BODY_MAX и ответ дольше
     timeout целиком — None; 429 — _Limited (сеть надо поберечь, а не
     спрашивать дальше)."""
     if not _allowed(url):
         return None
+    if HL_TAKE is not None and not HL_TAKE(body):
+        raise _Limited
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=_HEADERS, method="POST")
     end = time.monotonic() + timeout
     try:

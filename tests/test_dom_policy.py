@@ -22,8 +22,9 @@ import wt_dom as dom  # noqa: E402 — модуль лежит в корне р�
 
 SERVER = os.path.join(ROOT, "wt_dom.py")
 # Только стандартная библиотека: ни базы, ни бота, ни whale_api.
-IMPORTS = {"__future__", "contextlib", "http.client", "json", "math", "os", "re", "ssl", "sys", "threading", "time",
-           "urllib.error", "urllib.parse", "urllib.request", "typing"}
+# collections.abc — только тип крючка общего бюджета Hyperliquid (HL_TAKE).
+IMPORTS = {"__future__", "collections.abc", "contextlib", "http.client", "json", "math", "os", "re", "ssl", "sys",
+           "threading", "time", "urllib.error", "urllib.parse", "urllib.request", "typing"}
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", "globals", "locals", "vars",
                 "setattr", "delattr"}
 FILE_FUNCS = {"_file_load", "_file_save"}

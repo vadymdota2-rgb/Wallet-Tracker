@@ -43,6 +43,7 @@ import wt_screen  # noqa: E402
 import wt_btc  # noqa: E402
 import wt_mcap
 import wt_autotrade as autotrade
+import wt_hl_budget  # noqa: E402 — общий бюджет Hyperliquid сервера (автоторговля — в первую очередь)
 import wt_treasury as treasury
 import wt_digest_img as dgi
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
@@ -1043,6 +1044,11 @@ def read_capped(r, max_bytes: int = 0) -> bytes:
 
 
 def hl_post(payload: dict, timeout: float = 6.0, max_bytes: int = 0):
+    """Запрос к Hyperliquid. Сначала — общий бюджет сервера
+    (wt_hl_budget: автоторговля — в первую очередь, этому API — остаток):
+    нельзя сейчас — None, как сбой сети (вызывающий берёт прошлый ответ)."""
+    if not wt_hl_budget.take(payload):
+        return None
     req = urllib.request.Request(
         HL_INFO,
         data=json.dumps(payload).encode(),
@@ -5082,7 +5088,8 @@ def _stake_fetchers() -> dict:
         return (_fnum(r.get("totalOwnStaked")) + _fnum(r.get("totalExternalStaked"))) / 1e6, None
 
     def hype():
-        r = _rpc(HL_INFO, {"type": "validatorSummaries"})
+        body = {"type": "validatorSummaries"}
+        r = _rpc(HL_INFO, body) if wt_hl_budget.take(body) else None
         return sum(_fnum(v.get("stake")) for v in r or []) / 1e8, None
 
     def ada():
@@ -10302,6 +10309,7 @@ def wire() -> None:
     LIQ_DAY_WRITE = True  # копилку дневных рядов карты ликвидаций пишет только служба
     etf.set_cache_file(os.path.join(CACHE_DIR, "etf.json"))
     wt_dom.set_cache_dir(CACHE_DIR)
+    wt_dom.HL_TAKE = wt_hl_budget.take   # история цен доминации — тоже в общем бюджете Hyperliquid
     wt_fng.set_cache_dir(CACHE_DIR)
     wt_mcap.set_cache_dir(CACHE_DIR)
     treasury.set_cache_dir(CACHE_DIR)
