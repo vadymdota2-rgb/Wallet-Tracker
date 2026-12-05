@@ -1413,7 +1413,9 @@ export interface AtLive {
   /** Ордер входа (рыночный) отправлен в at по цене OKX около px — исполнение проверяется. */
   pending?: { inst: string; side: number; px: number; at: number } | null;
   /** Опрос отобранных на Hyperliquid по кругу (1 кошелёк в минуту): последний — кто, когда, удачно ли; сколько в круге. */
-  scan?: { at: number; wallet: string; wallets: number; ok: boolean } | null;
+  /** Опрос отобранных: последний в круге (wallet; пусто — все с копиями), сколько в круге (wallets) и
+   *  с открытыми копиями — мимо круга, каждые 30 с (hot). */
+  scan?: { at: number; wallet: string; wallets: number; hot: number; ok: boolean } | null;
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
   skips_24h?: Record<string, number>;
   events: string[];

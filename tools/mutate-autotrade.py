@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ('nums(k, ["at", "wallets", "hot"])', 'nums(k, ["at", "wallets"])', "опрос: число трейдеров с копиями — число"),
     ("export const SCAN_SEC = 12;", "export const SCAN_SEC = 30;", "круг опроса: пять трейдеров в минуту"),
     ("  return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;", "  return `${Math.ceil(sec / 60)} мин круг`;", "круг опроса: меньше минуты — в секундах"),
     ("  const ref = op.mark !== undefined && op.mark > 0 ? op.mark : op.px;", "  const ref = op.px;", "ликвидация: запас — от нынешней цены"),
@@ -71,10 +72,11 @@ TS = [
     ("Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);", "Array.isArray(v);", "шаг отбора — [название, число]"),
     ("  && opt(v[\"td\"], str)", "", "позиция бота: режим маржи — строка"),
     (", \"slot\", \"slot_cap\"].every((k) => opt(v[k], num))", "].every((k) => opt(v[k], num))", "позиция: стойло — число"),
-    ("\n    && opt(v[\"scan\"], (k) => isObj(k) && str(k[\"wallet\"]) && nums(k, [\"at\", \"wallets\"]) && bool(k[\"ok\"]))", "",
+    ("\n    && opt(v[\"scan\"], (k) => isObj(k) && typeof k[\"wallet\"] === \"string\" && nums(k, [\"at\", \"wallets\", \"hot\"]) && bool(k[\"ok\"]))", "",
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ('"hot": max(0, _i(sc.get("hot")))', '"hot": _i(sc.get("hot"))', "опрос: трейдеров с копиями — не меньше 0"),
     ("    if liq is not None and liq > 0:", "    if liq is not None:", "ликвидация: ноль и минус — нет"),
     ('or not any(r["id"] == acc for r in _registry(data_dir)):\n        return {"ok": False, "error": "not_found"}\n    d = ', ':\n        return {"ok": False, "error": "not_found"}\n    d = ', "разворот друга — только из списка"),
     ('for t in trades[-ACCOUNT_TRADES:]]', 'for t in trades]', "разворот друга — последние 200 сделок"),

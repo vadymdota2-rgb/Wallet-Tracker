@@ -66,6 +66,8 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: undefined } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, lev: "10" }] } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, margin_pct: Number.NaN }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, wallet: 1 }] } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, liq: "32.5" }] } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), hot: "2" } } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), wallet: 5 } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_taker_pct: "0.05" } } },
     { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), margin_mode: 1 } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
@@ -132,6 +134,10 @@ test("запас до ликвидации: от нынешней цены (не
   }
   const open = (LIVE["opens"] as { side: number; px: number; mark: number; liq: number }[])[0]!;
   assert.ok(Math.abs(liqGap(open)! - 19.554) < 0.01, "образец: лонг 40,4 → ликвидация 32,5");
+});
+
+test("опрос: все отобранные с копиями — круга нет (кошелёк пустой) — годный ответ", () => {
+  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: "", wallets: 0, hot: 3, ok: true } } }));
 });
 
 test("круг опроса: пять трейдеров в минуту (12 с на кошелёк)", () => {

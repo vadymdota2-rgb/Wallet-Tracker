@@ -314,9 +314,11 @@ class ModuleFilesTest(unittest.TestCase):
         когда, удачно ли, сколько в круге; мусор — нет."""
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
-        sc = {"at": 1_800_000, "wallet": "0x" + "b" * 70, "wallets": 14, "ok": True, "extra": 1}
-        for raw, want in ((sc, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "ok": True}),
-                          ({**sc, "ok": "да"}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "ok": False}),
+        sc = {"at": 1_800_000, "wallet": "0x" + "b" * 70, "wallets": 14, "hot": 2, "ok": True, "extra": 1}
+        for raw, want in ((sc, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": True}),
+                          ({**sc, "ok": "да"}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": False}),
+                          ({**sc, "hot": -3}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 0, "ok": True}),
+                          ({**sc, "hot": "x", "wallet": ""}, {"at": 1_800_000, "wallet": "", "wallets": 14, "hot": 0, "ok": True}),
                           ({**sc, "wallet": 5}, None), ({**sc, "at": "x"}, None), ("мусор", None), (None, None)):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, **({"scan": raw} if raw is not None else {})}, f)

@@ -292,7 +292,9 @@ def live(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] |
     pend = _pending(st.get("entering"))
     # Опрос отобранных на Hyperliquid по кругу: кто последний, когда, удачно ли; сколько в круге.
     sc = st.get("scan")
-    scan = ({"at": _i(sc.get("at")), "wallet": sc["wallet"][:66], "wallets": _i(sc.get("wallets")), "ok": sc.get("ok") is True}
+    # hot — трейдеры с открытыми копиями: мимо круга, каждые 30 с (служба, 05.12.2026).
+    scan = ({"at": _i(sc.get("at")), "wallet": sc["wallet"][:66], "wallets": _i(sc.get("wallets")),
+             "hot": max(0, _i(sc.get("hot"))), "ok": sc.get("ok") is True}
             if isinstance(sc, dict) and isinstance(sc.get("wallet"), str) and _f(sc.get("at")) is not None else None)
     skips = _skips(st.get("skips"), now_ms)
     # Свои позиции бота: новых — до 3 (стойла службы), записей всего — до 12 (OPENS_KEEP).

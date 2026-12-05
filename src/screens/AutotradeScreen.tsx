@@ -125,7 +125,9 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
         ) : null}
         {l.scan ? (
           <Row title="Опрос отобранных" value={lapText(l.scan.wallets)} wrap {...(l.scan.ok ? {} : { tone: "dn" as const })}
-               sub={`прямо с Hyperliquid по кругу, пять трейдеров в минуту (основная площадка и xyz) — единственный источник входов: последний — ${wal(l.scan.wallet)} ${when(l.scan.at)}`
+               sub={`прямо с Hyperliquid по кругу, пять трейдеров в минуту (основная площадка и xyz) — единственный источник входов: `
+                 + (l.scan.wallet ? `последний — ${wal(l.scan.wallet)} ${when(l.scan.at)}` : "в круге никого — все отобранные с открытыми копиями")
+                 + (l.scan.hot ? `; с открытыми копиями — ${l.scan.hot}: мимо круга, каждые 30 с (тот же ответ ведёт и копии)` : "")
                  + (l.scan.ok ? "" : " — Hyperliquid не ответил, дальше по кругу")} />
         ) : null}
         {l.error ? <Row title="Ошибка" sub={l.error} tone="dn" wrap /> : null}
