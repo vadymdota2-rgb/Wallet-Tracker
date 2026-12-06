@@ -772,7 +772,7 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     for w, t in sorted(added.items(), key=lambda kv: kv[1]):
         if w not in have and t > at and t > removed.get(w, -1):
             out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t})
-    traders = _traders(data_dir)
+    traders, hist = _traders(data_dir), _traders(data_dir, "perp_history.json")
     last = _last_trades(data_dir, traders)
     for r in out:
         if last.get(r["wallet"], 0) > 0:
@@ -781,33 +781,34 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
         first = _i(p.get("first")) if isinstance(p, dict) else 0
         if first > 0:   # первая фьючерсная сделка (правило владельца 06.12.2026: «сколько дней счёту»)
             r["first"] = first
-        st = _perp_stats(p)
+        st = _perp_stats(p, hist.get(r["wallet"]))
         if st is not None:
             r["perp"] = st
     return _rate(out)
 
 
-def _perp_stats(p: Any) -> dict[str, Any] | None:
-    """Фьючерсы трейдера по профилю службы (правило владельца 06.12.2026:
-    «рейтинг на основе его фьючерсов — винрейт, ROI и профит-фактор, спот не
-    интересует»): закрытий и винрейт % — по последним фьючерсным сделкам;
-    ROI % за месяц — итог фьючерсов за месяц от капитала фьючерсов на начало
-    месяца (perpMonth; капитала не было — None); профит-фактор — плюсы /
-    минусы (минусов нет — None: бесконечность). Профиля нет, он прежнего
-    вида (спот вперемешку, служба: PROFILE_V < 2) или закрытий нет — None."""
-    if not isinstance(p, dict) or _i(p.get("v")) < 2:
+def _perp_stats(p: Any, h: Any) -> dict[str, Any] | None:
+    """Фьючерсы трейдера за весь период его торгов (правила владельца
+    06.12.2026: «рейтинг на основе его фьючерсов — винрейт, ROI и
+    профит-фактор, спот не интересует», «за весь период его торгов»):
+    закрытий, винрейт %, профит-фактор (плюсы / минусы; минусов нет — None:
+    бесконечность) и с какой сделки — по истории службы (perp_history.json:
+    все фьючерсные сделки, что отдаёт Hyperliquid, — он хранит последние
+    10 000, — и всё новое потом); ROI % за всё время — итог фьючерсов за всё
+    время от среднего капитала фьючерсов (profiles.json, perpAllTime; профиля
+    нового вида нет или капитала не было — None). Истории ещё нет (служба не
+    догнала её ни разу) или закрытий нет — None."""
+    if not isinstance(h, dict) or _i(h.get("at")) <= 0:
         return None
-    fl = p.get("fills")
-    fl = fl if isinstance(fl, dict) else {}
-    closes, wins, plus, minus = (_f(fl.get(k)) for k in ("closes", "wins", "plus", "minus"))
+    closes, wins, plus, minus = (_f(h.get(k)) for k in ("closes", "wins", "plus", "minus"))
     if closes is None or wins is None or plus is None or minus is None or closes <= 0:
         return None
-    port = p.get("portfolio")
-    month = port.get("perpMonth") if isinstance(port, dict) else None
-    month = month if isinstance(month, dict) else {}
-    pnl, start = _f(month.get("pnl")), _f(month.get("start"))
-    return {"closes": int(closes), "wr": round(100 * wins / closes, 1),
-            "roi": round(100 * pnl / start, 1) if pnl is not None and start is not None and start > 0 else None,
+    port = p.get("portfolio") if isinstance(p, dict) and _i(p.get("v")) >= 3 else None
+    every = port.get("perpAllTime") if isinstance(port, dict) else None
+    every = every if isinstance(every, dict) else {}
+    pnl, avg = _f(every.get("pnl")), _f(every.get("avg"))
+    return {"closes": int(closes), "wr": round(100 * wins / closes, 1), "from": _i(h.get("from")),
+            "roi": round(100 * pnl / avg, 1) if pnl is not None and avg is not None and avg > 0 else None,
             "pf": round(plus / minus, 2) if minus > 0 else None}
 
 
@@ -817,11 +818,11 @@ def _rate_keys(s: dict[str, Any]) -> tuple[float, float, float]:
 
 
 def _rate(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Рейтинг сохранённых по фьючерсам (правило владельца 06.12.2026): место
-    по каждому из трёх — винрейт, ROI за месяц, профит-фактор (больше — выше;
+    """Рейтинг сохранённых по фьючерсам за весь период (правило владельца
+    06.12.2026): место по каждому из трёх — винрейт, ROI, профит-фактор (больше — выше;
     ROI нет — ниже всех, профит-фактор без минусов — выше всех; равные —
     одно место), итог — по среднему из трёх мест (при равном — выше винрейт,
-    потом ROI). Без фьючерсной статистики (профиля ещё нет) — после всех, без места."""
+    потом ROI). Без фьючерсной статистики (истории ещё нет) — после всех, без места."""
     rated = [r for r in rows if "perp" in r]
     val = {r["wallet"]: _rate_keys(r["perp"]) for r in rated}
     score = {w: sum(1 + sum(o[j] > v[j] for o in val.values()) for j in range(3)) / 3 for w, v in val.items()}
@@ -831,11 +832,12 @@ def _rate(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rated + [r for r in rows if "perp" not in r]
 
 
-def _traders(data_dir: str) -> dict[str, Any]:
-    """Профили трейдеров с Hyperliquid (profiles.json, служба: раз в сутки) —
-    {кошелёк: профиль как есть}; нет файла или порча — пусто."""
+def _traders(data_dir: str, name: str = "profiles.json") -> dict[str, Any]:
+    """Файл службы {"traders": {кошелёк: запись}} как есть: профили трейдеров с
+    Hyperliquid (profiles.json, раз в сутки) или история фьючерсов сохранённых
+    (perp_history.json); нет файла или порча — пусто."""
     try:
-        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
+        with open(os.path.join(data_dir, name), encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
         return {}

@@ -39,10 +39,10 @@ test("сохранённые трейдеры: годные — да; поля �
   assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, last: "вчера" }] }), false);
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, first: 5 }] }), "первая фьючерсная сделка — число");
   assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, first: "давно" }] }), false);
-  const perp = { closes: 10, wr: 90, roi: 50, pf: 3, place: 1 };
+  const perp = { closes: 10, wr: 90, from: 7, roi: 50, pf: 3, place: 1 };
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, perp }] }), "рейтинг по фьючерсам");
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, perp: { ...perp, roi: null, pf: null } }] }), "ROI нет, профит-фактор ∞");
-  for (const bad of [{ ...perp, wr: "90" }, { ...perp, place: undefined }, { ...perp, roi: "x" }, { ...perp, pf: undefined }, 5]) {
+  for (const bad of [{ ...perp, wr: "90" }, { ...perp, from: undefined }, { ...perp, place: undefined }, { ...perp, roi: "x" }, { ...perp, pf: undefined }, 5]) {
     assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, perp: bad }] }), false, JSON.stringify(bad));
   }
   const leaders = LIVE["leaders"] as Record<string, unknown>;

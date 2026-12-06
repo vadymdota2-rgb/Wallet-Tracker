@@ -552,35 +552,47 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual(at.kept(self.data)[0]["last"], 5000, "профили — не словарь: по опросу службы")
 
     def test_kept_rating_by_futures(self):
-        """Рейтинг сохранённых по фьючерсам (правило владельца 06.12.2026: «на
-        основе данных о его фьючерсах — винрейт, ROI и профит-фактор, спот не
-        интересует»): место по каждому из трёх, итог — по среднему месту (при
-        равном — выше винрейт); ROI нет — ниже всех, профит-фактор без минусов —
-        выше всех; профиля нет, он прежнего вида или закрытий нет — после всех, без места."""
+        """Рейтинг сохранённых по фьючерсам за весь период (правила владельца
+        06.12.2026: «винрейт, ROI и профит-фактор, спот не интересует», «за весь
+        период его торгов»): винрейт и профит-фактор — по истории службы
+        (perp_history.json), ROI — итог фьючерсов за всё время от среднего
+        капитала (профиль); место по каждому из трёх, итог — по среднему месту
+        (при равном — выше винрейт); ROI нет — ниже всех, профит-фактор без
+        минусов — выше всех; истории нет (не догнана) или закрытий нет — после
+        всех, без места."""
         ws = {n: "0x" + n * 40 for n in "abcdef"}
         row = {"trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 5}
         with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
             json.dump({"at": 1, "kept": [{"wallet": w, **row} for w in ws.values()]}, f)
 
-        def prof(closes, wins, plus, minus, pnl, start, v=2):
-            return {"v": v, "fills": {"closes": closes, "wins": wins, "plus": plus, "minus": minus},
-                    "portfolio": {"perpMonth": {"pnl": pnl, "start": start}, "month": {"pnl": 1e9, "start": 1.0}}}
-        traders = {ws["a"]: prof(10, 9, 30.0, 10.0, 50.0, 100.0),      # винрейт 90, ROI 50, PF 3
-                   ws["b"]: prof(10, 10, 30.0, 0.0, 10.0, 100.0),      # винрейт 100, ROI 10, PF ∞
-                   ws["c"]: prof(10, 8, 30.0, 20.0, 200.0, 100.0),     # винрейт 80, ROI 200, PF 1,5
-                   ws["d"]: prof(10, 10, 30.0, 0.0, 1e6, 1.0, v=1),    # профиль прежнего вида — спот вперемешку
-                   ws["e"]: prof(0, 0, 0.0, 0.0, 1.0, 1.0),            # закрытий нет
-                   ws["f"]: prof(20, 19, 20.0, 10.0, 5.0, 0.0)}        # винрейт 95, ROI нет (капитала не было), PF 2
+        def hist(closes, wins, plus, minus, at=9):
+            return {"closes": closes, "wins": wins, "plus": plus, "minus": minus, "from": 7, "at": at}
+
+        def prof(pnl, avg, v=3):
+            return {"v": v, "portfolio": {"perpAllTime": {"pnl": pnl, "avg": avg}, "perpMonth": {"pnl": 1e9, "start": 1.0}}}
+        histories = {ws["a"]: hist(10, 9, 30.0, 10.0),    # винрейт 90, PF 3
+                     ws["b"]: hist(10, 10, 30.0, 0.0),    # винрейт 100, PF ∞
+                     ws["c"]: hist(10, 8, 30.0, 20.0),    # винрейт 80, PF 1,5
+                     ws["d"]: hist(10, 10, 30.0, 0.0, at=0),   # история ещё не догнана
+                     ws["e"]: hist(0, 0, 0.0, 0.0),       # закрытий нет
+                     ws["f"]: hist(20, 19, 20.0, 10.0)}   # винрейт 95, PF 2
+        profiles = {ws["a"]: prof(50.0, 100.0), ws["b"]: prof(10.0, 100.0), ws["c"]: prof(200.0, 100.0),
+                    ws["d"]: prof(1e6, 1.0), ws["f"]: prof(5.0, 0.0)}   # f — капитала не было: ROI нет
+        with open(os.path.join(self.data, "perp_history.json"), "w", encoding="utf-8") as f:
+            json.dump({"traders": histories}, f)
         with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
-            json.dump({"traders": traders}, f)
+            json.dump({"traders": profiles}, f)
         got = at.kept(self.data)
         self.assertEqual([k["wallet"][2] for k in got], ["b", "a", "f", "c", "d", "e"],
                          "места: b (1, 3, 1), a (3, 2, 2), f (2, 4, 3) и c (4, 1, 4) — равно, выше винрейт; без рейтинга — после")
         self.assertEqual([k.get("perp") for k in got],
-                         [{"closes": 10, "wr": 100.0, "roi": 10.0, "pf": None, "place": 1},
-                          {"closes": 10, "wr": 90.0, "roi": 50.0, "pf": 3.0, "place": 2},
-                          {"closes": 20, "wr": 95.0, "roi": None, "pf": 2.0, "place": 3},
-                          {"closes": 10, "wr": 80.0, "roi": 200.0, "pf": 1.5, "place": 4}, None, None])
+                         [{"closes": 10, "wr": 100.0, "from": 7, "roi": 10.0, "pf": None, "place": 1},
+                          {"closes": 10, "wr": 90.0, "from": 7, "roi": 50.0, "pf": 3.0, "place": 2},
+                          {"closes": 20, "wr": 95.0, "from": 7, "roi": None, "pf": 2.0, "place": 3},
+                          {"closes": 10, "wr": 80.0, "from": 7, "roi": 200.0, "pf": 1.5, "place": 4}, None, None])
+        self.assertIsNone(at._perp_stats(prof(50.0, 100.0, v=2), hist(10, 9, 30.0, 10.0))["roi"],
+                          "профиль прежнего вида (без среднего капитала) — ROI нет")
+        self.assertEqual(at._perp_stats(None, hist(10, 9, 30.0, 10.0))["wr"], 90.0, "профиля нет — рейтинг по истории всё равно")
 
     def test_kept_account_age_from_first_perp_trade(self):
         """Сколько дней счёту сохранённого (правило владельца 06.12.2026): первая

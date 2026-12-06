@@ -503,6 +503,9 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
   );
 }
 
+/** Дата с годом: «3 окт. 2025 г.» (история трейдера бывает за годы). */
+const dayYear = (ms: number) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "short", year: "numeric" });
+
 /** Сохранённые трейдеры — торгуем только с ними (правило владельца 06.12.2026): владелец
  *  сохраняет лучших из кандидатов и удаляет, других правил нет; у каждого — всё о нём (разворот). */
 function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) => void }) {
@@ -539,7 +542,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
         {list.length ? (
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
                sub={"бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь; "
-                 + "порядок — рейтинг по их фьючерсам на Hyperliquid: место по винрейту, по ROI за месяц и по профит-фактору, "
+                 + "порядок — рейтинг по их фьючерсам на Hyperliquid за весь период: место по винрейту, по ROI и по профит-фактору, "
                  + "итог — по среднему из трёх (спот не в счёт)"} />
         ) : (
           <Row title="Сохранённых пока нет — бот не входит" wrap
@@ -549,9 +552,10 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
           <div key={k.wallet} className="at-acc">
             <Row title={`${k.perp ? `#${k.perp.place} · ` : ""}${wal(k.wallet)}`} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
                  onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
-                 sub={(k.perp ? `фьючерсы: винрейт ${pct(k.perp.wr, 1, false)} (${k.perp.closes} закрытий) · ROI за месяц `
-                   + `${k.perp.roi === null ? "—" : pct(k.perp.roi, 1)} · профит-фактор ${pf(k.perp.pf)} · `
-                   : "фьючерсы: рейтинг — после профиля (служба снимает раз в сутки) · ")
+                 sub={(k.perp ? `фьючерсы за всё время${k.perp.from ? ` (с ${dayYear(k.perp.from)})` : ""}: `
+                   + `винрейт ${pct(k.perp.wr, 1, false)} (${k.perp.closes} закрытий) · ROI ${k.perp.roi === null ? "—" : pct(k.perp.roi, 1)}`
+                   + ` · профит-фактор ${pf(k.perp.pf)} · `
+                   : "фьючерсы: рейтинг — после истории сделок (служба собирает её с Hyperliquid) · ")
                    + (k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`

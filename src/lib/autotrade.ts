@@ -105,7 +105,7 @@ const account = (v: unknown): boolean =>
 const kept = (v: unknown): boolean =>
   isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["last"], num)
   && opt(v["first"], num)
-  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "wr", "place"]) && (p["roi"] === null || num(p["roi"]))
+  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "wr", "from", "place"]) && (p["roi"] === null || num(p["roi"]))
     && (p["pf"] === null || num(p["pf"])));
 
 export function validAutotrade(v: unknown): v is AutotradeReply {
