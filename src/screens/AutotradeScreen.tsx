@@ -8,8 +8,8 @@
  * и в словарь не вынесены: это служебный экран одного человека.
  *
  * Здесь — реальная торговля (служба whale-autotrade): «Старт»/«Стоп», счета
- * друзей, сохранённые трейдеры, позиции, статистика и сделки. Бэктест —
- * отдельной вкладкой «Бэктест» (BacktestScreen).
+ * друзей, сохранённые трейдеры, кандидаты и бан, позиции, статистика и
+ * сделки. Бэктеста нет — удалён 06.12.2026.
  */
 import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
@@ -21,7 +21,6 @@ import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AtTraderDetail, AutotradeReply } from "../lib/types";
-import { useApp } from "../store/app";
 import { Leaders, LoadFailed, LostRow, deals, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
@@ -632,8 +631,6 @@ export function AutotradeScreen() {
     });
   };
 
-  const open = useApp((s) => s.open);
-
   if (failed) return <Frame title="Автоторговля"><LoadFailed retry={retry} /></Frame>;
   if (!st) return <Frame title="Автоторговля"><Skeleton rows={6} /></Frame>;
 
@@ -642,7 +639,7 @@ export function AutotradeScreen() {
       <LostRow at={lost} />
       <Card>
         <Row title="Модуль" value={st.on ? "Включён" : "Остановлен"} tone={st.on ? "up" : "dn"}
-             sub={st.on ? (st.live ? "Бот входит в сделки; ночью — пересчёт бэктеста" : "Ночной пересчёт идёт")
+             sub={st.on ? "Бот входит в сделки по сигналам сохранённых трейдеров"
                : "Новых сделок нет; открытые позиции бот ведёт до выхода"} wrap />
         <div className="at-switch">
           <Action kind="primary" disabled={busy || st.on} onClick={() => flip(true)}>Старт</Action>
@@ -652,8 +649,6 @@ export function AutotradeScreen() {
           <Row title="Реальная торговля не установлена" wrap
                sub="На сервере: sudo bash /home/vadymdota2/WhaleScanner/tools/autotrade-install.sh, затем ключ OKX в /etc/whale-autotrade.env" />
         )}
-        <Row title="Бэктест" value={st.running ? "считается" : "открыть"} wrap onClick={() => open("backtest")}
-             sub="сделки трейдеров бота за 30 дней на нашей модели — отдельной вкладкой «Бэктест»" />
       </Card>
 
       {st.live ? <Friends list={st.accounts ?? []} onReply={setSt} /> : null}

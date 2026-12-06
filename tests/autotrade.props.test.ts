@@ -16,9 +16,8 @@ import { checkAccountDetail, checkAutotrade, shortInst, skipsLine, SKIP_LABELS, 
 const SEED = 0x5eed_a070;
 const CASES = Number(process.env["AUTOTRADE_PROPS"] ?? 3000);
 
-const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
-const GOOD: Record<string, unknown> = { ok: true, on: true, backtest: SUMMARY, running: false, started: 1, error: "", next: 3, live: LIVE,
+const GOOD: Record<string, unknown> = { ok: true, on: true, live: LIVE,
   accounts: [{ id: "0a1b2c3d", name: "Саша", on: true, alive: true, equity: 100, opens: 0, trades: 2, net: 1.5, error: "",
     simulated: false }],
   kept: [{ wallet: `0x${"a".repeat(40)}`, trades: 5, wins: 5, pnl: 3, accounts: 1, since: 1 }] };
@@ -99,15 +98,14 @@ test("годный ответ: порча числа в любом листе �
   }
 });
 
-test("кнопки: годный — как есть, испорчен только бэктест — без него, отказ — с причиной", () => {
+test("кнопки: годный — как есть, испорченный — null, отказ — с причиной", () => {
   const r = rng(SEED + 2);
   for (let i = 0; i < CASES / 10; i++) {
-    const bt = setAt(SUMMARY, ["full", "net"], GARBAGE[Math.floor(r() * GARBAGE.length)]);
-    const got = checkAutotrade({ ...GOOD, backtest: bt } as { ok?: unknown });
-    assert.ok(got !== null, `случай ${i}`);
-    const b = (got as Record<string, unknown>)["backtest"];
-    assert.ok(b === null || b === bt, `случай ${i}: бэктест либо снят, либо тот же`);
+    const bad = setAt(GOOD, ["live", "stats", "net"], GARBAGE[Math.floor(r() * GARBAGE.length)]);
+    const got = checkAutotrade(bad as { ok?: unknown });
+    assert.ok(got === null || got === bad, `случай ${i}: либо отвергнут, либо как есть`);
   }
+  assert.equal(checkAutotrade(GOOD as { ok?: unknown }), GOOD);
   assert.deepEqual(checkAutotrade({ ok: false, error: "no_write" }), { ok: false, error: "no_write" });
   assert.equal(checkAutotrade({ ok: false }), null);
 });

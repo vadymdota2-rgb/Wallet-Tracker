@@ -23,46 +23,10 @@ const nums = (o: Obj, keys: readonly string[]): boolean => keys.every((k) => num
 const pair = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && num(v[0]) && num(v[1]);
 const side = (v: unknown): boolean => v === 1 || v === -1;
 
-const STATS = ["trades", "win_pct", "avg_win", "avg_loss", "net", "max_dd", "worst_streak", "worst_streak_usd",
-  "open", "unrealized", "max_mae", "longest_h", "fees"] as const;
-
-const stats = (v: unknown): boolean => isObj(v) && nums(v, STATS) && (v["pf"] === null || num(v["pf"]));
-
-const group = (v: unknown): boolean => isObj(v) && str(v["key"]) && stats(v);
-
 const step = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && str(v[0]) && num(v[1]);
 const funnel = (v: unknown): boolean => isObj(v) && arr(v["steps"], step) && arr(v["without"], step);
 
 const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "hold_h"]);
-
-const trade = (v: unknown): boolean =>
-  isObj(v) && str(v["coin"]) && side(v["side"])
-  && nums(v, ["entry", "exit", "px_in", "px_out", "usd", "pct", "mae", "held_h"])
-  && str(v["wallet"]) && str(v["why"]);
-
-/** Итог бэктеста «сделки отобранных трейдеров из базы на нашей модели» (WhaleScanner/tools/autotrade_replay.py).
- *  Итог прежних версий (на сервере мог остаться в latest/: со сверкой, калибровкой, свечами OKX —
- *  venue, мейкером — fee_maker_pct) сюда не проходит — вкладка покажет «итога ещё нет» до пересчёта. */
-function summary(v: unknown): boolean {
-  if (!isObj(v)) return false;
-  const c = v["criteria"], p = v["period"], s = v["sizing"], d = v["data"], k = v["skips"];
-  return num(v["generated_at"]) && bool(v["verdict"])
-    && isObj(c) && nums(c, ["pf_ge", "trades_ge", "max_dd_le"])
-    && isObj(p) && nums(p, ["from", "to"])
-    && isObj(s) && nums(s, ["deposit", "deposit_end", "leverage", "max_margin_pct", "fee_taker_pct", "slot_pct"])
-    && str(s["margin_mode"]) && s["fee_maker_pct"] === undefined
-    && v["check"] === undefined && v["calibration"] === undefined && v["venue"] === undefined
-    && num(v["funding"])
-    && isObj(d) && nums(d, ["signals", "requests", "errors"])
-    && ["full", "first", "last"].every((x) => stats(v[x]))
-    && arr(v["equity"], pair)
-    && ["by_coin", "by_exit", "by_wallet"].every((x) => arr(v[x], group))
-    && isObj(k) && Object.values(k).every(num) && num(v["per_day"])
-    && arr(v["trades"], trade)
-    && arr(v["active"], trade)
-    && pair(v["halves"])
-    && isObj(v["leaders"]) && arr(v["leaders"]["days"], pair) && arr(v["leaders"]["last"], leader);
-}
 
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
@@ -143,27 +107,19 @@ const kept = (v: unknown): boolean =>
 
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
-    && bool(v["on"]) && bool(v["running"]) && nums(v, ["started", "next"]) && str(v["error"])
-    && opt(v["progress"], str) && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))
+    && bool(v["on"])
+    && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))
     && opt(v["banned"], (a) => arr(a, (b) => isObj(b) && str(b["wallet"]) && num(b["at"])))
-    && (v["backtest"] === null || summary(v["backtest"]))
     && (v["live"] === null || live(v["live"]));
 }
 
 /** Ответ кнопки: годный — как есть; отказ с причиной (ok: false, error) —
- *  как есть, чтобы вкладка назвала причину; всё остальное — null («нет связи»).
- *  Испорчен только итог бэктеста (например, от старой версии) — без него:
- *  реальная торговля и кнопки важнее отчёта. */
+ *  как есть, чтобы вкладка назвала причину; всё остальное — null («нет связи»). */
 export function checkAutotrade<T extends { ok?: unknown }>(r: T | null): T | null {
   if (r === null) return null;
   const o: unknown = r;
   if (isObj(o) && o["ok"] === false && str(o["error"])) return r;
-  if (validAutotrade(r)) return r;
-  if (isObj(o) && o["backtest"] !== null) {
-    const rest = { ...o, backtest: null };
-    if (validAutotrade(rest)) return rest as unknown as T;
-  }
-  return null;
+  return validAutotrade(r) ? r : null;
 }
 
 /** Опрос сохранённых по кругу: один кошелёк раз в SCAN_SEC секунд (служба: 12 — пять в минуту). */
@@ -173,19 +129,6 @@ export const SCAN_SEC = 12;
 export function lapText(n: number): string {
   const sec = Math.max(0, n) * SCAN_SEC;
   return sec < 60 ? `${sec} с круг` : `${Math.ceil(sec / 60)} мин круг`;
-}
-
-/** Ответ на «Пересчитать сейчас» — только известные поля нужных типов; иначе null (как «нет связи»). */
-export function checkRun(r: unknown): { ok: boolean; running?: boolean; started?: boolean; error?: string } | null {
-  if (!isObj(r) || !bool(r["ok"]) || !opt(r["running"], bool) || !opt(r["started"], bool) || !opt(r["error"], str)) return null;
-  const running = r["running"], started = r["started"], error = r["error"];
-  return { ok: r["ok"], ...(bool(running) ? { running } : {}), ...(bool(started) ? { started } : {}), ...(str(error) ? { error } : {}) };
-}
-
-/** Бэктест: трейдеров в среднем за сутки периода (отбор — на каждые сутки), одна цифра после запятой. */
-export function avgLeaders(days: readonly (readonly number[])[]): string {
-  const n = days.filter((d) => Number.isFinite(d[1]));
-  return n.length ? (n.reduce((s, d) => s + (d[1] ?? 0), 0) / n.length).toFixed(1).replace(/\.0$/, "") : "0";
 }
 
 /** Пояснения к правилам отбора (воронка во вкладке) — по началу названия
@@ -246,10 +189,8 @@ export const SKIP_LABELS: Record<string, string> = {
   bad_params: "неверные параметры бумаги",
   min_size: "меньше минимального ордера",
   rejected: "ордер отклонён",
-  missed_exit: "выход трейдера не попал в базу — вышли на его следующей сделке",
   unconfirmed: "исполнение не подтверждено",
   net: "OKX не ответил (сеть или перегрузка) — сигнал ждал повтора",
-  entered: "вошли",
 };
 
 /** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · у бота уже 3 позиции — 2». */

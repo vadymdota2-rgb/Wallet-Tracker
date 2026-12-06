@@ -30,7 +30,6 @@ import { BtcWalletScreen } from "./BtcViews";
 import { TokenScreen } from "./TokenScreen";
 import { BonusScreen } from "./BonusScreen";
 import { AutotradeScreen } from "./AutotradeScreen";
-import { BacktestScreen } from "./BacktestScreen";
 import { LockPage } from "../components/LockScreen";
 
 export const SCREENS: Record<ScreenName, ComponentType<ScreenProps>> = {
@@ -61,7 +60,6 @@ export const SCREENS: Record<ScreenName, ComponentType<ScreenProps>> = {
   btcWallet: BtcWalletScreen,
   token: TokenScreen,
   autotrade: AutotradeScreen,
-  backtest: BacktestScreen,
   bonus: BonusScreen,
   lock: LockPage,
 };

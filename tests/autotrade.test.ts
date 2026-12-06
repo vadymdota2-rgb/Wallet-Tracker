@@ -2,29 +2,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { checkAccountDetail, checkAutotrade, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
-const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
-const GOOD = { ok: true, on: true, backtest: SUMMARY, running: false, started: 1, error: "",
-  next: 3, live: LIVE };
+const GOOD = { ok: true, on: true, live: LIVE };
 
 
-test("образцы — годный ответ", () => {
+test("образец — годный ответ; бэктеста в ответе нет (удалён 06.12.2026)", () => {
   assert.ok(validAutotrade(GOOD));
-  assert.ok(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, variants: [1], by_session: [] } }), "лишние поля не рисуются — не мешают");
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
-  for (const old of [{ full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: undefined } },
-    { venue: { name: "eea", coins: 38, blocked: 1 } }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_maker_pct: 0.02 } },
-    { funding: undefined }, { sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: undefined } },
-    { trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: undefined }] },
-    { leaders: { ...(SUMMARY["leaders"] as Record<string, unknown>), last: [{ wallet: "0xa", trades: 5, wins: 5, pnl: 1 }] } },
-    { check: { live: 0 } }, { calibration: { delay_s: 15 } }]) {
-    assert.equal(validAutotrade({ ...GOOD, backtest: { ...SUMMARY, ...old } }), false,
-      `итог прежней версии (сверка, калибровка, свечи и бумаги OKX, мейкер) — нет: ${Object.keys(old)}`);
-  }
-  assert.ok(validAutotrade({ ...GOOD, backtest: null, live: null }));
-  assert.ok(validAutotrade({ ...GOOD, running: true, progress: "повтор: 40 %" }));
+  assert.ok(validAutotrade({ ...GOOD, live: null }));
 });
 
 test("счета друзей: годные — да; id не из 8 hex, поля не того типа — отказ", () => {
@@ -64,10 +51,9 @@ test("любое рисуемое поле не того типа — отказ
   const stats = LIVE["stats"] as Record<string, unknown>;
   const open = (LIVE["opens"] as Record<string, unknown>[])[0]!;
   const leaders = LIVE["leaders"] as Record<string, unknown>;
-  const bl = SUMMARY["leaders"] as Record<string, unknown>;
   for (const bad of [
-    { ...GOOD, ok: "true" }, { ...GOOD, on: 1 }, { ...GOOD, started: Number.NaN },
-    { ...GOOD, error: null }, { ...GOOD, live: { ...LIVE, stats: { ...stats, net: "1" } } },
+    { ...GOOD, ok: "true" }, { ...GOOD, on: 1 },
+    { ...GOOD, live: { ...LIVE, stats: { ...stats, net: "1" } } },
     { ...GOOD, live: { ...LIVE, stats: { ...stats, win_pct: Number.POSITIVE_INFINITY } } },
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, side: 2 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, px: "1" }] } },
     { ...GOOD, live: { ...LIVE, opens: undefined } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, lev: "10" }] } },
@@ -75,8 +61,6 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, liq: "32.5" }] } },
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), hot: "2" } } },
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), wallet: 5 } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), fee_taker_pct: "0.05" } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), margin_mode: 1 } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", "840"]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [[1, 840]], without: [] } } } },
@@ -84,8 +68,6 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [] } } } },
     { ...GOOD, live: { ...LIVE, positions: [{ instId: 1 }] } }, { ...GOOD, live: { ...LIVE, blocked: { "BTC-USDT-SWAP": {} } } }, { ...GOOD, live: { ...LIVE, events: [1] } },
     { ...GOOD, live: { ...LIVE, equity_curve: [[1]] } }, { ...GOOD, live: { ...LIVE, trades: [{}] } },
-    { ...GOOD, backtest: { ...SUMMARY, equity: [[1, "x"]] } }, { ...GOOD, backtest: { ...SUMMARY, verdict: "no" } },
-    { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), pf: "1" } } },
     { ...GOOD, live: { ...LIVE, stats: { ...stats, pf: "0.8" } } },
     { ...GOOD, live: { ...LIVE, key_problem: 50124 } }, { ...GOOD, live: { ...LIVE, skips_24h: { market: "7" } } },
     { ...GOOD, live: { ...LIVE, skips_24h: [7] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_why: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_maker: "да" }] } },
@@ -96,35 +78,17 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, slot: "1" }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, slot_cap: "1" }] } },
     { ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: "0xa", wallets: 14, ok: "да" } } },
     { ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: 5, wallets: 14, ok: true } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), slot_pct: "33" } } },
-    { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), fees: "1" } } },
-    { ...GOOD, backtest: { ...SUMMARY, halves: [1] } }, { ...GOOD, backtest: { ...SUMMARY, halves: [1, "2"] } },
-    { ...GOOD, backtest: { ...SUMMARY, halves: { 0: 1, 1: 2 } } }, { ...GOOD, backtest: { ...SUMMARY, halves: undefined } },
-    { ...GOOD, backtest: { ...SUMMARY, by_wallet: undefined } }, { ...GOOD, backtest: { ...SUMMARY, by_wallet: [{ key: 1 }] } },
-    { ...GOOD, backtest: { ...SUMMARY, leaders: undefined } }, { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, days: [[1]] } } },
-    { ...GOOD, backtest: { ...SUMMARY, leaders: { ...bl, last: [{ wallet: 1 }] } } },
-    { ...GOOD, backtest: { ...SUMMARY, sizing: { ...(SUMMARY["sizing"] as Record<string, unknown>), max_margin_pct: "90" } } },
-    { ...GOOD, backtest: { ...SUMMARY, funding: "0.12" } },
-    { ...GOOD, backtest: { ...SUMMARY, trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], wallet: 5 }] } },
-    { ...GOOD, progress: 40 },
-    { ...GOOD, backtest: { ...SUMMARY, skips: { own_open: "1" } } },
-    { ...GOOD, backtest: { ...SUMMARY, last: null } }, { ...GOOD, backtest: { ...SUMMARY, active: [{}] } },
-    { ...GOOD, backtest: { ...SUMMARY, trades: [{ ...(SUMMARY["trades"] as Record<string, unknown>[])[0], why: 1 }] } },
-    // Итог прежней сетки (мог остаться на сервере) — не по договору.
-    { ...GOOD, backtest: { ...SUMMARY, last: undefined, top: [] } },
     null, [], "ok", 1,
   ]) {
     assert.equal(validAutotrade(bad), false, JSON.stringify(bad).slice(0, 120));
   }
 });
 
-test("кнопки: отказ с причиной — как есть; испорчен только бэктест — без него; остальное — null", () => {
+test("кнопки: отказ с причиной — как есть; годный — как есть; остальное — null", () => {
   const no = { ok: false, error: "no_write" };
   assert.equal(checkAutotrade(no), no);
   assert.equal(checkAutotrade(null), null);
   assert.equal(checkAutotrade({ ok: false } as { ok: boolean }), null);
-  const brokenBt = checkAutotrade({ ...GOOD, backtest: { ...SUMMARY, first: "x" } });
-  assert.ok(brokenBt && brokenBt.backtest === null && brokenBt.live !== null);
   assert.equal(checkAutotrade({ ...GOOD, live: { ...LIVE, alive: "yes" } }), null);
   assert.equal(checkAutotrade(GOOD), GOOD);
 });
@@ -153,22 +117,6 @@ test("круг опроса: пять трейдеров в минуту (12 с 
   assert.equal(lapText(4), "48 с круг");
   assert.equal(lapText(0), "0 с круг");
   assert.equal(lapText(-3), "0 с круг");
-});
-
-test("«Пересчитать сейчас»: только известные поля нужных типов; мусор — null", () => {
-  assert.deepEqual(checkRun({ ok: true, started: true, running: false, extra: "<script>" }), { ok: true, started: true, running: false });
-  assert.deepEqual(checkRun({ ok: false, error: "no_write" }), { ok: false, error: "no_write" });
-  assert.deepEqual(checkRun({ ok: true, started: null }), { ok: true }, "null — как нет поля");
-  for (const bad of [null, "x", [], {}, { ok: "true" }, { ok: true, started: 1 }, { ok: false, error: 5 }]) {
-    assert.equal(checkRun(bad), null, JSON.stringify(bad));
-  }
-});
-
-test("бэктест: трейдеров в среднем за сутки", () => {
-  assert.equal(avgLeaders([[1, 2], [2, 3]]), "2.5");
-  assert.equal(avgLeaders([[1, 4], [2, 4]]), "4");
-  assert.equal(avgLeaders([]), "0");
-  assert.equal(avgLeaders([[1, Number.NaN], [2, 6]]), "6", "мусор — не в счёт");
 });
 
 test("короткое имя контракта", () => {

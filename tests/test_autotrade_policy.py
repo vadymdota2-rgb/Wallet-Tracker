@@ -34,7 +34,7 @@ BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", 
 # Функции с ключом друга в руках: ключ — только во входящий файл, не в ответ и не в журнал.
 KEY_FUNCS = {"_key_of", "_write_inbox", "account_add", "account_key"}
 KEY_NAMES = {"key", "body", "got"}
-CLIENT = ["src/lib/autotrade.ts", "src/screens/AutotradeScreen.tsx", "src/screens/autotradeUi.tsx", "src/screens/BacktestScreen.tsx"]
+CLIENT = ["src/lib/autotrade.ts", "src/screens/AutotradeScreen.tsx", "src/screens/autotradeUi.tsx"]
 CLIENT_BANNED = [r"innerHTML", r"outerHTML", r"dangerouslySetInnerHTML", r"insertAdjacentHTML", r"document\.write",
                  r"\beval\s*\(", r"new\s+Function\b", r"\bfetch\s*\(", r"XMLHttpRequest", r"WebSocket", r"\bimport\s*\(",
                  r"window\.open", r"\blocation\b", r"postMessage", r"\bhref\b", r"\bsrc=", r"localStorage", r"sessionStorage",

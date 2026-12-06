@@ -17508,10 +17508,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/chart/snap":
                 self._json(200, chart_snap(chat, body))
                 return
-            if path == "/api/owner/autotrade/run":
-                if _owner_or_404(self, chat, path):
-                    self._json(200, autotrade.trigger())
-                return
             if path in ("/api/owner/autotrade/start", "/api/owner/autotrade/stop"):
                 if _owner_or_404(self, chat, path):
                     self._json(200, autotrade.start_cmd() if path.endswith("/start")

@@ -43,7 +43,6 @@ export const de: Dict = {
   alerts_title: "Alarm-Verlauf",
   already_tracking: "⚠️ Du beobachtest diese Wallet bereits.",
   at_title: "Autotrading",
-  bt_title: "Backtest",
   back_button: "← Zurück",
   big_empty: "In diesem Zeitraum noch keine Trades.",
   big_perp_title: "Größte Positionen",

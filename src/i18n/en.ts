@@ -42,7 +42,6 @@ export const en = {
   alerts_title: "Alert history",
   already_tracking: "⚠️ You're already tracking this wallet.",
   at_title: "Auto-trading",
-  bt_title: "Backtest",
   back_button: "← Back",
   big_empty: "No trades in this window yet.",
   big_perp_title: "Biggest positions",

@@ -8,15 +8,12 @@ Telegram, а не скрытием кнопки.
 
 API сам ничего не считает и не торгует. Всё делает служба whale-autotrade
 (``<WhaleScanner>/tools/autotrade_live.py``) — со своими ключами OKX и своим
-пределом памяти:
-- реальная торговля на OKX;
-- бэктест — ночью и по кнопке «Пересчитать сейчас» (в пределе памяти
-  службы, не API).
+пределом памяти: реальная торговля на OKX. Бэктеста нет — удалён
+06.12.2026 (правило владельца: «с него толку 0»).
 
 API только пишет в каталог модуля выбор владельца (switch.json — «Старт»/
-«Стоп») и запрос на пересчёт (run.request), а читает оттуда состояние
-службы (live/state.json, live/trades.jsonl), итог бэктеста
-(latest/summary.json) и ход пересчёта (backtest_status.json).
+«Стоп», сохранённые и забаненные трейдеры), а читает оттуда состояние
+службы (live/state.json, live/trades.jsonl, kept.json, profiles.json).
 
 Счета друзей (правило владельца 01.12.2026): владелец вписывает ключ OKX
 друга во вкладке — API кладёт его во входящий accounts/<id>/key.inbox (600),
@@ -85,40 +82,6 @@ def _try_set(on: bool, data_dir: str) -> dict[str, Any] | None:
         print(f"[AUTO] {'старт' if on else 'стоп'}: не записать {data_dir}: {e.strerror or e}", flush=True)
         return {"ok": False, "error": "no_write", "dir": data_dir}
     return None
-
-
-def latest(data_dir: str = DATA_DIR) -> dict[str, Any] | None:
-    """Последний итог бэктеста-повтора; нет или испорчен — None (поля
-    проверяет вкладка: не по договору — «итога ещё нет»)."""
-    try:
-        with open(os.path.join(data_dir, "latest", "summary.json"), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError):
-        return None
-    return got if isinstance(got, dict) else None
-
-
-def _request_run(data_dir: str) -> None:
-    os.makedirs(data_dir, mode=0o700, exist_ok=True)
-    _write_json(os.path.join(data_dir, "run.request"), {"at": int(time.time())})
-
-
-def backtest_status(data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Ход пересчёта — его пишет служба whale-autotrade."""
-    try:
-        with open(os.path.join(data_dir, "backtest_status.json"), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError):
-        got = {}
-    got = got if isinstance(got, dict) else {}
-    # Файл мог испортиться (обрыв записи, правка руками): строка или NaN в
-    # поле времени не должны давать 500 — только числа, иначе 0.
-    err = got.get("error")
-    prog = got.get("progress")
-    return {"running": got.get("running") is True, "started": _i(got.get("started")),
-            "error": err if isinstance(err, str) else "",
-            "next": _i(got.get("next")), "progress": prog[:200] if isinstance(prog, str) else "",
-            "requested": os.path.exists(os.path.join(data_dir, "run.request"))}
 
 
 def _f(v: Any) -> float | None:
@@ -364,51 +327,30 @@ def _history(d: str, now_ms: int) -> tuple[list[dict[str, Any]], dict[str, Any],
 
 
 def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Ответ вкладке владельца: реальная торговля, итог бэктеста и ход пересчёта."""
+    """Ответ вкладке владельца: модуль включён ли, реальная торговля, счета
+    друзей, сохранённые и забаненные трейдеры."""
     lv = live(data_dir)
-    bs = backtest_status(data_dir)
     ban = banned(data_dir)
     lead = lv.get("leaders") if lv is not None else None
     if lead:   # забанен только что — служба вычеркнет его в течение минуты, во вкладке — сразу
         gone = {b["wallet"] for b in ban}
         lead["top"] = [t for t in lead["top"] if t["wallet"] not in gone]
-    return {"ok": True, "on": is_on(data_dir),
-            "backtest": latest(data_dir), "running": bs["running"] or bs["requested"],
-            "started": bs["started"], "error": bs["error"], "next": bs["next"],
-            "progress": bs["progress"] if bs["running"] else "", "live": lv, "accounts": accounts(data_dir),
+    return {"ok": True, "on": is_on(data_dir), "live": lv, "accounts": accounts(data_dir),
             "kept": kept(data_dir), "banned": ban}
 
 
-def trigger(data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """«Пересчитать сейчас»: запрос службе whale-autotrade (она подхватит за
-    секунды) — и при «Стопе»: оценить правила, не включая торговлю; уже
-    идёт — «уже считается»."""
-    if backtest_status(data_dir)["running"]:
-        return {"ok": True, "running": True, "started": False}
-    try:
-        _request_run(data_dir)
-    except OSError as e:
-        print(f"[AUTO] пересчёт: не записать запрос в {data_dir}: {e.strerror or e}", flush=True)
-        return {"ok": False, "error": "no_write"}
-    print("[AUTO] пересчёт — запрос службе whale-autotrade (владелец)", flush=True)
-    return {"ok": True, "running": True, "started": True}
-
-
 def start_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Кнопка «Старт»: включить (служба начинает входить в сделки); итога
-    бэктеста ещё нет — заодно запросить пересчёт."""
+    """Кнопка «Старт»: включить (служба начинает входить в сделки)."""
     why = _try_set(True, data_dir)
     if why:
         return why
     print("[AUTO] старт (владелец)", flush=True)
-    if latest(data_dir) is None:
-        trigger(data_dir)
     return status(data_dir)
 
 
 def stop_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Кнопка «Стоп»: выключить — служба перестаёт входить в сделки; открытую
-    позицию ведёт вслед за трейдером до выхода; идущий пересчёт не прерывает."""
+    позицию ведёт вслед за трейдером до выхода."""
     why = _try_set(False, data_dir)
     if why:
         return why

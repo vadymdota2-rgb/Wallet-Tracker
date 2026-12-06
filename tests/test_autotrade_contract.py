@@ -3,7 +3,7 @@
 Сервер (wt_autotrade.status) собирает ответ из файлов службы whale-autotrade;
 вкладка принимает его только через validAutotrade (src/lib/autotrade.ts).
 Проверяется:
-1. образцы (tests/fixtures/autotrade_summary.json и autotrade_live.json) —
+1. образец (tests/fixtures/autotrade_live.json) —
    годный ответ, и вкладка его принимает;
 2. фаззинг файлов службы (CASES случаев, зерно фиксировано): испорченные
    state.json и trades.jsonl не роняют сервер, а каждый его ответ вкладка
@@ -69,12 +69,10 @@ class ContractTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.data = os.path.join(self.tmp.name, "data")
         os.makedirs(os.path.join(self.data, "live"))
-        os.makedirs(os.path.join(self.data, "latest"))
         with open(os.path.join(FIX, "autotrade_live_state.json"), encoding="utf-8") as f:
             self.state = json.load(f)
         with open(os.path.join(FIX, "autotrade_live_trades.jsonl"), encoding="utf-8") as f:
             self.trades = [json.loads(x) for x in f if x.strip()]
-        shutil.copy(os.path.join(FIX, "autotrade_summary.json"), os.path.join(self.data, "latest", "summary.json"))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -92,7 +90,7 @@ class ContractTest(unittest.TestCase):
         self.assertIsNotNone(rep["live"])
         self.assertEqual(node_check([rep]), [])
         # Образец ответа для браузерного теста — то, что сервер отдаёт сейчас
-        # из образцов файлов службы (без времени «жив/не жив» и сборки бэктеста).
+        # из образцов файлов службы (без времени «жив/не жив»).
         with open(os.path.join(FIX, "autotrade_live.json"), encoding="utf-8") as f:
             fixture = json.load(f)
         self.assertEqual(node_check([{**rep, "live": fixture}]), [])
@@ -125,7 +123,7 @@ class ContractTest(unittest.TestCase):
         spoiled += [None, [], "ok", {"ok": True}, {**good, "ok": False}, {**good, "on": "yes"},
                     {**good, "live": {**good["live"], "stats": {**good["live"]["stats"], "net": "1"}}},
                     {**good, "live": {**good["live"], "opens": [{**good["live"]["opens"][0], "px": None}]}},
-                    {**good, "backtest": {**good["backtest"], "equity": [[1, "x"]]}}]
+                    {**good, "kept": [{"wallet": 1}]}]
         rejected = set(node_check(spoiled))
         for i in range(300, len(spoiled)):
             self.assertIn(i, rejected, f"мусор принят: {json.dumps(spoiled[i])[:200]}")

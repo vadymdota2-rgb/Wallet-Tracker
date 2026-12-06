@@ -1,8 +1,8 @@
 /*
  * «Автоторговля» — закрытая вкладка владельца в настоящем браузере.
  *
- * Владельцу (me.owner) — пункт в меню и экран со статистикой бэктеста
- * (образец — tests/fixtures/autotrade_summary.json, синтетика). Остальным —
+ * Владельцу (me.owner) — пункт в меню и экран реальной торговли (образец —
+ * tests/fixtures/autotrade_live.json, синтетика); бэктеста нет. Остальным —
  * ни пункта, ни запроса к закрытому адресу. Ответ сервера «нет» (404) —
  * экран говорит об этом, а не падает. Узкий экран — ничего не вылезает.
  */
@@ -19,8 +19,6 @@ const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
   ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".woff2": "font/woff2", ".ttf": "font/ttf", ".ico": "image/x-icon",
 };
-const SUMMARY = JSON.parse(await readFile(new URL("../fixtures/autotrade_summary.json", import.meta.url), "utf8")) as
-  Record<string, unknown>;
 const T = 1_795_000_000;
 
 let server: Server;
@@ -50,7 +48,7 @@ after(async () => {
 });
 
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
-  backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[];
+  accounts?: Record<string, unknown>[];
   timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>>;
   trader?: Record<string, Record<string, unknown>>; banned?: { wallet: string; at: number }[] }
 
@@ -75,9 +73,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
     body: JSON.stringify({ ok: true, live: true, me: { plan: "premium", ...(o.owner ? { owner: true } : {}) }, wallets: [] }) }));
   let on = o.on ?? true;
   const reply = () => JSON.stringify({
-    ok: true, on, backtest: o.backtest ?? SUMMARY, running: o.running ?? false, started: T - 7200,
-    error: "", next: T + 40_000, live: o.live ?? null,
-    ...(o.progress ? { progress: o.progress } : {}), ...(o.accounts ? { accounts: o.accounts } : {}),
+    ok: true, on, live: o.live ?? null, ...(o.accounts ? { accounts: o.accounts } : {}),
     ...(o.kept ? { kept: o.kept } : {}), ...(o.banned ? { banned: o.banned } : {}),
     ...(o.live && o.banned ? { live: { ...o.live, leaders: { ...(o.live["leaders"] as Record<string, unknown>),
       top: ((o.live["leaders"] as Record<string, unknown>)["top"] as { wallet: string }[])
@@ -85,10 +81,6 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   await ctx.route(`${base}/api/owner/autotrade`, (r) => o.reply === "404"
     ? r.fulfill({ status: 404, contentType: "application/json", body: '{"ok":false,"error":"not_found"}' })
     : r.fulfill({ contentType: "application/json", body: reply() }));
-  await ctx.route(`${base}/api/owner/autotrade/run`, (r) => {
-    asked.push("POST run");
-    return r.fulfill({ contentType: "application/json", body: '{"ok":true,"started":true,"running":true}' });
-  });
   for (const [path, value] of [["start", true], ["stop", false]] as const) {
     await ctx.route(`${base}/api/owner/autotrade/${path}`, (r) => {
       asked.push(`POST ${path}`);
@@ -172,65 +164,6 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
-  test("владельцу — пункт меню «Бэктест» и вся статистика бэктеста в нём", async () => {
-    const { ctx, page, errors } = await open({ owner: true });
-    await page.locator(".drawer-row", { hasText: "Бэктест" }).click();
-    const screen = page.locator(".sheet .screen");
-    await screen.getByText(SUMMARY["verdict"] ? "Правила окупаются" : "Правила пока не окупаются").waitFor();
-    for (const s of ["Бэктест: общая статистика", "Винрейт", "Макс. просадка", "Худшая серия", "Критерий", "Правила",
-      "Сигналы в повторе", "доступной маржи нет — 40 · вошли — 2 · выход трейдера не попал в базу — вышли на его следующей сделке — 1",
-      "Последняя четверть периода",
-      "Первые три четверти", "Капитал на всём периоде", "По бумагам", "Последние сделки модели",
-      "Бэктест: откуда плюс и минус", "Вслед за трейдером", "Открыта на конец данных", "Винрейт для нуля",
-      "Пересчитать сейчас", "Бэктест: открытая позиция модели", "ETH · шорт", "Открытые на конец"]) {
-      assert.ok(await screen.getByText(s).first().isVisible(), s);
-    }
-    assert.ok(await screen.locator(".trend-svg").isVisible());
-    const wr = await screen.getByText("Винрейт").first().locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    assert.match(wr, /50[.,]0/, wr);
-    // Откуда минус: открытая — весь минус; винрейт для нуля 0.06 / (1.11 + 0.06) = 5.1 %.
-    const lossRow = await screen.getByText("Открыта на конец данных").locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    assert.match(lossRow, /100\s*% всех минусов/, lossRow);
-    assert.match(lossRow, /1 сделка/, lossRow);
-    const need = await screen.getByText("Винрейт для нуля").locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    assert.match(need, /5[.,]1/, need);
-    // Один расчёт — по текущим правилам: вариантов и разбора сигналов нет.
-    for (const s of ["Бэктест: варианты правил", "Бэктест: куда идёт цена после сигнала"]) {
-      assert.equal(await screen.getByText(s).count(), 0, s);
-    }
-    // До комиссий: 1,05 + 0,5 = +1,55; половины периода +0,6 / +0,45 — плюс в обеих.
-    const gross = await screen.getByText("До комиссий").locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    assert.match(gross, /\+\$1[.,]55/, gross);
-    assert.match(gross, /комиссии \$0[.,]50?/, gross);
-    const half = await screen.getByText("Половины периода").locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    assert.match(half, /\+\$0[.,]60? \/ \+\$0[.,]45/, half);
-    assert.match(half, /плюс в обеих — похоже, не случайность/, half);
-    // Открытая позиция модели: вход, цена сейчас, выход — с трейдером (своего тейка нет).
-    const act = await screen.getByText("ETH · шорт", { exact: true }).first().locator("xpath=ancestor::*[@class='row'][1]").innerText();
-    for (const s of [/по 2\s998,5/, /сейчас 3\s000/, /выход — вместе с трейдером/, /держим 235 ч/]) assert.match(act, s);
-    assert.doesNotMatch(act, /тейк/, act);
-    assert.ok(await screen.getByText(/маржа — кросс \(его капитал — половина стойла\), плечо до 10×, стойло — 33[.,]33% капитала, доливы — пока маржа позиции меньше 95% стойла; каждая сделка — тейкер: комиссия 0[.,]05% за сторону; фандинг .*0[.,]12 \(уже в итогах\)/).isVisible(), "размер, комиссия и фандинг");
-    assert.ok(await screen.getByText(/цены — только из базы \(сделки Hyperliquid\); с OKX — только ставки фандинга: запросов \d+/).isVisible(), "данные");
-    assert.equal(await screen.getByText(/XPERP|исключено OKX|подстройки —/).count(), 0, "бумаг счёта и мейкера в бэктесте нет");
-    // Бэктест — их сделки на боте: сверки с ботом, точности и калибровки нет.
-    for (const s of ["Точность бэктеста", "Бэктест: сверка с реальной торговлей", "Затраты и задержка"]) {
-      assert.equal(await screen.getByText(s, { exact: true }).count(), 0, s);
-    }
-    // Сделки модели — с трейдером и сколько держали; пропуск «выход не попал в базу» — по-русски.
-    assert.ok(await screen.getByText(/ч · трейдер 0xb1c2d3e4…/).first().isVisible(), "трейдер в сделках модели");
-    assert.ok(await screen.getByText(/выход трейдера не попал в базу — вышли на его следующей сделке — 1/).isVisible());
-    assert.ok(await screen.getByText(/капитал \$124[.,]8\d? → \$125[.,]9/).first().isVisible(), "капитал на начало и конец");
-    // Прежних правил во вкладке нет.
-    for (const s of ["Лучший набор", "По пределу догона", "Против китов", "Торгуем на", "По времени суток", "Тейк"]) {
-      assert.equal(await screen.getByText(s, { exact: true }).count(), 0, s);   // заголовки строк прежней сетки
-    }
-    // Ничего не вылезает за правый край узкого экрана.
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    assert.ok(wide <= 0, `шире экрана на ${wide}px`);
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  });
-
   test("«Старт» и «Стоп» переключают модуль", async () => {
     const { ctx, page, errors, asked } = await open({ owner: true, on: false });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
@@ -239,11 +172,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const start = screen.getByRole("button", { name: "Старт", exact: true });
     const stop = screen.getByRole("button", { name: "Стоп", exact: true });
     assert.ok(await stop.isDisabled());
-    // Бэктест — отдельной вкладкой: здесь только ссылка на неё.
-    for (const s of ["Пересчитать сейчас", "Бэктест: общая статистика", "Последние сделки модели", "Правила окупаются",
-      "Правила пока не окупаются", "Последняя четверть периода"]) {
+    // Бэктеста нет (удалён 06.12.2026): ни строки, ни кнопки, ни пункта меню.
+    for (const s of ["Бэктест", "Пересчитать сейчас", "Бэктест: общая статистика"]) {
       assert.equal(await screen.getByText(s, { exact: true }).count(), 0, s);
     }
+    assert.equal(await page.locator(".drawer-row", { hasText: "Бэктест" }).count(), 0);
     await start.click();
     await screen.getByText("Включён", { exact: true }).waitFor();
     assert.ok(await start.isDisabled());
@@ -536,8 +469,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
-  test("первая загрузка не удалась — «Повторить» (и в «Бэктесте»)", async () => {
-    for (const tab of ["Автоторговля", "Бэктест"]) {
+  test("первая загрузка не удалась — «Повторить»", async () => {
+    for (const tab of ["Автоторговля"]) {
       const o: Opts = { owner: true, live: LIVE, reply: "404" };
       const { ctx, page, errors } = await open(o);
       await page.locator(".drawer-row", { hasText: tab }).click();
@@ -545,7 +478,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       await screen.getByText("Нет доступа или нет связи с сервером").waitFor();
       o.reply = "ok";
       await screen.getByRole("button", { name: "Повторить" }).click();
-      await screen.getByText(tab === "Бэктест" ? "Бэктест: общая статистика" : "Статистика реальной торговли").waitFor();
+      await screen.getByText("Статистика реальной торговли").waitFor();
       assert.deepEqual(errors, [], tab);
       await ctx.close();
     }
@@ -658,41 +591,6 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await cand.waitFor();
     assert.ok(asked.includes(`POST kept/unban {"wallet":"${w}"}`), asked.join("\n"));
     assert.equal(await screen.getByText(/Забанено:/).count(), 0);
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  });
-
-  test("бэктест — сделки отобранных трейдеров на боте и ход пересчёта", async () => {
-    const { ctx, page, errors } = await open({ owner: true, running: true,
-      progress: "повтор: 40 % (400 000 из 1 000 000 сделок трейдеров), сделок 3, запросов к OKX 120" });
-    await page.locator(".drawer-row", { hasText: "Бэктест" }).click();
-    const screen = page.locator(".sheet .screen");
-    await screen.getByText(/повтор: 40 % \(400 000 из 1 000 000 сделок трейдеров\)/).waitFor();
-    assert.ok(await screen.getByText(/сделки отобранных трейдеров, наложенные на бота, как будто он зашёл с каждым в каждую сделку: трейдеры — кандидаты фильтра на каждые сутки \(по их сделкам за 30 дней до этих суток, без забаненных вами\) и ваши сохранённые, за период — все их сделки; отбор: винрейт от 95 %, ROI от 10 %/).first().isVisible());
-    assert.ok(await screen.getByText(/сделки из базы на нашей модели: каждая его новая позиция — наша \(кроме неликвидной крипты: оборот OKX за прошлые сутки меньше 3 млн \$; вход — не больше 0,1 % оборота\), по его цене в момент его сделки; у каждого трейдера — своё стойло \(треть капитала\), все его позиции — в нём, в его пропорциях, вместе не больше стойла: кросс — его капитал — половина стойла \(вторая — запас\), изолированная — его доля капитала \(до половины стойла\) и плечо \(до 5×\); каждый его долив \(пока маржа позиции меньше половины стойла\) и каждое частичное закрытие — по его цене, закрыл 90 % и больше — закрываем всё по его цене; он ликвидирован — выходим по его цене; своей ликвидации нет — выходим с ним, а на кроссе — и по стоп-крану \(убыток его копий больше половины стойла \+ 10 %\); каждая сделка — тейкер; затраты — комиссия OKX и фандинг\. Живой бот видит позицию на опросе по кругу, ждёт цену не хуже 0,6 % до 10 минут и ведёт не больше 3 трейдеров разом/).first().isVisible());
-    assert.ok(await screen.getByText("Трейдеров", { exact: true }).isVisible());
-    assert.ok(await screen.getByText(/отбор — на каждые сутки периода, как у бота: по их сделкам за 30 дней до этих суток, без будущего; в последние сутки \(.*\) — столько, в среднем за сутки — /).isVisible(), "трейдеры — как у бота");
-    assert.ok(await screen.getByText("Наш итог по трейдерам").isVisible());
-    assert.ok(await screen.getByText("Трейдеры бэктеста (отбор последних суток)").isVisible());
-    assert.ok(await screen.getByText("0xb1c2d3e4…").first().isVisible());
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    assert.ok(wide <= 0, `шире экрана на ${wide}px`);
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  });
-
-  test("из «Автоторговли» — строкой в бэктест; «Пересчитать сейчас» — и при «Стопе»", async () => {
-    const { ctx, page, errors, asked } = await open({ owner: true, on: false });
-    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
-    await page.locator(".sheet .screen").getByText("Остановлен", { exact: true }).waitFor();
-    await page.locator(".sheet .screen").getByText("Бэктест", { exact: true }).click();
-    const bt = page.locator(".sheet .screen").last();
-    await bt.getByText("Бэктест: общая статистика").waitFor();
-    const run = bt.getByRole("button", { name: "Пересчитать сейчас" });
-    assert.ok(await run.isEnabled(), "пересчёт — и при «Стопе»");
-    await run.click();
-    await page.getByText(/Пересчёт запущен/).waitFor();
-    assert.ok(asked.includes("POST run"), asked.join("\n"));
     assert.deepEqual(errors, []);
     await ctx.close();
   });

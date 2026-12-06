@@ -1178,101 +1178,14 @@ export interface CalReply {
   items: CalEv[];
 }
 
-/** Итоги набора сделок (бэктест автокопирования, summary.json). */
-/** Итоги сделок бэктеста-повтора (WhaleScanner/tools/autotrade_replay.py). */
-export interface AtStats {
-  trades: number;
-  win_pct: number;
-  avg_win: number;
-  avg_loss: number;
-  /** Profit factor; null — убыточных сделок не было. */
-  pf: number | null;
-  net: number;
-  /** Макс. просадка — с провалами внутри сделок, $. */
-  max_dd: number;
-  worst_streak: number;
-  worst_streak_usd: number;
-  /** Не дошли до выхода к концу данных (по рынку, входит в net). */
-  open: number;
-  unrealized: number;
-  /** Самая глубокая просадка внутри одной сделки, $. */
-  max_mae: number;
-  /** Самая долгая сделка, ч. */
-  longest_h: number;
-  /** Комиссии, $ (уже в net; до комиссий — net + fees). */
-  fees: number;
-}
-
-export interface AtGroup extends AtStats {
-  key: string;
-}
-
-/** Сделка модели (у открытой px_out — рынок на конец данных). */
-export interface AtTrade {
-  coin: string;
-  side: number;
-  entry: number;
-  exit: number;
-  px_in: number;
-  px_out: number;
-  usd: number;
-  pct: number;
-  /** «трейдер вышел», «трейдер ликвидирован», «стоп-кран» или «открыта» (на конец данных); своей ликвидации у модели нет. */
-  why: string;
-  mae: number;
-  held_h: number;
-  /** Трейдер, которого копировали. */
-  wallet: string;
-}
-
 /** Трейдер для копирования: его закрытые сделки за 30 дней (сколько, в плюс) и итог, $. */
 export interface AtLeader {
   wallet: string;
   trades: number;
   wins: number;
   pnl: number;
-  /** Самая долгая его позиция за 30 дней, ч (отбор — не дольше 7 дней). */
+  /** Самая долгая его позиция за 30 дней, ч (отбор — не дольше 14 дней). */
   hold_h: number;
-}
-
-/** Итог бэктеста: сделки отобранных трейдеров из базы на нашей модели (WhaleScanner/tools/autotrade_replay.py). */
-export interface AtSummary {
-  generated_at: number;
-  verdict: boolean;
-  /** Критерий на последней четверти периода. */
-  criteria: { pf_ge: number; trades_ge: number; max_dd_le: number };
-  period: { from: number; to: number };
-  sizing: { deposit: number; deposit_end: number; leverage: number; max_margin_pct: number;
-            /** Комиссия OKX: каждая наша сделка — тейкер, % за сторону. */
-            fee_taker_pct: number;
-            /** У каждого трейдера — своё стойло (slot_pct % капитала), все его позиции — в нём; плечо — не выше
-             *  leverage; доливы — до max_margin_pct % стойла; margin_mode — режим маржи трейдеров (cross — его
-             *  капитал — половина стойла; isolated — его доля капитала). */
-            margin_mode: string; slot_pct: number };
-  /** Фандинг за все сделки, $ (плюс — заплатили; уже в итогах). */
-  funding: number;
-  /** Сигналы — его новые позиции; запросы к OKX и сбои — только ставки фандинга. */
-  data: { signals: number; requests: number; errors: number };
-  /** Весь период, первые 3/4 и последняя 1/4. */
-  full: AtStats;
-  first: AtStats;
-  last: AtStats;
-  /** [время выхода, накопленный итог $]. */
-  equity: [number, number][];
-  by_coin: AtGroup[];
-  by_exit: AtGroup[];
-  /** Пропуски сигналов по причинам (коды — как у живого бота, «entered» — вошли). */
-  skips: Record<string, number>;
-  per_day: number;
-  trades: AtTrade[];
-  /** Открытая позиция модели (не дошла до выхода к концу данных). */
-  active: AtTrade[];
-  /** Итог первой и второй половины периода, $: плюс в обеих — не случайность. */
-  halves: number[];
-  /** Наш итог по каждому трейдеру. */
-  by_wallet: AtGroup[];
-  /** Трейдеры в повторе: [начало суток, сколько] и отобранные на последние сутки. */
-  leaders: { days: [number, number][]; last: AtLeader[] };
 }
 
 /** Ответ закрытой вкладки владельца (/api/owner/autotrade). */
@@ -1280,13 +1193,6 @@ export interface AutotradeReply {
   ok: boolean;
   /** Модуль включён кнопкой «Старт» (по умолчанию — выключен). */
   on: boolean;
-  backtest: AtSummary | null;
-  running: boolean;
-  started: number;
-  error: string;
-  next: number;
-  /** Ход идущего пересчёта строкой («повтор: 40 % …»); не идёт — пусто. */
-  progress?: string;
   live: AtLive | null;
   /** Счета друзей (правило владельца 01.12.2026): ключи — только у службы, сюда не приходят. */
   accounts?: AtAccount[];

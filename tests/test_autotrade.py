@@ -2,10 +2,8 @@
 
 Вкладка и её данные — только владельцу: чужому (даже с верной подписью) —
 тот же 404, что у несуществующего адреса, и строка «[AUTO] чужой запрос» в
-журнал; поле owner в /api/me — только у владельца. Ночной прогон: удачный
-итог становится latest, неудачный — не портит прежний; второй прогон,
-пока идёт первый, не начинается; бэктест зовётся с паузой между запросами и
-кешем вне каталога бота.
+журнал; поле owner в /api/me — только у владельца. Бэктеста нет (удалён
+06.12.2026): ни маршрута «Пересчитать», ни итога в ответе.
 """
 import io
 import json
@@ -23,7 +21,7 @@ import whale_api as api  # noqa: E402 — после sys.path
 import wt_autotrade as at  # noqa: E402
 
 OWNER = "546348566"
-SUMMARY = {"verdict": False, "top": [], "full": None, "equity": [], "trades": []}
+STATUS = {"ok": True, "on": True, "live": None}
 
 
 def request(method: str, path: str, chat: str, payload: bytes = b"{}") -> tuple[int, dict, str]:
@@ -38,14 +36,12 @@ def request(method: str, path: str, chat: str, payload: bytes = b"{}") -> tuple[
     out = io.StringIO()
     with mock.patch.object(api, "API_KEY", "k"), mock.patch.object(api, "OWNER_CHAT_ID", OWNER), \
             mock.patch.object(api.Handler, "_user", lambda _self, _qs: chat), \
-            mock.patch.object(api.autotrade, "status", return_value={"ok": True, "backtest": SUMMARY}), \
-            mock.patch.object(api.autotrade, "trigger", return_value={"ok": True, "started": True}) as trig, \
+            mock.patch.object(api.autotrade, "status", return_value=STATUS), \
             mock.patch.object(api.autotrade, "start_cmd", return_value={"ok": True, "on": True}) as on, \
             mock.patch.object(api.autotrade, "stop_cmd", return_value={"ok": True, "on": False}) as off, \
             mock.patch.object(api.sys, "stderr", io.StringIO()), mock.patch("sys.stdout", out):
         h.handle_one_request()
     head, _, raw = h.wfile.getvalue().partition(b"\r\n\r\n")
-    request.triggered = trig.call_count  # type: ignore[attr-defined]
     request.switched = (on.call_count, off.call_count)  # type: ignore[attr-defined]
     return int(head.split()[1]), json.loads(raw), out.getvalue()
 
@@ -53,7 +49,9 @@ def request(method: str, path: str, chat: str, payload: bytes = b"{}") -> tuple[
 class OwnerOnlyTest(unittest.TestCase):
     def test_owner_sees_stats(self):
         code, body, _ = request("GET", "/api/owner/autotrade", OWNER)
-        self.assertEqual((code, body["backtest"]), (200, SUMMARY))
+        self.assertEqual((code, body), (200, STATUS))
+        code, body, _ = request("POST", "/api/owner/autotrade/run", OWNER)
+        self.assertEqual((code, body), (404, {"ok": False, "error": "not_found"}), "«Пересчитать» больше нет")
 
     def test_stranger_gets_plain_404_and_a_log_line(self):
         for chat in ("123", "5463485660", " " + OWNER):
@@ -66,12 +64,6 @@ class OwnerOnlyTest(unittest.TestCase):
         self.assertEqual(log, "")
         # Ответ чужому неотличим от несуществующего адреса.
         self.assertEqual(request("GET", "/api/owner/nothing", "123")[:2], (404, {"ok": False, "error": "not_found"}))
-
-    def test_run_now_only_for_owner(self):
-        code, _, _ = request("POST", "/api/owner/autotrade/run", "123")
-        self.assertEqual((code, request.triggered), (404, 0))  # type: ignore[attr-defined]
-        code, body, _ = request("POST", "/api/owner/autotrade/run", OWNER)
-        self.assertEqual((code, body["started"], request.triggered), (200, True, 1))  # type: ignore[attr-defined]
 
     def test_start_stop_only_for_owner(self):
         for path in ("/api/owner/autotrade/start", "/api/owner/autotrade/stop"):
@@ -162,8 +154,8 @@ class OwnerOnlyTest(unittest.TestCase):
 
 
 class ModuleFilesTest(unittest.TestCase):
-    """API сам ничего не считает: «Пересчитать» — запрос службе
-    whale-autotrade (run.request), ход пересчёта — из её backtest_status.json."""
+    """API сам ничего не считает и не торгует: только файлы модуля (выбор
+    владельца) и чтение состояния службы whale-autotrade."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -184,12 +176,11 @@ class ModuleFilesTest(unittest.TestCase):
         with mock.patch.object(at, "_service", return_value=""), mock.patch("sys.stdout"):
             at.account_add({"name": "Саша", "key": "K1", "secret": "S1", "passphrase": "P1"}, self.data)
             at.kept_remove({"wallet": "0x" + "a" * 40}, self.data)
-        at._request_run(self.data)
         with open(os.path.join(self.data, "switch.json.tmp"), "w", encoding="utf-8") as f:
             f.write("{}")   # временный от прежней записи — права всё равно 600
         os.chmod(os.path.join(self.data, "switch.json.tmp"), 0o644)   # проверка: запись закроет до 600
         at._set_on(False, self.data)
-        for name in ("switch.json", "run.request", "accounts.json", "kept_removed.json", "accounts.lock"):
+        for name in ("switch.json", "accounts.json", "kept_removed.json", "accounts.lock"):
             self.assertEqual(os.stat(os.path.join(self.data, name)).st_mode & 0o777, 0o600, name)
         with tempfile.TemporaryDirectory() as d:
             at._set_on(True, os.path.join(d, "new"))
@@ -229,33 +220,6 @@ class ModuleFilesTest(unittest.TestCase):
             json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
         self.assertIsNone(at.live(self.data)["leaders"])
 
-    def test_run_now_is_a_request_to_the_service(self):
-        req = os.path.join(self.data, "run.request")
-        with mock.patch("sys.stdout", io.StringIO()):
-            self.assertEqual(at.trigger(data_dir=self.data), {"ok": True, "running": True, "started": True})
-        self.assertTrue(os.path.isfile(req))
-        self.assertTrue(at.status(self.data)["running"])  # запрос подан — вкладка видит «считается»
-        os.remove(req)
-        with open(os.path.join(self.data, "backtest_status.json"), "w") as f:
-            json.dump({"running": True, "started": 100, "next": 200, "error": ""}, f)
-        self.assertFalse(at.trigger(data_dir=self.data)["started"])  # уже идёт — второго нет
-        st = at.status(self.data)
-        self.assertEqual((st["running"], st["started"], st["next"]), (True, 100, 200))
-        with open(os.path.join(self.data, "backtest_status.json"), "w") as f:
-            json.dump({"running": True, "started": 100, "next": 200, "error": "", "progress": "повтор: 40 %"}, f)
-        self.assertEqual(at.status(self.data)["progress"], "повтор: 40 %", "ход пересчёта — во вкладку")
-        with open(os.path.join(self.data, "backtest_status.json"), "w") as f:
-            json.dump({"running": False, "finished": 300, "error": "бэктесту не хватило памяти", "progress": "старое"}, f)
-        self.assertEqual(at.status(self.data)["progress"], "", "не идёт — хода нет")
-        self.assertIn("памяти", at.status(self.data)["error"])
-        with mock.patch("sys.stdout", io.StringIO()):
-            at.stop_cmd(self.data)
-        os.remove(os.path.join(self.data, "backtest_status.json"))
-        with mock.patch("sys.stdout", io.StringIO()):
-            self.assertEqual(at.trigger(data_dir=self.data), {"ok": True, "running": True, "started": True},
-                             "при «Стопе» пересчёт — можно (торговля не включается)")
-        self.assertFalse(at.is_on(self.data))
-
     def test_api_never_starts_processes(self):
         # Бэктест в API ронял её по памяти (oom-kill): в модуле API нет ни
         # процессов, ни потоков — только файлы.
@@ -263,17 +227,6 @@ class ModuleFilesTest(unittest.TestCase):
             code = f.read()
         for word in ("subprocess", "threading", "Popen"):
             self.assertNotIn(word, code)
-
-    def test_garbage_summary_is_none(self):
-        os.makedirs(os.path.join(self.data, "latest"))
-        # Не объект — None; поля объекта проверяет вкладка (не по договору — «итога ещё нет»).
-        for raw in ("", "[1]", "{bad", "null", '"строка"'):
-            with open(os.path.join(self.data, "latest", "summary.json"), "w") as f:
-                f.write(raw)
-            self.assertIsNone(at.latest(self.data))
-        with open(os.path.join(self.data, "latest", "summary.json"), "w") as f:
-            f.write('{"last": {}, "full": {}}')
-        self.assertEqual(at.latest(self.data), {"last": {}, "full": {}})
 
     def test_live_trading_state_and_stats(self):
         # Службы реальной торговли нет — live нет, этап — бэктест.
@@ -429,10 +382,6 @@ class ModuleFilesTest(unittest.TestCase):
     def test_corrupted_service_files_are_not_500(self):
         """Файлы службы испорчены (обрыв записи, правка руками): ответ —
         по договору, без 500 («нет связи» во вкладке)."""
-        with open(os.path.join(self.data, "backtest_status.json"), "w") as f:
-            json.dump({"running": "yes", "started": "вчера", "next": 1e300, "error": 5}, f)
-        bs = at.backtest_status(self.data)
-        self.assertEqual((bs["running"], bs["started"], bs["next"], bs["error"]), (False, 0, 0, ""), "1e300 — не время")
         d = os.path.join(self.data, "live")
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "state.json"), "w") as f:
@@ -454,9 +403,11 @@ class ModuleFilesTest(unittest.TestCase):
         with mock.patch("sys.stdout", io.StringIO()):
             at.stop_cmd(self.data)
         self.assertFalse(at.is_on(self.data))
-        with mock.patch.object(at, "trigger") as trig, mock.patch("sys.stdout", io.StringIO()):
-            self.assertTrue(at.start_cmd(self.data)["on"])
-            trig.assert_called_once()  # итога ещё нет — сразу пересчёт
+        with mock.patch("sys.stdout", io.StringIO()):
+            st = at.start_cmd(self.data)
+        self.assertTrue(st["on"])
+        self.assertEqual(set(st) & {"backtest", "running", "progress", "next"}, set(), "бэктеста нет — и в ответе")
+        self.assertFalse(os.path.exists(os.path.join(self.data, "run.request")), "«Старт» пересчёт не заказывает")
         self.assertTrue(at.is_on(self.data))
 
     KEY = {"key": "ak", "secret": "sk", "passphrase": "pp"}  # noqa: RUF012 — только читается
@@ -513,8 +464,6 @@ class ModuleFilesTest(unittest.TestCase):
             with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
                 json.dump([1], f)
             self.assertIsNone(at.live(self.data), "не объект — службы как нет")
-            with mock.patch.object(at, "_request_run", side_effect=OSError(13, "нет прав")):
-                self.assertEqual(at.trigger(self.data), {"ok": False, "error": "no_write"})
             with mock.patch.object(at.os, "replace", side_effect=OSError(28, "нет места")):
                 self.assertEqual(at.kept_remove({"wallet": "0x" + "a" * 40}, self.data), {"ok": False, "error": "no_write"})
             path = os.path.join(self.data, "t.jsonl")
@@ -535,10 +484,9 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertTrue(os.path.isdir(home), "не сохранили список — каталог друга цел")
         self.assertIn("не записать", out.getvalue())
 
-    def test_stale_inbox_tmp_and_empty_trades_and_start_with_report(self):
+    def test_stale_inbox_tmp_and_empty_trades(self):
         """Обрывок прошлой записи ключа (key.inbox.tmp) — заменяется новым;
-        пустой файл сделок удалённого друга — в историю не переносится;
-        «Старт» при готовом итоге бэктеста — без лишнего пересчёта."""
+        пустой файл сделок удалённого друга — в историю не переносится."""
         with mock.patch("sys.stdout", io.StringIO()):
             a, home = self.add_friend()
             with open(os.path.join(home, "key.inbox.tmp"), "w", encoding="utf-8") as f:
@@ -552,12 +500,6 @@ class ModuleFilesTest(unittest.TestCase):
             open(os.path.join(home, "live", "trades.jsonl"), "w").close()   # пустой
             self.assertEqual(at.account_remove({"id": a["id"]}, self.data)["accounts"], [])
             self.assertFalse(os.path.exists(os.path.join(self.data, at.KEPT_HISTORY)))
-            os.makedirs(os.path.join(self.data, "latest"), exist_ok=True)
-            shutil.copy(os.path.join(os.path.dirname(__file__), "fixtures", "autotrade_summary.json"),
-                        os.path.join(self.data, "latest", "summary.json"))
-            with mock.patch.object(at, "trigger") as trig:
-                at.start_cmd(self.data)
-            trig.assert_not_called()
 
     def test_kept_traders_list_and_manual_removal(self):
         """Сохранённые трейдеры — из kept.json службы, по договору (мусорные
