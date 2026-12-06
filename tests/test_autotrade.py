@@ -593,6 +593,10 @@ class ModuleFilesTest(unittest.TestCase):
             time.sleep(0.002)
             got = at.kept_ban({"wallet": w}, self.data)
             self.assertNotIn(w, top(got), "забанен — из кандидатов сразу")
+            lead = got["live"]["leaders"]
+            self.assertEqual((lead["count"], lead["banned"]), (1, 2), "и в счётчиках: отобранных меньше, в бане больше")
+            self.assertEqual({k: v for k, v in at.status(self.data)["live"]["leaders"].items() if k in ("count", "banned")},
+                             {"count": 1, "banned": 2}, "повторный ответ — те же счётчики")
             self.assertEqual(got["kept"], [], "был сохранён — удалён")
             time.sleep(0.002)
             got = at.kept_ban({"wallet": v}, self.data)
@@ -612,12 +616,20 @@ class ModuleFilesTest(unittest.TestCase):
             with mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
                 self.assertEqual(at.kept_unban({"wallet": w}, self.data), {"ok": False, "error": "no_write"})
 
-    def test_leaders_top_candidates_and_saved_up_to_300(self):
-        """Отобранные во вкладку: кандидаты (до 100) и сверх них сохранённые — до 300 строк."""
+    def test_leaders_top_candidates_and_saved(self):
+        """Отобранные во вкладку: кандидаты (до TOP_MAX) и сверх них сохранённые (до KEPT_MAX)."""
         row = {"trades": 5, "wins": 5, "pnl": 1.0, "hold_h": 1.0}
-        got = at._leaders({"day": 1, "count": 400, "wallets": 900,
-                           "top": [{"wallet": f"0x{i:040x}", **row} for i in range(400)]})
-        self.assertEqual(len(got["top"]) if got else 0, 300)
+        n = at.TOP_MAX + at.KEPT_MAX
+        got = at._leaders({"day": 1, "count": n + 5, "wallets": 9000,
+                           "top": [{"wallet": f"0x{i:040x}", **row} for i in range(n + 5)]})
+        self.assertEqual(len(got["top"]) if got else 0, n)
+
+    def test_kept_all_saved_shown(self):
+        """Служба сохранённых не ограничивает — во вкладке все (до KEPT_MAX), а не первые 200."""
+        row = {"trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 100}
+        with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": 1000, "kept": [{"wallet": f"0x{i:040x}", **row} for i in range(at.KEPT_MAX + 5)]}, f)
+        self.assertEqual(len(at.kept(self.data)), at.KEPT_MAX)
 
     def test_friend_key_only_to_a_live_service(self):
         """Служба не работает (или без ключа хранилища) — ключ не принимаем: во

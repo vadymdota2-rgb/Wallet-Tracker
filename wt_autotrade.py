@@ -45,6 +45,8 @@ DATA_DIR = os.path.abspath(os.path.expanduser(
 
 
 BLOCK_MS = 7 * 86_400_000  # как в службе (autotrade_live.BLOCK_MS): бумага исключена на неделю
+TOP_MAX = 100     # кандидатов во вкладку — как в службе (autotrade_live.TOP_MAX)
+KEPT_MAX = 1000   # сохранённых и забаненных во вкладку (служба их не ограничивает; владелец добавляет вручную)
 
 
 def is_on(data_dir: str = DATA_DIR) -> bool:
@@ -171,8 +173,8 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     if any(x is None for x in head.values()):
         return None
     top = []
-    # Кандидаты — до 100 (служба: TOP_MAX) и сверх них сохранённые из отбора (до 200, как kept).
-    for w in _list(v.get("top"))[:300]:
+    # Кандидаты — до TOP_MAX и сверх них сохранённые из отбора (до KEPT_MAX, как kept).
+    for w in _list(v.get("top"))[:TOP_MAX + KEPT_MAX]:
         if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
             continue
         # Сделок, в плюс, итог $, самая долгая его позиция за 30 дней, ч; мусор — без строки.
@@ -334,7 +336,10 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
     lead = lv.get("leaders") if lv is not None else None
     if lead:   # забанен только что — служба вычеркнет его в течение минуты, во вкладке — сразу
         gone = {b["wallet"] for b in ban}
-        lead["top"] = [t for t in lead["top"] if t["wallet"] not in gone]
+        top = [t for t in lead["top"] if t["wallet"] not in gone]
+        cut = len(lead["top"]) - len(top)
+        if cut:   # и в счётчиках — как у службы: отобранных меньше, в бане больше
+            lead.update(top=top, count=max(0, lead["count"] - cut), banned=lead.get("banned", 0) + cut)
     return {"ok": True, "on": is_on(data_dir), "live": lv, "accounts": accounts(data_dir),
             "kept": kept(data_dir), "banned": ban}
 
@@ -518,7 +523,7 @@ def _write_inbox(data_dir: str, acc: str, key: dict[str, str]) -> None:
     tmp = path + ".tmp"
     if os.path.exists(tmp):
         os.remove(tmp)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         json.dump(key, f)
     os.replace(tmp, path)
@@ -758,7 +763,7 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     got = got if isinstance(got, dict) else {}
     at, removed, added = _i(got.get("at")), _kept_removed(data_dir), _kept_removed(data_dir, "kept_added.json")
     out = []
-    for r in _list(got.get("kept"))[:200]:
+    for r in _list(got.get("kept"))[:KEPT_MAX]:
         if not (isinstance(r, dict) and isinstance(r.get("wallet"), str) and _WALLET.fullmatch(r["wallet"])):
             continue
         if removed.get(r["wallet"], -1) >= at:
@@ -835,7 +840,7 @@ def banned(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     """Забаненные владельцем кандидаты (kept_banned.json), новые — первыми:
     служба их не опрашивает и не показывает в отобранных."""
     return [{"wallet": w, "at": t} for w, t in sorted(_kept_removed(data_dir, "kept_banned.json").items(),
-                                                     key=lambda kv: -kv[1])][:1000]
+                                                     key=lambda kv: -kv[1])][:KEPT_MAX]
 
 
 def kept_ban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:

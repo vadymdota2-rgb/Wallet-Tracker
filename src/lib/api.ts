@@ -268,8 +268,8 @@ export interface ExchClaim {
 }
 export const fetchBonus = () => call<BonusReply>("/api/bonus");
 
-/** Закрытая вкладка владельца: итог бэктеста автокопирования (позже —
- *  бумажная и реальная торговля). Не владельцу сервер отвечает 404. */
+/** Закрытая вкладка владельца «Автоторговля»: реальная торговля, счета
+ *  друзей, сохранённые, кандидаты и бан. Не владельцу сервер отвечает 404. */
 // Ответ проверяется до показа (src/lib/autotrade.ts): мусор — «нет связи», а не упавшая вкладка.
 export const fetchAutotrade = () => call<AutotradeReply>("/api/owner/autotrade").then(checkAutotrade);
 /** «Старт» и «Стоп» модуля: ответ — новое состояние вкладки. */
@@ -277,12 +277,10 @@ export const autotradeStart = () =>
   call<AutotradeReply>("/api/owner/autotrade/start", { method: "POST", body: {} }).then(checkAutotrade);
 export const autotradeStop = () =>
   call<AutotradeReply>("/api/owner/autotrade/stop", { method: "POST", body: {} }).then(checkAutotrade);
-/** «Пересчитать сейчас» — бэктест в фоне на сервере, если не идёт. */
 /** Счета друзей (владелец): ключ OKX уходит только на сервер, назад не приходит. */
 export const autotradeAccount = (op: "add" | "key" | "start" | "stop" | "remove" | "start_all" | "stop_all",
                                  body: Record<string, string>) =>
   call<AutotradeReply>(`/api/owner/autotrade/accounts/${op}`, { method: "POST", body }).then(checkAutotrade);
-/** Удалить сохранённого трейдера (только владелец): дальше его отбирают фильтры. */
 /** Разворот друга: статистика и история его сделок (только чтение). */
 export const fetchAutotradeAccount = (id: string) =>
   call<unknown>(`/api/owner/autotrade/account?id=${encodeURIComponent(id)}`).then(checkAccountDetail);
@@ -292,6 +290,8 @@ export const fetchAutotradeTrader = (wallet: string) =>
 /** Сохранить трейдера из отобранных (только владелец): бот входит по его сигналам. */
 export const autotradeKeptAdd = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/add", { method: "POST", body: { wallet } }).then(checkAutotrade);
+/** Удалить сохранённого трейдера (только владелец): новых входов по нему нет;
+ *  сохранённым снова — только если владелец снова добавит. */
 export const autotradeKeptRemove = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/remove", { method: "POST", body: { wallet } }).then(checkAutotrade);
 /** Бан кандидата (служба его больше не опрашивает и не показывает) и снятие бана — только владелец. */

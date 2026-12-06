@@ -95,7 +95,7 @@ class ServerPolicyTest(unittest.TestCase):
                     self.assertEqual(used & KEY_NAMES, set(), f"{name}: ключ в ответе")
         # Пишет ключ — только _write_inbox, файлом 600 через O_EXCL.
         src = inspect.getsource(at._write_inbox)
-        self.assertIn("os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600", src)
+        self.assertIn("os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC, 0o600", src)
         writers = {f.name for f in ast.walk(t) if isinstance(f, ast.FunctionDef)
                    and any(isinstance(n, ast.Constant) and n.value == "key.inbox" for n in ast.walk(f))}
         self.assertEqual(writers, {"_write_inbox"})

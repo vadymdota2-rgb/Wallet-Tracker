@@ -212,6 +212,6 @@ export const SKIP_LABELS: Record<string, string> = {
   net: "OKX не ответил (сеть или перегрузка) — сигнал ждал повтора",
 };
 
-/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · у бота уже 3 позиции — 2». */
+/** Пропуски за сутки строкой: «ключу OKX закрыт рынок — 7 · все 3 стойла заняты — 2». */
 export const skipsLine = (k: Record<string, number>): string =>
   Object.entries(k).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${SKIP_LABELS[c] ?? c} — ${n}`).join(" · ");
