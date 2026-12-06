@@ -98,7 +98,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   await ctx.route(`${base}/api/owner/autotrade/kept/add`, (r) => {
     const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, string>;
     asked.push(`POST kept/add ${JSON.stringify(body)}`);
-    o.kept = [...(o.kept ?? []), { wallet: body["wallet"], trades: 0, wins: 0, pnl: 0, accounts: 0, since: T * 1000, manual: true }];
+    o.kept = [...(o.kept ?? []), { wallet: body["wallet"], trades: 0, wins: 0, pnl: 0, accounts: 0, since: T * 1000 }];
     return r.fulfill({ contentType: "application/json", body: reply() });
   });
   // Сохранённые трейдеры: удалить (wt_autotrade.kept_remove) — что прислали и ответ без него.

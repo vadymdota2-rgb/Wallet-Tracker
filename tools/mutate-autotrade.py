@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
-    ('  && opt(v["last"], num);', '  ;', 'сохранённые: последняя сделка — число'),
+    (' && opt(v["last"], num);', ';', "сохранённые: последняя сделка — число"),
     ('  if (min < 1) return "только что";', '  if (min < 0) return "только что";', 'последняя сделка: меньше минуты — «только что»'),
     ('  return h ? `${d} д ${h} ч назад` : `${days(d)} назад`;', '  return `${d} д ${h} ч назад`;', 'последняя сделка: ровно сутки — «N дней назад»'),
     ('  return `${n} ${d === 1 && h !== 11 ? "день" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "дня" : "дней"}`;', '  return `${n} ${d === 1 ? "день" : d >= 2 && d <= 4 ? "дня" : "дней"}`;', 'последняя сделка: 11–14 дней — «дней»'),
@@ -23,7 +23,6 @@ TS = [
     ('    && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))', '    && opt(v["accounts"], (a) => arr(a, account))', 'сохранённые трейдеры — по договору'),
     ('  return validAutotrade(r) ? r : null;', '  return r;', 'ответ без проверки не проходит'),
     ('    && bool(v["on"])\n', '', 'модуль включён — да/нет'),
-    (' && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["manual"], bool)\n', ' && nums(v, ["trades", "wins", "pnl", "accounts", "since"])\n', "сохранённые: пометка «ваш» — да/нет"),
     ('  && v.every((x, i) => (kinds[i] === "s" ? str(x) : kinds[i] === "b" ? bool(x) : num(x)));', '  ;', "трейдер: строки таблиц — по образцу"),
     ('    && (r["profile"] === null || profile(r["profile"])) && (r["kept"] === null || kept(r["kept"]))', '    && (r["kept"] === null || kept(r["kept"]))', "трейдер: профиль — проверен"),
     ('  return (r["card"] === null || numObj(r["card"]))', '  return true', "трейдер: из отбора — только числа"),
@@ -70,7 +69,6 @@ PY = [
     ('    return [{**r, "last": last[r["wallet"]]} if last.get(r["wallet"], 0) > 0 else r for r in out]', '    return out', 'сохранённые: последняя сделка — во вкладку'),
     ('        if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):', '        if isinstance(w, str) and _WALLET.fullmatch(w):', 'последняя сделка: позднее из опроса и профиля'),
     ('        if w not in have and t > at and t > removed.get(w, -1):', '        if w not in have:', "сохранённые: добавленный — виден сразу, удалённый позже — нет"),
-    ('                        **({"manual": True} if r.get("manual") is True else {})})', '                        **({"manual": True} if r.get("manual") else {})})', "сохранённые: пометка — только true"),
     ('        return {"ok": False, "error": "bad_wallet"}\n    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))', '        pass\n    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))', "сохранить: только годный кошелёк"),
     ('    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))', '    err = _stamp(data_dir, w, ("kept_added.json",), ())', "сохранить: бан снят"),
     ('        return {"ok": False, "error": "bad_wallet"}\n    err = _stamp(data_dir, w, ("kept_banned.json", "kept_removed.json"))', '        pass\n    err = _stamp(data_dir, w, ("kept_banned.json", "kept_removed.json"))', "бан: только годный кошелёк"),

@@ -765,13 +765,12 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
             continue   # владелец удалил — служба пересчитает список в течение минуты
         nums = {k: _f(r.get(k)) for k in ("trades", "wins", "pnl", "accounts", "since")}
         if all(x is not None for x in nums.values()):
-            out.append({"wallet": r["wallet"], **{k: (round(x, 2) if k == "pnl" else int(x)) for k, x in nums.items() if x is not None},
-                        **({"manual": True} if r.get("manual") is True else {})})
+            out.append({"wallet": r["wallet"], **{k: (round(x, 2) if k == "pnl" else int(x)) for k, x in nums.items() if x is not None}})
     # Добавлен владельцем после расчёта службы — уже сохранён (служба пересчитает в течение минуты).
     have = {r["wallet"] for r in out}
     for w, t in sorted(added.items(), key=lambda kv: kv[1]):
         if w not in have and t > at and t > removed.get(w, -1):
-            out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t, "manual": True})
+            out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t})
     last = _last_trades(data_dir)
     return [{**r, "last": last[r["wallet"]]} if last.get(r["wallet"], 0) > 0 else r for r in out]
 

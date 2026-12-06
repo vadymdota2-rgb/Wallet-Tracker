@@ -389,6 +389,9 @@ class ModuleFilesTest(unittest.TestCase):
                                                        {"instId": "ETH-USDT-SWAP", "upl": 1.5}, "мусор"]}, f)
         lv = at.live(self.data, now=1_800_000_000)
         self.assertEqual(lv["heartbeat"], 0)
+        with open(os.path.join(d, "state.json"), "w") as f:
+            json.dump({"heartbeat": 1e300}, f)
+        self.assertEqual(at.live(self.data, now=1_800_000_000)["heartbeat"], 0, "1e300 — не время")
         self.assertEqual(lv["positions"], [{"instId": "BTC-USDT-SWAP"}, {"instId": "ETH-USDT-SWAP", "upl": "1.5"}])
         at.status(self.data)
 
@@ -547,15 +550,15 @@ class ModuleFilesTest(unittest.TestCase):
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный
-        кошелёк; виден сразу (служба пересчитает в течение минуты) — с пометкой
-        «добавлен владельцем»; удалён позже — не виден; снова добавлен — виден;
-        пометка службы — как есть, мусор — без неё; файл — 600."""
+        кошелёк; виден сразу (служба пересчитает в течение минуты); удалён
+        позже — не виден; снова добавлен — виден;
+        файл — 600."""
         w, v = "0x" + "d" * 40, "0x" + "e" * 40
         with mock.patch("sys.stdout", io.StringIO()):
             for bad in ({}, {"wallet": "0x12"}, {"wallet": 5}):
                 self.assertEqual(at.kept_add(bad, self.data), {"ok": False, "error": "bad_wallet"}, bad)
             got = at.kept_add({"wallet": w}, self.data)
-        self.assertEqual([(k["wallet"], k["trades"], k.get("manual")) for k in got["kept"]], [(w, 0, True)])
+        self.assertEqual([(k["wallet"], k["trades"]) for k in got["kept"]], [(w, 0)])
         self.assertEqual(os.stat(os.path.join(self.data, "kept_added.json")).st_mode & 0o777, 0o600)
         with mock.patch("sys.stdout", io.StringIO()):
             at.kept_remove({"wallet": w}, self.data)
@@ -566,10 +569,8 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual([k["wallet"] for k in at.kept(self.data)], [w], "добавлен снова — сохранён")
         row = {"trades": 1, "wins": 1, "pnl": 2.0, "accounts": 1, "since": 5}
         with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
-            json.dump({"at": int(time.time() * 1000) + 60_000, "kept": [{"wallet": w, **row, "manual": True},
-                                                                        {"wallet": v, **row, "manual": "да"}]}, f)
-        self.assertEqual([(k["wallet"], k.get("manual")) for k in at.kept(self.data)], [(w, True), (v, None)],
-                         "служба пересчитала — из её списка; пометка — только true")
+            json.dump({"at": int(time.time() * 1000) + 60_000, "kept": [{"wallet": w, **row}, {"wallet": v, **row}]}, f)
+        self.assertEqual([k["wallet"] for k in at.kept(self.data)], [w, v], "служба пересчитала — из её списка")
         with mock.patch("sys.stdout", io.StringIO()), mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
             self.assertEqual(at.kept_add({"wallet": v}, self.data), {"ok": False, "error": "no_write"})
 
