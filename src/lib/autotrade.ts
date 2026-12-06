@@ -68,7 +68,7 @@ const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
   && nums(v, ["opened", "px", "notional"]) && ["mark", "upl", "liq", "margin_pct", "lev", "slot", "slot_cap"].every((k) => opt(v[k], num))
   && opt(v["td"], str)
-  && opt(v["wallet"], str) && opt(v["exit_why"], str);
+  && opt(v["wallet"], str) && opt(v["exit_why"], str) && opt(v["exit_maker"], bool);
 
 const liveTrade = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])

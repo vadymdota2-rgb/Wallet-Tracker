@@ -304,11 +304,15 @@ class ModuleFilesTest(unittest.TestCase):
         op = {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1, "px": 100.0, "size": 1.0, "notional": 100.0,
               "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10, "wallet": "0x" + "a" * 70, "td": "isolated",
               "slot": 2, "slot_cap": 4200.0, "copy": {"wallet": "0xa", "his0": 1}, "tp": 101.0, "stop": 99.0, "whales": 2, "fade": True}
-        for ex, want in (({"at": 1, "why": "трейдер вышел"}, "трейдер вышел"), ("мусор", None), ({"why": 5}, None), (None, None)):
+        for ex, want, maker in (({"at": 1, "why": "трейдер вышел"}, "трейдер вышел", None),
+                                ({"why": "вышел", "maker": {"until": 5, "cl": "wtxm1"}}, "вышел", True),
+                                ({"why": "вышел", "maker": {"until": 5, "done": True}}, "вышел", None),
+                                ({"why": "вышел", "maker": "мусор"}, "вышел", None),
+                                ("мусор", None, None), ({"why": 5, "maker": {}}, None, None), (None, None, None)):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, "opens": [{**op, **({"exit": ex} if ex is not None else {})}]}, f)
             got = at.live(self.data, now=1)["opens"][0]
-            self.assertEqual(got.get("exit_why"), want, ex)
+            self.assertEqual((got.get("exit_why"), got.get("exit_maker")), (want, maker), ex)
         self.assertEqual(got, {"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "opened": 1.0, "px": 100.0, "notional": 100.0,
                                "mark": 101.0, "upl": 1.0, "margin_pct": 18.5, "lev": 10.0, "wallet": "0x" + "a" * 64,
                                "td": "isolated", "slot": 2, "slot_cap": 4200.0})

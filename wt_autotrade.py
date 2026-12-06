@@ -177,7 +177,10 @@ def _open(v: Any) -> dict[str, Any] | None:
         out["wallet"] = v["wallet"][:66]      # трейдер, которого копируем
     ex = v.get("exit")
     if isinstance(ex, dict) and isinstance(ex.get("why"), str):
-        out["exit_why"] = ex["why"]  # трейдер вышел — бот закрывает позицию по рынку
+        out["exit_why"] = ex["why"]  # трейдер вышел — бот закрывает позицию
+        mk = ex.get("maker")
+        if isinstance(mk, dict) and mk.get("done") is not True:
+            out["exit_maker"] = True     # копия в плюсе — сначала лимитом (до 20 с), остаток по рынку
     return out
 
 

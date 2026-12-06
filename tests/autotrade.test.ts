@@ -81,7 +81,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, backtest: { ...SUMMARY, full: { ...(SUMMARY["full"] as Record<string, unknown>), pf: "1" } } },
     { ...GOOD, live: { ...LIVE, stats: { ...stats, pf: "0.8" } } },
     { ...GOOD, live: { ...LIVE, key_problem: 50124 } }, { ...GOOD, live: { ...LIVE, skips_24h: { market: "7" } } },
-    { ...GOOD, live: { ...LIVE, skips_24h: [7] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_why: 1 }] } },
+    { ...GOOD, live: { ...LIVE, skips_24h: [7] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_why: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, exit_maker: "да" }] } },
     { ...GOOD, live: { ...LIVE, opens: {} } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 1, px: "1", at: 1 } } },
     { ...GOOD, live: { ...LIVE, pending: { inst: "SOL", side: 3, px: 1, at: 1 } } },

@@ -388,6 +388,19 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
+  test("трейдер вышел, копия в плюсе — вкладка говорит, что бот закрывает лимитом", async () => {
+    const [open0] = LIVE["opens"] as Record<string, unknown>[];
+    const leaving = { ...open0, exit_why: "трейдер вышел", exit_maker: true };
+    const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [leaving] } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Закрываем лимитом", { exact: true }).waitFor();
+    assert.ok(await screen.getByText(/трейдер вышел — копия в плюсе: бот закрывает позицию лимитом .* не исполнится за 20 с — остаток по рынку/).isVisible());
+    assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("позиция без трейдера (запись потеряна) — вкладка просит закрыть её самому", async () => {
     const { wallet: _w, ...open0 } = (LIVE["opens"] as Record<string, unknown>[])[0]!;
     const { ctx, page, errors } = await open({ owner: true, live: { ...LIVE, opens: [open0] } });
