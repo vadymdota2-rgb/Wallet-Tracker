@@ -142,6 +142,16 @@ class OwnerOnlyTest(unittest.TestCase):
             code, body, _log = request("POST", "/api/owner/autotrade/kept/remove", OWNER, json.dumps(w).encode())
             self.assertEqual((code, body, call.call_count, call.call_args.args[0]), (200, {"ok": True}, 1, w))
 
+    def test_kept_ban_only_for_owner(self):
+        """Бан кандидата и снятие бана — только владельцу (чужим — 404 без вызова)."""
+        w = {"wallet": "0x" + "a" * 40}
+        for name in ("ban", "unban"):
+            with mock.patch.object(api.autotrade, f"kept_{name}", return_value={"ok": True}) as call:
+                code, body, _log = request("POST", f"/api/owner/autotrade/kept/{name}", "123", json.dumps(w).encode())
+                self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+                code, body, _log = request("POST", f"/api/owner/autotrade/kept/{name}", OWNER, json.dumps(w).encode())
+                self.assertEqual((code, body, call.call_count, call.call_args.args[0]), (200, {"ok": True}, 1, w))
+
     def test_owner_flag_only_for_owner(self):
         with mock.patch.object(api, "OWNER_CHAT_ID", OWNER):
             self.assertTrue(api.is_owner(OWNER))
@@ -554,7 +564,7 @@ class ModuleFilesTest(unittest.TestCase):
         строки — без них); удалить — только годный кошелёк; удалённый
         пропадает из ответа сразу, а не через минуту (когда служба
         пересчитает), — а сохранённый снова после удаления (служба
-        пересчитала позже) — виден."""
+        пересчитала позже: владелец добавил снова) — виден."""
         w, v = "0x" + "a" * 40, "0x" + "b" * 40
         row = {"trades": 9, "wins": 8, "pnl": 42.567, "accounts": 2, "since": 100}
         with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
@@ -570,7 +580,7 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertIn(w, json.load(f))
         with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
             json.dump({"at": int(time.time() * 1000) + 60_000, "kept": [{"wallet": w, **row}]}, f)
-        self.assertEqual([k["wallet"] for k in at.kept(self.data)], [w], "снова сохранён по новым сделкам — виден")
+        self.assertEqual([k["wallet"] for k in at.kept(self.data)], [w], "снова сохранён — виден")
         os.remove(os.path.join(self.data, "kept.json"))
         self.assertEqual(at.kept(self.data), [])
 
@@ -601,6 +611,44 @@ class ModuleFilesTest(unittest.TestCase):
                          "служба пересчитала — из её списка; пометка — только true")
         with mock.patch("sys.stdout", io.StringIO()), mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
             self.assertEqual(at.kept_add({"wallet": v}, self.data), {"ok": False, "error": "no_write"})
+
+    def test_ban_candidate_and_unban(self):
+        """Бан кандидата (правило владельца 06.12.2026): только годный кошелёк;
+        из отобранных во вкладке — сразу (служба вычеркнет в течение минуты);
+        был сохранён — удалён; список бана — новые первыми, файл — 600; снять
+        бан — снова в отобранных, но не в сохранённых; «В сохранённые» снимает бан."""
+        w, v = "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0", "0x" + "e" * 40
+        os.makedirs(os.path.join(self.data, "live"), exist_ok=True)
+        shutil.copy(os.path.join(os.path.dirname(__file__), "fixtures", "autotrade_live_state.json"),
+                    os.path.join(self.data, "live", "state.json"))
+        top = lambda r: [t["wallet"] for t in r["live"]["leaders"]["top"]]   # noqa: E731
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertIn(w, top(at.status(self.data)))
+            at.kept_add({"wallet": w}, self.data)
+            for bad in ({}, {"wallet": "0x12"}, {"wallet": 5}):
+                self.assertEqual(at.kept_ban(bad, self.data), {"ok": False, "error": "bad_wallet"}, bad)
+                self.assertEqual(at.kept_unban(bad, self.data), {"ok": False, "error": "bad_wallet"}, bad)
+            time.sleep(0.002)
+            got = at.kept_ban({"wallet": w}, self.data)
+            self.assertNotIn(w, top(got), "забанен — из кандидатов сразу")
+            self.assertEqual(got["kept"], [], "был сохранён — удалён")
+            time.sleep(0.002)
+            got = at.kept_ban({"wallet": v}, self.data)
+            self.assertEqual([b["wallet"] for b in got["banned"]], [v, w], "новые — первыми")
+            self.assertEqual(os.stat(os.path.join(self.data, "kept_banned.json")).st_mode & 0o777, 0o600)
+            got = at.kept_unban({"wallet": w}, self.data)
+            self.assertEqual(([b["wallet"] for b in got["banned"]], got["kept"]), ([v], []), "бан снят — не сохранён")
+            self.assertIn(w, top(got), "бан снят — снова в отобранных")
+            self.assertEqual(at.kept_unban({"wallet": w}, self.data)["banned"], got["banned"], "не в бане — без изменений")
+            time.sleep(0.002)
+            got = at.kept_add({"wallet": v}, self.data)
+            self.assertEqual((got["banned"], [k["wallet"] for k in got["kept"]]), ([], [v]), "сохранил — бан снят")
+            with mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
+                self.assertEqual(at.kept_ban({"wallet": w}, self.data), {"ok": False, "error": "no_write"})
+            with open(os.path.join(self.data, "kept_banned.json"), "w", encoding="utf-8") as f:
+                json.dump({w: 1}, f)
+            with mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
+                self.assertEqual(at.kept_unban({"wallet": w}, self.data), {"ok": False, "error": "no_write"})
 
     def test_friend_key_only_to_a_live_service(self):
         """Служба не работает (или без ключа хранилища) — ключ не принимаем: во

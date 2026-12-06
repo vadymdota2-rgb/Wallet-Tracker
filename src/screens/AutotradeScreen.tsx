@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptAdd, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
+import { autotradeAccount, autotradeKeptAdd, autotradeKeptBan, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
 import { lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
@@ -193,7 +193,9 @@ function FriendDetail({ id, stamp }: { id: string; stamp: string }) {
   );
 }
 
-function Live({ l, on, saved, onSave }: { l: AtLive; on: boolean; saved: ReadonlySet<string>; onSave: (w: string) => void }) {
+function Live({ l, on, saved, onSave, onBan }: {
+  l: AtLive; on: boolean; saved: ReadonlySet<string>; onSave: (w: string) => void; onBan: (w: string) => void;
+}) {
   const s = l.stats;
   const opens = l.opens;
   const mine = new Set(opens.map((o) => o.inst));
@@ -210,7 +212,8 @@ function Live({ l, on, saved, onSave }: { l: AtLive; on: boolean; saved: Readonl
         {l.leaders ? (
           <Row title="Отобрано фильтром (кандидаты)" value={String(l.leaders.count)} tone={l.leaders.count > 0 ? "up" : "dn"} wrap
                sub={`винрейт от 95 %, ROI за 30 дней от 10 %, 5–200 сделок за 30 дней, торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, каждая позиция закрыта полностью в течение 14 дней — из ${l.leaders.wallets} трейдеров с закрытиями; список — раз в сутки`
-                 + `; торгуем только с сохранёнными — ${l.leaders.kept ?? 0}: лучших из отобранных сохраняете вы`} />
+                 + `; торгуем только с сохранёнными — ${l.leaders.kept ?? 0}: лучших из отобранных сохраняете вы`
+                 + (l.leaders.banned ? `; в бане ${l.leaders.banned} — их не опрашиваем и не показываем` : "")} />
         ) : null}
         {l.scan ? (
           <Row title="Опрос отобранных" value={lapText(l.scan.wallets)} wrap {...(l.scan.ok ? {} : { tone: "dn" as const })}
@@ -272,7 +275,7 @@ function Live({ l, on, saved, onSave }: { l: AtLive; on: boolean; saved: Readonl
       </Card>
 
       {l.leaders ? <Leaders title={`Отобраны фильтром на сутки: ${l.leaders.count} из ${l.leaders.wallets} — сохраните лучших`}
-                            rows={l.leaders.top} saved={saved} onSave={onSave}
+                            rows={l.leaders.top} saved={saved} onSave={onSave} onBan={onBan}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
       {l.leaders?.funnel?.steps.length ? (
         <>
@@ -538,7 +541,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                  onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
                  sub={(k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
-                   + ` · ${k.manual ? "сохранён вами" : "больше 3 сделок в плюс с нами"} · с ${when(k.since)}`
+                   + ` · сохранён с ${when(k.since)}`
                    + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")} />
             {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>
@@ -546,6 +549,39 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
             </Action>
           </div>
         ))}
+      </Card>
+    </>
+  );
+}
+
+/** Забаненные кандидаты (правило владельца 06.12.2026): служба их не
+ *  опрашивает, в отобранных их нет и при новых фильтрах; снять бан — здесь. */
+function Banned({ list, onReply }: { list: { wallet: string; at: number }[]; onReply: (r: AutotradeReply) => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!list.length) return null;
+  const unban = (w: string) => {
+    setBusy(true);
+    void autotradeKeptBan(w, false).then((r) => {
+      setBusy(false);
+      if (!r?.ok) {
+        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может сохранить" : "Нет связи с сервером", "err");
+        return;
+      }
+      onReply(r);
+      toast("Бан снят — проходит фильтр, значит снова в отобранных");
+    });
+  };
+  return (
+    <>
+      <SectionTitle>В бане — не опрашиваем и не показываем</SectionTitle>
+      <Card pad={false}>
+        <Row title={`Забанено: ${list.length}`} wrap onClick={() => setOpen((o) => !o)}
+             sub={`при смене фильтров они не появятся снова${open ? " · скрыть" : " · нажмите — список"}`} />
+        {open ? list.map((b) => (
+          <Row key={b.wallet} title={wal(b.wallet)} sub={`в бане с ${when(b.at)}`}
+               action={<Action kind="ghost" disabled={busy} onClick={() => unban(b.wallet)}>Снять бан</Action>} />
+        )) : null}
       </Card>
     </>
   );
@@ -563,6 +599,17 @@ export function AutotradeScreen() {
       }
       setSt(r);
       toast("Трейдер сохранён — бот входит по его сигналам");
+    });
+  };
+  // Бан кандидата: служба его больше не опрашивает, в отобранных его нет и при новых фильтрах.
+  const ban = (w: string) => {
+    void autotradeKeptBan(w, true).then((r) => {
+      if (!r?.ok) {
+        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может сохранить" : "Нет связи с сервером", "err");
+        return;
+      }
+      setSt(r);
+      toast("Трейдер в бане — больше его не покажем");
     });
   };
 
@@ -609,7 +656,9 @@ export function AutotradeScreen() {
 
       {st.live ? <Kept list={st.kept ?? []} onReply={setSt} /> : null}
 
-      {st.live ? <Live l={st.live} on={st.on} saved={new Set((st.kept ?? []).map((k) => k.wallet))} onSave={save} /> : null}
+      {st.live ? <Live l={st.live} on={st.on} saved={new Set((st.kept ?? []).map((k) => k.wallet))} onSave={save} onBan={ban} /> : null}
+
+      {st.live ? <Banned list={st.banned ?? []} onReply={setSt} /> : null}
 
     </Frame>
   );

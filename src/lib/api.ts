@@ -294,6 +294,9 @@ export const autotradeKeptAdd = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/add", { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeKeptRemove = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/remove", { method: "POST", body: { wallet } }).then(checkAutotrade);
+/** Бан кандидата (служба его больше не опрашивает и не показывает) и снятие бана — только владелец. */
+export const autotradeKeptBan = (wallet: string, ban: boolean) =>
+  call<AutotradeReply>(`/api/owner/autotrade/kept/${ban ? "ban" : "unban"}`, { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeRun = () =>
   call<unknown>("/api/owner/autotrade/run", { method: "POST", body: {} }).then(checkRun);
 export const bonusAct = (kind: string, act: "open" | "claim") =>

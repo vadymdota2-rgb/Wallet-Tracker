@@ -51,6 +51,13 @@ test("сохранённые трейдеры: годные — да; поля �
   const leaders = LIVE["leaders"] as Record<string, unknown>;
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: 2 } } }));
   assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: "2" } } }), false);
+  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, banned: 3 } } }));
+  assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, banned: "3" } } }), false);
+  // Забаненные владельцем кандидаты: кошелёк и когда; мусор — отказ.
+  assert.ok(validAutotrade({ ...GOOD, banned: [{ wallet: k.wallet, at: 5 }] }));
+  for (const bad of [{}, [{ wallet: 1, at: 5 }], [{ wallet: k.wallet }], ["0xa"]]) {
+    assert.equal(validAutotrade({ ...GOOD, banned: bad }), false, JSON.stringify(bad));
+  }
 });
 
 test("любое рисуемое поле не того типа — отказ", () => {

@@ -216,9 +216,10 @@ def _leaders(v: Any) -> dict[str, Any] | None:
         if all(x is not None for x in nums.values()):
             top.append({"wallet": w["wallet"][:66], **nums})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
-    kept = _f(v.get("kept"))   # сохранённых трейдеров вне сегодняшнего отбора
+    kept = _f(v.get("kept"))   # сохранённых трейдеров
+    ban = _f(v.get("banned"))   # отобранных сегодня, но забаненных владельцем (служба их вычеркнула)
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {}),
-            **({"kept": int(kept)} if kept is not None else {})}
+            **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {})}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:
@@ -365,11 +366,16 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Ответ вкладке владельца: реальная торговля, итог бэктеста и ход пересчёта."""
     lv = live(data_dir)
     bs = backtest_status(data_dir)
+    ban = banned(data_dir)
+    lead = lv.get("leaders") if lv is not None else None
+    if lead:   # забанен только что — служба вычеркнет его в течение минуты, во вкладке — сразу
+        gone = {b["wallet"] for b in ban}
+        lead["top"] = [t for t in lead["top"] if t["wallet"] not in gone]
     return {"ok": True, "on": is_on(data_dir),
             "backtest": latest(data_dir), "running": bs["running"] or bs["requested"],
             "started": bs["started"], "error": bs["error"], "next": bs["next"],
             "progress": bs["progress"] if bs["running"] else "", "live": lv, "accounts": accounts(data_dir),
-            "kept": kept(data_dir)}
+            "kept": kept(data_dir), "banned": ban}
 
 
 def trigger(data_dir: str = DATA_DIR) -> dict[str, Any]:
@@ -786,8 +792,8 @@ _WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
 
 
 def _kept_removed(data_dir: str, name: str = "kept_removed.json") -> dict[str, int]:
-    """Файл {кошелёк: когда мс}: удалённые владельцем (kept_removed.json) или
-    добавленные им из отобранных (kept_added.json)."""
+    """Файл {кошелёк: когда мс}: удалённые владельцем (kept_removed.json),
+    добавленные им из отобранных (kept_added.json) или забаненные (kept_banned.json)."""
     try:
         with open(os.path.join(data_dir, name), encoding="utf-8") as f:
             got = json.load(f)
@@ -797,9 +803,9 @@ def _kept_removed(data_dir: str, name: str = "kept_removed.json") -> dict[str, i
 
 
 def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
-    """Сохранённые трейдеры (правило владельца 03.12.2026: больше 3 сделок в
-    плюс с нами — навсегда, мимо фильтров) с нашей статистикой — из
-    kept.json службы; удалённый владельцем после расчёта — уже без него."""
+    """Сохранённые трейдеры — только добавленные владельцем (правило владельца
+    06.12.2026: «других правил быть не должно») — с нашей статистикой из
+    kept.json службы; удалённый или забаненный владельцем после расчёта — уже без него."""
     try:
         with open(os.path.join(data_dir, "kept.json"), encoding="utf-8") as f:
             got = json.load(f)
@@ -825,39 +831,87 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     return out
 
 
+def _stamp(data_dir: str, w: str, put: tuple[str, ...], drop: tuple[str, ...] = ()) -> str:
+    """Списки владельца {кошелёк: когда мс}: в файлы put — кошелёк с этой
+    минутой, из файлов drop — убрать его. Ошибка записи — текст, иначе пусто."""
+    with _reg_lock(data_dir):
+        now = int(time.time() * 1000)
+        try:
+            for name in (*put, *drop):
+                got = _kept_removed(data_dir, name)
+                if name in put:
+                    got[w] = now
+                elif w in got:
+                    del got[w]
+                else:
+                    continue
+                _write_json(os.path.join(data_dir, name), got)
+        except OSError as e:
+            return str(e.strerror or e)
+    return ""
+
+
 def kept_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Сохранить трейдера из отобранных (правило владельца 06.12.2026: «торгуем
     только с сохранёнными, добавлять — из отфильтрованных»): с этой минуты бот
-    входит по его сигналам."""
+    входит по его сигналам; был в бане — бан снят."""
     w = body.get("wallet")
     if not (isinstance(w, str) and _WALLET.fullmatch(w)):
         return {"ok": False, "error": "bad_wallet"}
-    with _reg_lock(data_dir):
-        added = _kept_removed(data_dir, "kept_added.json")
-        added[w] = int(time.time() * 1000)
-        try:
-            _write_json(os.path.join(data_dir, "kept_added.json"), added)
-        except OSError as e:
-            print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {e.strerror or e}", flush=True)
-            return {"ok": False, "error": "no_write"}
+    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))
+    if err:
+        print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {err}", flush=True)
+        return {"ok": False, "error": "no_write"}
     print(f"[AUTO] трейдер {w[:10]}… сохранён (владелец)", flush=True)
+    return status(data_dir)
+
+
+def banned(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
+    """Забаненные владельцем кандидаты (kept_banned.json), новые — первыми:
+    служба их не опрашивает и не показывает в отобранных."""
+    return [{"wallet": w, "at": t} for w, t in sorted(_kept_removed(data_dir, "kept_banned.json").items(),
+                                                     key=lambda kv: -kv[1])][:1000]
+
+
+def kept_ban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Забанить кандидата (правило владельца 06.12.2026: «чтобы при изменении
+    фильтров я не смотрел их повторно»): служба его больше не опрашивает, в
+    отобранных его нет и при новых фильтрах; был сохранён — удалён."""
+    w = body.get("wallet")
+    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+        return {"ok": False, "error": "bad_wallet"}
+    err = _stamp(data_dir, w, ("kept_banned.json", "kept_removed.json"))
+    if err:
+        print(f"[AUTO] бан трейдера: не записать в {data_dir}: {err}", flush=True)
+        return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] трейдер {w[:10]}… в бане (владелец)", flush=True)
+    return status(data_dir)
+
+
+def kept_unban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Снять бан: проходит фильтр — снова в отобранных (сохранённым — только
+    если владелец снова добавит)."""
+    w = body.get("wallet")
+    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+        return {"ok": False, "error": "bad_wallet"}
+    err = _stamp(data_dir, w, (), ("kept_banned.json",))
+    if err:
+        print(f"[AUTO] бан трейдера: не записать в {data_dir}: {err}", flush=True)
+        return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] трейдер {w[:10]}… — бан снят (владелец)", flush=True)
     return status(data_dir)
 
 
 def kept_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Удалить сохранённого трейдера (только владелец, вручную): бот с ним
-    больше не торгует; снова сохранённым он станет, если владелец добавит
-    его или у нас с ним будет больше 3 новых сделок в плюс."""
+    больше не торгует; снова сохранённым он станет, только если владелец
+    снова добавит его."""
     w = body.get("wallet")
     if not (isinstance(w, str) and _WALLET.fullmatch(w)):
         return {"ok": False, "error": "bad_wallet"}
-    with _reg_lock(data_dir):
-        removed = _kept_removed(data_dir)
-        removed[w] = int(time.time() * 1000)
-        try:
-            _write_json(os.path.join(data_dir, "kept_removed.json"), removed)
-        except OSError as e:
-            print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {e.strerror or e}", flush=True)
-            return {"ok": False, "error": "no_write"}
+    err = _stamp(data_dir, w, ("kept_removed.json",))
+    if err:
+        print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {err}", flush=True)
+        return {"ok": False, "error": "no_write"}
     print(f"[AUTO] сохранённый трейдер {w[:10]}… удалён (владелец)", flush=True)
     return status(data_dir)

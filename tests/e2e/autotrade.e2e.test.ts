@@ -52,7 +52,7 @@ after(async () => {
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
   backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[];
   timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>>;
-  trader?: Record<string, Record<string, unknown>> }
+  trader?: Record<string, Record<string, unknown>>; banned?: { wallet: string; at: number }[] }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -78,7 +78,10 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
     ok: true, on, backtest: o.backtest ?? SUMMARY, running: o.running ?? false, started: T - 7200,
     error: "", next: T + 40_000, live: o.live ?? null,
     ...(o.progress ? { progress: o.progress } : {}), ...(o.accounts ? { accounts: o.accounts } : {}),
-    ...(o.kept ? { kept: o.kept } : {}) });
+    ...(o.kept ? { kept: o.kept } : {}), ...(o.banned ? { banned: o.banned } : {}),
+    ...(o.live && o.banned ? { live: { ...o.live, leaders: { ...(o.live["leaders"] as Record<string, unknown>),
+      top: ((o.live["leaders"] as Record<string, unknown>)["top"] as { wallet: string }[])
+        .filter((t) => !o.banned?.some((b) => b.wallet === t.wallet)) } } } : {}) });
   await ctx.route(`${base}/api/owner/autotrade`, (r) => o.reply === "404"
     ? r.fulfill({ status: 404, contentType: "application/json", body: '{"ok":false,"error":"not_found"}' })
     : r.fulfill({ contentType: "application/json", body: reply() }));
@@ -113,6 +116,16 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
     o.kept = (o.kept ?? []).filter((k) => k["wallet"] !== body["wallet"]);
     return r.fulfill({ contentType: "application/json", body: reply() });
   });
+  // Бан кандидата и снятие (wt_autotrade.kept_ban/kept_unban) — что прислали; ответ — без него в отобранных.
+  for (const name of ["ban", "unban"] as const) {
+    await ctx.route(`${base}/api/owner/autotrade/kept/${name}`, (r) => {
+      const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, string>;
+      asked.push(`POST kept/${name} ${JSON.stringify(body)}`);
+      const rest = (o.banned ?? []).filter((b) => b.wallet !== body["wallet"]);
+      o.banned = name === "ban" ? [{ wallet: body["wallet"] ?? "", at: T * 1000 }, ...rest] : rest;
+      return r.fulfill({ contentType: "application/json", body: reply() });
+    });
+  }
   // Разворот друга (wt_autotrade.account_detail): статистика и история по id; нет — not_found.
   await ctx.route(`${base}/api/owner/autotrade/account?*`, (r) => {
     const id = new URL(r.request().url()).searchParams.get("id") ?? "";
@@ -588,7 +601,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByRole("heading", { name: "Сохранённые трейдеры — торгуем только с ними" }).waitFor();
     const row = screen.locator(".at-acc", { hasText: "0xaaaaaaaa…" });
-    assert.ok(await row.getByText(/9 сделок с нами, в плюс 8 \(89%\) · на 2 счетах · больше 3 сделок в плюс с нами · с /).isVisible(),
+    assert.ok(await row.getByText(/9 сделок с нами, в плюс 8 \(89%\) · на 2 счетах · сохранён с /).isVisible(),
       "статистика с ним");
     assert.ok(await screen.getByText("Сохранено: 1").isVisible());
     await row.getByRole("button", { name: "Удалить" }).click();
@@ -609,13 +622,36 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const screen = page.locator(".sheet .screen");
     await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
     await screen.getByRole("button", { name: "В сохранённые" }).first().click();
-    await screen.getByText(/сохранён вами/).waitFor();
+    await screen.getByText(/сделок с нами пока нет · сохранён с/).waitFor();
     assert.ok(asked.includes(`POST kept/add {"wallet":"${w}"}`), asked.join("\n"));
     assert.ok(await screen.getByText(/сохранён — торгуем/).first().isVisible(), "у отобранного — пометка, кнопки нет");
     const row = screen.locator(".at-acc", { hasText: "0xb1c2d3e4…" });
-    await row.getByText(/сделок с нами пока нет · сохранён вами/).click();
+    await row.getByText(/сделок с нами пока нет · сохранён с/).click();
     await row.getByText(/Отбор: его сделки за 30 дней/).waitFor();
     assert.ok(await row.getByText("Профиль Hyperliquid ещё не снят").isVisible(), "разворот сохранённого — всё о нём");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("бан кандидата — второй кнопкой; пропадает из отобранных; снять бан — в списке забаненных", async () => {
+    const w = "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0";
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    const cand = screen.getByRole("button", { name: /0xb1c2d3e4…/ });
+    await cand.waitFor();
+    assert.equal(await screen.getByText(/Забанено:/).count(), 0, "бана нет — и списка нет");
+    await screen.getByRole("button", { name: "В бан" }).first().click();
+    assert.ok(!asked.some((u) => u.startsWith("POST kept/ban")), "одно нажатие — не банит");
+    await screen.getByRole("button", { name: "Точно в бан?" }).click();
+    await screen.getByText("Забанено: 1").waitFor();
+    assert.ok(asked.includes(`POST kept/ban {"wallet":"${w}"}`), asked.join("\n"));
+    assert.equal(await cand.count(), 0, "забаненный — не в отобранных");
+    await screen.getByText("Забанено: 1").click();
+    await screen.getByRole("button", { name: "Снять бан" }).click();
+    await cand.waitFor();
+    assert.ok(asked.includes(`POST kept/unban {"wallet":"${w}"}`), asked.join("\n"));
+    assert.equal(await screen.getByText(/Забанено:/).count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });

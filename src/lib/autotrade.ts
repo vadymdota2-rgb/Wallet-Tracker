@@ -85,7 +85,7 @@ function live(v: unknown): boolean {
     && (v["equity"] === null || num(v["equity"]))
     && arr(v["opens"], liveOpen)
     && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader) && opt(x["funnel"], funnel)
-      && opt(x["kept"], num))
+      && opt(x["kept"], num) && opt(x["banned"], num))
     && arr(v["positions"], (p) => isObj(p) && str(p["instId"]) && opt(p["upl"], str))
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))
@@ -145,6 +145,7 @@ export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
     && bool(v["on"]) && bool(v["running"]) && nums(v, ["started", "next"]) && str(v["error"])
     && opt(v["progress"], str) && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))
+    && opt(v["banned"], (a) => arr(a, (b) => isObj(b) && str(b["wallet"]) && num(b["at"])))
     && (v["backtest"] === null || summary(v["backtest"]))
     && (v["live"] === null || live(v["live"]));
 }

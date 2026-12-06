@@ -17525,13 +17525,20 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/owner/autotrade/accounts/stop": lambda b: autotrade.account_switch(b, False),
                         "/api/owner/autotrade/accounts/remove": lambda b: autotrade.account_remove(b),
                         "/api/owner/autotrade/accounts/start_all": lambda _b: autotrade.account_switch_all(True),
-                        "/api/owner/autotrade/accounts/stop_all": lambda _b: autotrade.account_switch_all(False),
-                        # Сохранённые трейдеры (торгуем только с ними) — добавить из отобранных и удалить — только владелец.
-                        "/api/owner/autotrade/kept/add": lambda b: autotrade.kept_add(b),
-                        "/api/owner/autotrade/kept/remove": lambda b: autotrade.kept_remove(b)}.get(path)
+                        "/api/owner/autotrade/accounts/stop_all": lambda _b: autotrade.account_switch_all(False)}.get(path)
             if acct_cmd:
                 if _owner_or_404(self, chat, path):
                     self._json(200, acct_cmd(body))
+                return
+            # Сохранённые трейдеры (торгуем только с ними) — добавить из отобранных и удалить,
+            # бан кандидата и снятие бана — только владелец.
+            kept_cmd = {"/api/owner/autotrade/kept/add": lambda b: autotrade.kept_add(b),
+                        "/api/owner/autotrade/kept/remove": lambda b: autotrade.kept_remove(b),
+                        "/api/owner/autotrade/kept/ban": lambda b: autotrade.kept_ban(b),
+                        "/api/owner/autotrade/kept/unban": lambda b: autotrade.kept_unban(b)}.get(path)
+            if kept_cmd:
+                if _owner_or_404(self, chat, path):
+                    self._json(200, kept_cmd(body))
                 return
             dg = {"/api/digest/like": "like", "/api/digest/comment": "comment",
                   "/api/digest/uncomment": "uncomment", "/api/digest/view": "view",
