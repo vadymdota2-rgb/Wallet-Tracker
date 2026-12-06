@@ -78,7 +78,7 @@ const row = (kinds: string) => (v: unknown): boolean =>
 const numObj = (v: unknown): boolean => isObj(v) && Object.values(v).every(num);
 const perp = (v: unknown): boolean => isObj(v) && numObj({ ...v, pos: 0 }) && arr(v["pos"], row("snnnnnnbnnn"));
 const profile = (v: unknown): boolean =>
-  isObj(v) && num(v["at"]) && isObj(v["perp"]) && Object.values(v["perp"]).every(perp)
+  isObj(v) && num(v["at"]) && opt(v["first"], num) && isObj(v["perp"]) && Object.values(v["perp"]).every(perp)
   && arr(v["spot"], row("snnn")) && isObj(v["portfolio"]) && Object.values(v["portfolio"]).every(numObj)
   && isObj(v["fills"]) && numObj({ ...v["fills"], coins: 0 }) && arr(v["fills"]["coins"], row("snn"))
   && arr(v["orders"], row("ssnnnsb")) && numObj(v["stake"]);
@@ -103,7 +103,8 @@ const account = (v: unknown): boolean =>
   && nums(v, ["opens", "trades", "net"]) && str(v["error"]);
 
 const kept = (v: unknown): boolean =>
-  isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["last"], num);
+  isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["last"], num)
+  && opt(v["first"], num);
 
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
@@ -169,6 +170,13 @@ export function agoText(at: number, now: number): string {
   if (hours < 24) return `${hours} ч назад`;
   const d = Math.floor(hours / 24), h = hours % 24;
   return h ? `${d} д ${h} ч назад` : `${days(d)} назад`;
+}
+
+/** Сколько дней счёту трейдера от его первой фьючерсной сделки first (мс)
+ *  до now (правило владельца 06.12.2026): «счёту 412 дней», «счёту меньше дня». */
+export function ageText(first: number, now: number): string {
+  const d = Math.floor((now - first) / 86_400_000);
+  return d < 1 ? "счёту меньше дня" : `счёту ${days(d)}`;
 }
 
 /** Запас до ликвидации: на сколько % цена должна пройти против позиции от

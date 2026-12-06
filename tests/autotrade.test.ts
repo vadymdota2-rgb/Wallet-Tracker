@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agoText, checkAccountDetail, checkAutotrade, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { ageText, agoText, checkAccountDetail, checkAutotrade, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const GOOD = { ok: true, on: true, live: LIVE };
@@ -37,6 +37,8 @@ test("сохранённые трейдеры: годные — да; поля �
   assert.equal(validAutotrade({ ...GOOD, kept: {} }), false);
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, last: 5 }] }), "последняя сделка — число");
   assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, last: "вчера" }] }), false);
+  assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, first: 5 }] }), "первая фьючерсная сделка — число");
+  assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, first: "давно" }] }), false);
   const leaders = LIVE["leaders"] as Record<string, unknown>;
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: 2 } } }));
   assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: "2" } } }), false);
@@ -132,6 +134,14 @@ test("последняя сделка — сколько прошло: «2 дн�
   }
 });
 
+test("сколько дней счёту от первой фьючерсной сделки: «счёту 412 дней»", () => {
+  const D = 86_400_000, now = 1000 * D;
+  for (const [ago, want] of [[0, "счёту меньше дня"], [-D, "счёту меньше дня"], [D - 1, "счёту меньше дня"], [D, "счёту 1 день"],
+    [2 * D + 5, "счёту 2 дня"], [11 * D, "счёту 11 дней"], [412 * D, "счёту 412 дней"], [421 * D, "счёту 421 день"]] as const) {
+    assert.equal(ageText(now - ago, now), want, String(ago));
+  }
+});
+
 test("короткое имя контракта", () => {
   for (const [inst, want] of [["BTC-USDT-SWAP", "BTC"], ["BTC-USD_UM_XPERP-310404", "BTC"],
     ["H-USD_UM_XPERP-310815", "H"], ["XAU-USDT-SWAP", "XAU"], ["ETH-USDC-SWAP", "ETH-USDC-SWAP"]] as const) {
@@ -187,12 +197,14 @@ test("checkTraderDetail: годный — как есть, отказ — с п�
     kept: null, ours: { trades: 0, wins: 0, net: 0 }, trades: [],
   };
   assert.deepEqual(checkTraderDetail(good), good);
+  assert.ok(checkTraderDetail({ ...good, profile: { ...good.profile, first: 5 } }), "первая фьючерсная сделка — число");
   assert.deepEqual(checkTraderDetail({ ...good, card: null, now: null, profile: null }), { ...good, card: null, now: null, profile: null });
   assert.deepEqual(checkTraderDetail({ ok: false, error: "not_found" }), { ok: false, error: "not_found" });
   for (const bad of [null, 5, { ok: true }, { ...good, card: { trades: "1" } }, { ...good, now: { at: 1, acct: 2, pos: [["BTC"]] } },
     { ...good, profile: { ...good.profile, spot: [["HYPE", "1", 0, 3]] } }, { ...good, profile: { ...good.profile, orders: [[1]] } },
     { ...good, profile: { ...good.profile, perp: { main: { acct: "x", pos: [] } } } },
     { ...good, profile: { ...good.profile, fills: { n: 1, coins: [["BTC"]] } } }, { ...good, ours: { trades: 0 } },
+    { ...good, profile: { ...good.profile, first: "давно" } },
     { ...good, kept: { wallet: 1 } }, { ...good, kept: { wallet: "0xa", trades: 1, wins: 1, pnl: 1, accounts: 1, since: 1, last: "вчера" } },
     { ...good, trades: [1] }]) {
     assert.equal(checkTraderDetail(bad), null, JSON.stringify(bad).slice(0, 80));

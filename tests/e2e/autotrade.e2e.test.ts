@@ -529,7 +529,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
   test("сохранённые трейдеры: статистика, удалить — только второй кнопкой", async () => {
     const w = `0x${"a".repeat(40)}`;
     const kept = [{ wallet: w, trades: 9, wins: 8, pnl: 42.5, accounts: 2, since: (T - 5 * 86_400) * 1000,
-                    last: (T - 26 * 3600) * 1000 }];
+                    last: (T - 26 * 3600) * 1000, first: (T - 412 * 86_400 - 3600) * 1000 }];
     const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, kept });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
@@ -538,7 +538,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await row.getByText(/9 сделок с нами, в плюс 8 \(89%\) · на 2 счетах · сохранён с /).isVisible(),
       "статистика с ним");
     assert.ok(await screen.getByText("Сохранено: 1").isVisible());
-    assert.ok(await row.getByText("последняя его сделка — 1 д 2 ч назад").isVisible(), "последняя сделка трейдера");
+    assert.ok(await row.getByText("последняя его сделка — 1 д 2 ч назад · счёту 412 дней (от первой фьючерсной сделки)").isVisible(),
+      "последняя сделка трейдера и сколько дней счёту");
     await row.getByRole("button", { name: "Удалить" }).click();
     assert.ok(!asked.some((u) => u.startsWith("POST kept/remove")), "одно нажатие — не удаляет");
     await row.getByRole("button", { name: "Точно удалить?" }).click();
@@ -558,7 +559,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
     await screen.getByRole("button", { name: "В сохранённые" }).first().click();
     await screen.getByText(/сделок с нами пока нет · сохранён с/).waitFor();
-    assert.ok(await screen.getByText("последняя его сделка — нет данных").isVisible(), "нет данных — так и пишем");
+    assert.ok(await screen.getByText("последняя его сделка — нет данных · возраст счёта — после профиля (служба снимает раз в сутки)").isVisible(),
+      "нет данных — так и пишем");
     assert.ok(asked.includes(`POST kept/add {"wallet":"${w}"}`), asked.join("\n"));
     assert.equal(await screen.locator(".at-cand", { hasText: "0xb1c2d3e4…" }).count(), 0, "сохранённый — не в кандидатах");
     assert.equal(await screen.locator(".at-cand").count(), 1);

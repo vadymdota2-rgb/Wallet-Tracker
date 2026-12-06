@@ -14,8 +14,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
-    (' && opt(v["last"], num);', ';', "сохранённые: последняя сделка — число"),
+    (' && opt(v["last"], num)\n', '\n', "сохранённые: последняя сделка — число"),
+    ('  && opt(v["first"], num);', ';', "сохранённые: первая фьючерсная сделка — число"),
+    ('isObj(v) && num(v["at"]) && opt(v["first"], num) && isObj(v["perp"])', 'isObj(v) && num(v["at"]) && isObj(v["perp"])', "профиль: первая фьючерсная сделка — число"),
     ('  if (min < 1) return "только что";', '  if (min < 0) return "только что";', 'последняя сделка: меньше минуты — «только что»'),
+    ('  return d < 1 ? "счёту меньше дня"', '  return d < 0 ? "счёту меньше дня"', 'сколько дней счёту: меньше дня — так и пишем'),
+    ('  const d = Math.floor((now - first) / 86_400_000);', '  const d = Math.round((now - first) / 86_400_000);', 'сколько дней счёту: полные сутки'),
     ('  return h ? `${d} д ${h} ч назад` : `${days(d)} назад`;', '  return `${d} д ${h} ч назад`;', 'последняя сделка: ровно сутки — «N дней назад»'),
     ('  return `${n} ${d === 1 && h !== 11 ? "день" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "дня" : "дней"}`;', '  return `${n} ${d === 1 ? "день" : d >= 2 && d <= 4 ? "дня" : "дней"}`;', 'последняя сделка: 11–14 дней — «дней»'),
     ('  if (hours < 24) return `${hours} ч назад`;', '  if (hours < 48) return `${hours} ч назад`;', 'последняя сделка: от суток — дни'),
@@ -66,7 +70,10 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
-    ('    return [{**r, "last": last[r["wallet"]]} if last.get(r["wallet"], 0) > 0 else r for r in out]', '    return out', 'сохранённые: последняя сделка — во вкладку'),
+    ('            r["last"] = last[r["wallet"]]', '            pass', 'сохранённые: последняя сделка — во вкладку'),
+    ('        if first > 0:   # первая фьючерсная', '        if True:   # первая фьючерсная', 'сохранённые: нет первой фьючерсной сделки — без поля'),
+    ('            r["first"] = first', '            pass', 'сохранённые: сколько дней счёту — во вкладку'),
+    ('    return {"at": _i(v.get("at")), **({"first": first} if first > 0 else {}),', '    return {"at": _i(v.get("at")),', 'профиль: первая фьючерсная сделка — во вкладку'),
     ('        if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):', '        if isinstance(w, str) and _WALLET.fullmatch(w):', 'последняя сделка: позднее из опроса и профиля'),
     ('        if w not in have and t > at and t > removed.get(w, -1):', '        if w not in have:', "сохранённые: добавленный — виден сразу, удалённый позже — нет"),
     ('        return {"ok": False, "error": "bad_wallet"}\n    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))', '        pass\n    err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))', "сохранить: только годный кошелёк"),

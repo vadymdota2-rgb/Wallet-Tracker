@@ -547,6 +547,22 @@ class ModuleFilesTest(unittest.TestCase):
         with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
             f.write("[испорчен")
         self.assertEqual(at.kept(self.data)[0]["last"], 5000, "профиль испорчен — по опросу службы")
+        with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
+            json.dump({"traders": "мусор"}, f)
+        self.assertEqual(at.kept(self.data)[0]["last"], 5000, "профили — не словарь: по опросу службы")
+
+    def test_kept_account_age_from_first_perp_trade(self):
+        """Сколько дней счёту сохранённого (правило владельца 06.12.2026): первая
+        фьючерсная сделка — из профиля Hyperliquid (служба: first); нет или
+        мусор — без поля."""
+        w, v, u = "0x" + "a" * 40, "0x" + "b" * 40, "0x" + "c" * 40
+        row = {"trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 5}
+        with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": 1, "kept": [{"wallet": x, **row} for x in (w, v, u)]}, f)
+        with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
+            json.dump({"traders": {w: {"first": 1_700_000_000_000}, v: {"first": "давно"}, u: "мусор"}}, f)
+        got = {k["wallet"]: k.get("first") for k in at.kept(self.data)}
+        self.assertEqual(got, {w: 1_700_000_000_000, v: None, u: None})
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный
@@ -874,6 +890,9 @@ class TraderDetailTest(unittest.TestCase):
                          ([["HYPE", 10.0, 1.0, 300.0]], ["day"], [["BTC", "sell", 0.5, 9e4, 90500.0, "Stop Market", True]],
                           {"delegated": 12.5}))
         self.assertEqual((p["fills"]["win_pct"], p["fills"]["coins"]), (50.0, [["BTC", 2.0, 100.0]]))
+        self.assertNotIn("first", p, "первой фьючерсной сделки нет — без поля")
+        self.put("profiles.json", {"traders": {self.W: {**prof, "first": 1_700_000_000_000}}})
+        self.assertEqual(at.trader_detail(self.W, self.data, now=10)["profile"]["first"], 1_700_000_000_000)
         self.assertEqual((got["ours"], len(got["trades"]), got["kept"]), ({"trades": 2, "wins": 1, "net": 2.0}, 2, None))
 
     def test_not_found_and_garbage(self):

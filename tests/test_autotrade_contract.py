@@ -123,7 +123,9 @@ class ContractTest(unittest.TestCase):
         spoiled += [None, [], "ok", {"ok": True}, {**good, "ok": False}, {**good, "on": "yes"},
                     {**good, "live": {**good["live"], "stats": {**good["live"]["stats"], "net": "1"}}},
                     {**good, "live": {**good["live"], "opens": [{**good["live"]["opens"][0], "px": None}]}},
-                    {**good, "kept": [{"wallet": 1}]}]
+                    {**good, "kept": [{"wallet": 1}]},
+                    {**good, "kept": [{"wallet": "0x" + "a" * 40, "trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 1,
+                                       "first": "давно"}]}]
         rejected = set(node_check(spoiled))
         for i in range(300, len(spoiled)):
             self.assertIn(i, rejected, f"мусор принят: {json.dumps(spoiled[i])[:200]}")

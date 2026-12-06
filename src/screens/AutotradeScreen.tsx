@@ -16,7 +16,7 @@ import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
 import { autotradeAccount, autotradeKeptAdd, autotradeKeptBan, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
-import { agoText, lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
+import { ageText, agoText, lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
@@ -113,7 +113,9 @@ function TraderDetail({ wallet }: { wallet: string }) {
       ) : null}
       {p ? (
         <>
-          <Row title={`Профиль Hyperliquid (снят ${when(p.at)}, раз в сутки)`} wrap sub="всё, что Hyperliquid отдаёт о кошельке" />
+          <Row title={`Профиль Hyperliquid (снят ${when(p.at)}, раз в сутки)`} wrap
+               sub={"всё, что Hyperliquid отдаёт о кошельке"
+                 + (p.first ? `; первая фьючерсная сделка — ${when(p.first)}, ${ageText(p.first, Date.now())}` : "")} />
           {Object.entries(p.perp).map(([dex, st]) => (
             <Row key={`perp:${dex}`} title={DEXES[dex] ?? dex} value={n2(st.acct, (x) => usd(x))} wrap
                  sub={`позиций на ${n2(st.ntl, (x) => usd(x))} · маржа ${n2(st.margin, (x) => usd(x))} · можно вывести ${n2(st.withdrawable, (x) => usd(x))}`} />
@@ -546,7 +548,8 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`
                    + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")}
-                 sub2={`последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`} />
+                 sub2={`последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`
+                   + ` · ${k.first ? `${ageText(k.first, Date.now())} (от первой фьючерсной сделки)` : "возраст счёта — после профиля (служба снимает раз в сутки)"}`} />
             {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>
               {arm === k.wallet ? "Точно удалить?" : "Удалить"}

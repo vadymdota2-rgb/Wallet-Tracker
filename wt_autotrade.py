@@ -688,7 +688,9 @@ def _profile(v: Any) -> dict[str, Any] | None:
             if isinstance(k, str) and _PERIOD.fullmatch(k)} if isinstance(v.get("portfolio"), dict) else {}
     fl = v.get("fills")
     fills: dict[str, Any] = fl if isinstance(fl, dict) else {}
-    return {"at": _i(v.get("at")), "perp": perp, "spot": _rows(v.get("spot"), "snnn"), "portfolio": port,
+    first = _i(v.get("first"))   # первая фьючерсная сделка, мс (служба: profile_first)
+    return {"at": _i(v.get("at")), **({"first": first} if first > 0 else {}),
+            "perp": perp, "spot": _rows(v.get("spot"), "snnn"), "portfolio": port,
             "fills": {**_nums(fills, ("n", "from", "to", "closes", "wins", "win_pct", "pnl", "fees", "volume", "liq")),
                       "coins": _rows(fills.get("coins"), "snn", 10)},
             "orders": [r for r in _rows(v.get("orders"), "ssnnnsb") if r[1] in ("buy", "sell")],
@@ -716,13 +718,7 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     sn = (st.get("hl_snap") or {}).get(wallet) if isinstance(st.get("hl_snap"), dict) else None
     snap = {"at": _i(sn.get("at")), "acct": _f(sn.get("acct")) or 0.0, "pos": _rows(sn.get("pos"), "snnnnbnnn")} \
         if isinstance(sn, dict) and _f(sn.get("at")) is not None else None
-    try:
-        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError):
-        got = None
-    traders = got.get("traders") if isinstance(got, dict) else None
-    profile = _profile(traders.get(wallet)) if isinstance(traders, dict) else None
+    profile = _profile(_traders(data_dir).get(wallet))
     trades, _stats, _curve = _history(d, int((now if now is not None else time.time()) * 1000))
     ours = [t for t in trades if t.get("wallet") == wallet]
     saved = next((k for k in kept(data_dir) if k["wallet"] == wallet), None)
@@ -776,24 +772,38 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     for w, t in sorted(added.items(), key=lambda kv: kv[1]):
         if w not in have and t > at and t > removed.get(w, -1):
             out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t})
-    last = _last_trades(data_dir)
-    return [{**r, "last": last[r["wallet"]]} if last.get(r["wallet"], 0) > 0 else r for r in out]
+    traders = _traders(data_dir)
+    last = _last_trades(data_dir, traders)
+    for r in out:
+        if last.get(r["wallet"], 0) > 0:
+            r["last"] = last[r["wallet"]]
+        p = traders.get(r["wallet"])
+        first = _i(p.get("first")) if isinstance(p, dict) else 0
+        if first > 0:   # первая фьючерсная сделка (правило владельца 06.12.2026: «сколько дней счёту»)
+            r["first"] = first
+    return out
 
 
-def _last_trades(data_dir: str) -> dict[str, int]:
+def _traders(data_dir: str) -> dict[str, Any]:
+    """Профили трейдеров с Hyperliquid (profiles.json, служба: раз в сутки) —
+    {кошелёк: профиль как есть}; нет файла или порча — пусто."""
+    try:
+        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    traders = got.get("traders") if isinstance(got, dict) else None
+    return traders if isinstance(traders, dict) else {}
+
+
+def _last_trades(data_dir: str, traders: dict[str, Any]) -> dict[str, int]:
     """Последняя сделка трейдера, мс (правило владельца 06.12.2026: «возле
     каждого сохранённого — его последняя сделка»): позднее из двух — служба
     увидела, что его позиции изменились (last_trades.json, по опросу
     Hyperliquid), и последняя сделка в его профиле (profiles.json, userFills
     раз в сутки)."""
     last = _kept_removed(data_dir, "last_trades.json")
-    try:
-        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
-            got = json.load(f)
-    except (OSError, ValueError):
-        got = None
-    traders = got.get("traders") if isinstance(got, dict) else None
-    for w, p in traders.items() if isinstance(traders, dict) else ():
+    for w, p in traders.items():
         fills = p.get("fills") if isinstance(p, dict) else None
         t = _i(fills.get("to")) if isinstance(fills, dict) else 0
         if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):

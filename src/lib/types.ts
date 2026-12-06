@@ -1215,6 +1215,8 @@ export interface AtKept {
   since: number;
   /** Его последняя сделка на Hyperliquid, мс (опрос службы и профиль); нет — не знаем. */
   last?: number;
+  /** Его первая фьючерсная сделка на Hyperliquid, мс (профиль службы, раз в сутки) — сколько дней счёту; нет — не знаем. */
+  first?: number;
 }
 
 /** Счёт друга: торговля по тем же правилам от его капитала; свой «Старт»/«Стоп». */
@@ -1310,6 +1312,8 @@ export interface AtPerp {
 /** Профиль трейдера с Hyperliquid — служба снимает раз в сутки (всё, что отдаёт Hyperliquid о кошельке). */
 export interface AtProfile {
   at: number;
+  /** Первая фьючерсная сделка, мс (история perpAllTime и последние сделки); нет — не знаем. */
+  first?: number;
   perp: { main?: AtPerp; xyz?: AtPerp };
   /** Спот: [монета, всего, в ордерах, вложено $]. */
   spot: [string, number, number, number][];
