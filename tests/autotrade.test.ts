@@ -176,7 +176,7 @@ test("пропуски за сутки — по убыванию, по-русс�
     "ключу OKX закрыт рынок — 7 · цена хуже 0,6 % от его входа — ждали — 2 · new_code — 1");
   assert.equal(skipsLine({}), "");
   assert.equal(skipsLine({ whale_out: 4 }), "трейдер уже закрыл позицию — 4");
-  assert.equal(skipsLine({ illiquid: 3 }), "неликвидная монета: оборот OKX за сутки меньше 10 млн $ — 3");
+  assert.equal(skipsLine({ illiquid: 3 }), "неликвидная монета: оборот OKX за сутки меньше 3 млн $ — 3");
   assert.equal(skipsLine({ net: 2 }), "OKX не ответил (сеть или перегрузка) — сигнал ждал повтора — 2");
 });
 
