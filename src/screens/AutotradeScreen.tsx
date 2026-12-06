@@ -16,7 +16,7 @@ import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
 import { autotradeAccount, autotradeKeptAdd, autotradeKeptBan, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
-import { lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
+import { agoText, lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
@@ -545,7 +545,8 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                  sub={(k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`
-                   + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")} />
+                   + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")}
+                 sub2={`последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`} />
             {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>
               {arm === k.wallet ? "Точно удалить?" : "Удалить"}

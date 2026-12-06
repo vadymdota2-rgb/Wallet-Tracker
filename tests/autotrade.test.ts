@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkAccountDetail, checkAutotrade, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { agoText, checkAccountDetail, checkAutotrade, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const GOOD = { ok: true, on: true, live: LIVE };
@@ -35,6 +35,8 @@ test("сохранённые трейдеры: годные — да; поля �
     assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, ...bad }] }), false, JSON.stringify(bad));
   }
   assert.equal(validAutotrade({ ...GOOD, kept: {} }), false);
+  assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, last: 5 }] }), "последняя сделка — число");
+  assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, last: "вчера" }] }), false);
   const leaders = LIVE["leaders"] as Record<string, unknown>;
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: 2 } } }));
   assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: "2" } } }), false);
@@ -117,6 +119,17 @@ test("круг опроса: пять трейдеров в минуту (12 с 
   assert.equal(lapText(4), "48 с круг");
   assert.equal(lapText(0), "0 с круг");
   assert.equal(lapText(-3), "0 с круг");
+});
+
+test("последняя сделка — сколько прошло: «2 дня назад», «1 д 2 ч назад»", () => {
+  const now = 10 * 86_400_000, M = 60_000, H = 60 * M, D = 24 * H;
+  for (const [ago, want] of [[0, "только что"], [-5 * M, "только что"], [59_999, "только что"], [M, "1 мин назад"],
+    [59 * M, "59 мин назад"], [H, "1 ч назад"], [23 * H + 59 * M, "23 ч назад"], [D, "1 день назад"],
+    [2 * D, "2 дня назад"], [5 * D, "5 дней назад"], [D + 2 * H, "1 д 2 ч назад"], [D + 2 * H + 30 * M, "1 д 2 ч назад"],
+    [21 * D, "21 день назад"], [22 * D, "22 дня назад"], [11 * D, "11 дней назад"], [12 * D, "12 дней назад"],
+    [14 * D, "14 дней назад"], [111 * D, "111 дней назад"]] as const) {
+    assert.equal(agoText(now - ago, now), want, String(ago));
+  }
 });
 
 test("короткое имя контракта", () => {

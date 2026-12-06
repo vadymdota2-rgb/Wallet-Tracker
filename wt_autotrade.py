@@ -736,7 +736,8 @@ _WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
 
 def _kept_removed(data_dir: str, name: str = "kept_removed.json") -> dict[str, int]:
     """Файл {кошелёк: когда мс}: удалённые владельцем (kept_removed.json),
-    добавленные им из отобранных (kept_added.json) или забаненные (kept_banned.json)."""
+    добавленные им из отобранных (kept_added.json), забаненные (kept_banned.json)
+    или последние сделки трейдеров (last_trades.json — пишет служба)."""
     try:
         with open(os.path.join(data_dir, name), encoding="utf-8") as f:
             got = json.load(f)
@@ -771,7 +772,29 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     for w, t in sorted(added.items(), key=lambda kv: kv[1]):
         if w not in have and t > at and t > removed.get(w, -1):
             out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t, "manual": True})
-    return out
+    last = _last_trades(data_dir)
+    return [{**r, "last": last[r["wallet"]]} if last.get(r["wallet"], 0) > 0 else r for r in out]
+
+
+def _last_trades(data_dir: str) -> dict[str, int]:
+    """Последняя сделка трейдера, мс (правило владельца 06.12.2026: «возле
+    каждого сохранённого — его последняя сделка»): позднее из двух — служба
+    увидела, что его позиции изменились (last_trades.json, по опросу
+    Hyperliquid), и последняя сделка в его профиле (profiles.json, userFills
+    раз в сутки)."""
+    last = _kept_removed(data_dir, "last_trades.json")
+    try:
+        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = None
+    traders = got.get("traders") if isinstance(got, dict) else None
+    for w, p in traders.items() if isinstance(traders, dict) else ():
+        fills = p.get("fills") if isinstance(p, dict) else None
+        t = _i(fills.get("to")) if isinstance(fills, dict) else 0
+        if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):
+            last[w] = t
+    return last
 
 
 def _stamp(data_dir: str, w: str, put: tuple[str, ...], drop: tuple[str, ...] = ()) -> str:

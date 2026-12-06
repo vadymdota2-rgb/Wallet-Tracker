@@ -103,7 +103,8 @@ const account = (v: unknown): boolean =>
   && nums(v, ["opens", "trades", "net"]) && str(v["error"]);
 
 const kept = (v: unknown): boolean =>
-  isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["manual"], bool);
+  isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["manual"], bool)
+  && opt(v["last"], num);
 
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
@@ -150,6 +151,25 @@ const RULE_HINTS: readonly (readonly [RegExp, string])[] = [
 export function ruleHint(name: string): string {
   const hit = RULE_HINTS.find(([re]) => re.test(name));
   return hit ? `${hit[1]} · ` : "";
+}
+
+/** «1 день», «2 дня», «5 дней»: число и слово по-русски. */
+const days = (n: number): string => {
+  const d = n % 10, h = n % 100;
+  return `${n} ${d === 1 && h !== 11 ? "день" : d >= 2 && d <= 4 && (h < 12 || h > 14) ? "дня" : "дней"}`;
+};
+
+/** Сколько прошло с момента at (мс) до now (правило владельца 06.12.2026:
+ *  «1 день назад», «2 дня назад», «1 д 2 ч»): «только что», «12 мин назад»,
+ *  «5 ч назад», «2 дня назад», «1 д 2 ч назад». Будущее (часы разошлись) — «только что». */
+export function agoText(at: number, now: number): string {
+  const min = Math.floor((now - at) / 60_000);
+  if (min < 1) return "только что";
+  if (min < 60) return `${min} мин назад`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} ч назад`;
+  const d = Math.floor(hours / 24), h = hours % 24;
+  return h ? `${d} д ${h} ч назад` : `${days(d)} назад`;
 }
 
 /** Запас до ликвидации: на сколько % цена должна пройти против позиции от

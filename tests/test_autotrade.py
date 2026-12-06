@@ -526,6 +526,25 @@ class ModuleFilesTest(unittest.TestCase):
         os.remove(os.path.join(self.data, "kept.json"))
         self.assertEqual(at.kept(self.data), [])
 
+    def test_kept_last_trade_from_service_and_profile(self):
+        """Последняя сделка сохранённого (06.12.2026): позднее из двух — опрос
+        службы (last_trades.json) и профиль Hyperliquid (fills.to); нет ни
+        того, ни другого — без поля; мусор — мимо."""
+        w, v, u = "0x" + "a" * 40, "0x" + "b" * 40, "0x" + "c" * 40
+        row = {"trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 5}
+        with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
+            json.dump({"at": 1, "kept": [{"wallet": x, **row} for x in (w, v, u)]}, f)
+        with open(os.path.join(self.data, "last_trades.json"), "w", encoding="utf-8") as f:
+            json.dump({w: 5000, v: 100, "../x": 9}, f)
+        with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
+            json.dump({"traders": {w: {"fills": {"to": 4000}}, v: {"fills": {"to": 7000}}, u: {"fills": "мусор"},
+                                   "../y": {"fills": {"to": 1}}}}, f)
+        got = {k["wallet"]: k.get("last") for k in at.kept(self.data)}
+        self.assertEqual(got, {w: 5000, v: 7000, u: None}, "позднее из двух; нет — без поля")
+        with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
+            f.write("[испорчен")
+        self.assertEqual(at.kept(self.data)[0]["last"], 5000, "профиль испорчен — по опросу службы")
+
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный
         кошелёк; виден сразу (служба пересчитает в течение минуты) — с пометкой
