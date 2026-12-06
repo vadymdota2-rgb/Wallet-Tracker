@@ -51,7 +51,8 @@ after(async () => {
 
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
   backtest?: Record<string, unknown>; running?: boolean; progress?: string; accounts?: Record<string, unknown>[];
-  timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>> }
+  timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>>;
+  trader?: Record<string, Record<string, unknown>> }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -92,6 +93,12 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
       return r.fulfill({ contentType: "application/json", body: reply() });
     });
   }
+  // Разворот трейдера (wt_autotrade.trader_detail): всё о нём по кошельку; нет — not_found.
+  await ctx.route(`${base}/api/owner/autotrade/trader?*`, (r) => {
+    const w = new URL(r.request().url()).searchParams.get("wallet") ?? "";
+    asked.push(`GET trader ${w}`);
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify(o.trader?.[w] ?? { ok: false, error: "not_found" }) });
+  });
   // Сохранённые трейдеры: удалить (wt_autotrade.kept_remove) — что прислали и ответ без него.
   await ctx.route(`${base}/api/owner/autotrade/kept/remove`, (r) => {
     const body = JSON.parse(r.request().postData() ?? "{}") as Record<string, string>;
@@ -397,6 +404,40 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByText("Закрываем лимитом", { exact: true }).waitFor();
     assert.ok(await screen.getByText(/трейдер вышел — копия в плюсе: бот закрывает позицию лимитом .* не исполнится за 20 с — остаток по рынку/).isVisible());
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("нажатие на трейдера на сутки — всё о нём: отбор, сейчас, профиль Hyperliquid, наши сделки", async () => {
+    const w = "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0";
+    const detail = {
+      ok: true, wallet: w, kept: null, ours: { trades: 0, wins: 0, net: 0 }, trades: [],
+      card: { trades: 14, wins: 14, pnl: 5230.5, hold_h: 6.5, first: (T - 20 * 86400) * 1000, days: 9, entries: 7, liq: 0,
+              plus: 5300, minus: 69.5, deps: 0, acct: 20000, roi: 26.2 },
+      now: { at: (T - 60) * 1000, acct: 21000, pos: [["BTC", 0.5, 100000, 10, 5000, false, 125.5, 91000, 50000]] },
+      profile: {
+        at: (T - 3600) * 1000, perp: { main: { acct: 21000, ntl: 50000, margin: 5000, withdrawable: 16000,
+          pos: [["BTC", 0.5, 100000, 50000, 125.5, 2.5, 91000, false, 10, 5000, -3.5]] } },
+        spot: [["HYPE", 10, 0, 300]], portfolio: { month: { acct: 21000, pnl: 4100, vlm: 900000 } },
+        fills: { n: 1500, from: (T - 40 * 86400) * 1000, to: (T - 600) * 1000, closes: 700, wins: 690, win_pct: 98.6, pnl: 7000,
+                 fees: 350, volume: 2.5e7, liq: 0, coins: [["BTC", 900, 5000]] },
+        orders: [["BTC", "sell", 0.5, 90000, 90500, "Stop Market", true]], stake: { delegated: 12.5, undelegated: 0, totalPendingWithdrawal: 0 },
+      },
+    };
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, trader: { [w]: detail } });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText(/нажмите — всё о нём/).first().click();
+    await screen.getByText(/Отбор: его сделки за 30 дней/).waitFor();
+    assert.ok(asked.includes(`GET trader ${w}`), "запрос — по кошельку");
+    for (const text of [w, /заходов 7 в 9 разных сутках/, /профит-фактор 76\.26/, /Сейчас на Hyperliquid/, /ликвидация 91/,
+                        /Профиль Hyperliquid \(снят/, /Фьючерсы \(основная площадка\)/, /HYPE 10, вложено \$300/, "Стейкинг HYPE",
+                        "Месяц", /1500 сделок/, /винрейт 98[,.]6/, /BTC 900/, /Открытые ордера и стопы: 1/, /Stop Market/,
+                        "С нами на вашем счёте"]) {
+      assert.ok(await screen.getByText(text).first().isVisible(), String(text));
+    }
+    await screen.getByText(/· скрыть/).first().click();
+    assert.equal(await screen.getByText(/Отбор: его сделки за 30 дней/).count(), 0, "второе нажатие — свернуть");
     assert.deepEqual(errors, []);
     await ctx.close();
   });

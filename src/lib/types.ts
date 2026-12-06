@@ -1387,6 +1387,52 @@ export interface AtAccountDetail {
   events: string[];
 }
 
+/** Счёт фьючерсов трейдера на площадке Hyperliquid (профиль раз в сутки). */
+export interface AtPerp {
+  acct?: number;
+  ntl?: number;
+  margin?: number;
+  withdrawable?: number;
+  /** [бумага, размер со знаком, вход, стоимость $, итог $, доходность маржи %, ликвидация, кросс ли, плечо, маржа $, фандинг с открытия $] */
+  pos: [string, number, number, number, number, number, number, boolean, number, number, number][];
+}
+
+/** Профиль трейдера с Hyperliquid — служба снимает раз в сутки (всё, что отдаёт Hyperliquid о кошельке). */
+export interface AtProfile {
+  at: number;
+  perp: { main?: AtPerp; xyz?: AtPerp };
+  /** Спот: [монета, всего, в ордерах, вложено $]. */
+  spot: [string, number, number, number][];
+  /** История счёта по периодам (day, week, month, allTime, perp…): капитал, итог, оборот. */
+  portfolio: Record<string, { acct?: number; pnl?: number; vlm?: number }>;
+  /** Последние сделки (до 2000): сколько, закрытий, в плюс, винрейт, итог, комиссии, оборот, ликвидаций; частые бумаги [бумага, сделок, итог]. */
+  fills: { n?: number; from?: number; to?: number; closes?: number; wins?: number; win_pct?: number; pnl?: number;
+    fees?: number; volume?: number; liq?: number; coins: [string, number, number][] };
+  /** Открытые ордера и стопы: [бумага, buy/sell, размер, цена, цена срабатывания, вид, только на закрытие]. */
+  orders: [string, string, number, number, number, string, boolean][];
+  /** Стейкинг HYPE: delegated, undelegated, totalPendingWithdrawal. */
+  stake: Record<string, number>;
+}
+
+/** Трейдер из отбора на сутки (его сделки за 30 дней в базе бота). */
+export interface AtTraderCard {
+  trades?: number; wins?: number; pnl?: number; hold_h?: number; first?: number; days?: number; entries?: number;
+  liq?: number; plus?: number; minus?: number; deps?: number; acct?: number; roi?: number;
+}
+
+/** Разворот трейдера во вкладке: отбор, снимок счёта из опроса, профиль Hyperliquid, наши сделки с ним. */
+export interface AtTraderDetail {
+  ok: true;
+  wallet: string;
+  card: AtTraderCard | null;
+  /** Снимок из опроса: когда, капитал, позиции [бумага, размер, вход, плечо, маржа, кросс ли, итог, ликвидация, стоимость]. */
+  now: { at: number; acct: number; pos: [string, number, number, number, number, boolean, number, number, number][] } | null;
+  profile: AtProfile | null;
+  kept: AtKept | null;
+  ours: { trades: number; wins: number; net: number };
+  trades: AtLiveTrade[];
+}
+
 /** Реальная торговля (служба whale-autotrade). */
 export interface AtLive {
   alive: boolean;

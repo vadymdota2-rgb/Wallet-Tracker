@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
+import { avgLeaders, checkAccountDetail, checkAutotrade, checkRun, checkTraderDetail, lapText, liqGap, ruleHint, shortInst, skipsLine, validAutotrade } from "../src/lib/autotrade.ts";
 
 const SUMMARY = JSON.parse(readFileSync(new URL("./fixtures/autotrade_summary.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const LIVE = JSON.parse(readFileSync(new URL("./fixtures/autotrade_live.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -208,4 +208,24 @@ test("ruleHint: у каждого правила воронки — поясне
   assert.equal(ruleHint("новое правило службы"), "");
   assert.equal(ruleHint("доливов в убыток не больше 3 в позиции"), "", "правило снято (06.12.2026)");
   assert.equal(ruleHint("все кошельки с закрытиями"), "");
+});
+
+test("checkTraderDetail: годный — как есть, отказ — с причиной, мусор — null", () => {
+  const good = {
+    ok: true, wallet: "0xa", card: { trades: 1, roi: 2 }, now: { at: 1, acct: 2, pos: [["BTC", 1, 2, 3, 4, false, 5, 6, 7]] },
+    profile: { at: 1, perp: { main: { acct: 1, pos: [["BTC", 1, 2, 3, 4, 5, 6, true, 7, 8, 9]] } }, spot: [["HYPE", 1, 0, 3]],
+               portfolio: { day: { pnl: 1 } }, fills: { n: 1, coins: [["BTC", 1, 2]] }, orders: [["BTC", "sell", 1, 2, 3, "Stop", true]],
+               stake: { delegated: 1 } },
+    kept: null, ours: { trades: 0, wins: 0, net: 0 }, trades: [],
+  };
+  assert.deepEqual(checkTraderDetail(good), good);
+  assert.deepEqual(checkTraderDetail({ ...good, card: null, now: null, profile: null }), { ...good, card: null, now: null, profile: null });
+  assert.deepEqual(checkTraderDetail({ ok: false, error: "not_found" }), { ok: false, error: "not_found" });
+  for (const bad of [null, 5, { ok: true }, { ...good, card: { trades: "1" } }, { ...good, now: { at: 1, acct: 2, pos: [["BTC"]] } },
+    { ...good, profile: { ...good.profile, spot: [["HYPE", "1", 0, 3]] } }, { ...good, profile: { ...good.profile, orders: [[1]] } },
+    { ...good, profile: { ...good.profile, perp: { main: { acct: "x", pos: [] } } } },
+    { ...good, profile: { ...good.profile, fills: { n: 1, coins: [["BTC"]] } } }, { ...good, ours: { trades: 0 } },
+    { ...good, kept: { wallet: 1 } }, { ...good, trades: [1] }]) {
+    assert.equal(checkTraderDetail(bad), null, JSON.stringify(bad).slice(0, 80));
+  }
 });

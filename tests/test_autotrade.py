@@ -113,6 +113,17 @@ class OwnerOnlyTest(unittest.TestCase):
             request("GET", "/api/owner/autotrade/account", OWNER)
             self.assertEqual(call.call_args.args, ("",), "без id — пустой (модуль ответит not_found)")
 
+    def test_trader_detail_only_for_owner(self):
+        """Разворот трейдера — только владельцу (чужим — 404 без вызова); кошелёк — из адреса."""
+        w = "0x" + "b" * 40
+        with mock.patch.object(api.autotrade, "trader_detail", return_value={"ok": True, "wallet": w}) as call:
+            code, body, _log = request("GET", f"/api/owner/autotrade/trader?wallet={w}", "123")
+            self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+            code, body, _log = request("GET", f"/api/owner/autotrade/trader?wallet={w}", OWNER)
+            self.assertEqual((code, body, call.call_args.args), (200, {"ok": True, "wallet": w}, (w,)))
+            request("GET", "/api/owner/autotrade/trader", OWNER)
+            self.assertEqual(call.call_args.args, ("",), "без кошелька — пустой (модуль ответит not_found)")
+
     def test_kept_remove_only_for_owner(self):
         """Удалить сохранённого трейдера — только владельцу (чужим — 404 без вызова)."""
         w = {"wallet": "0x" + "a" * 40}
@@ -747,3 +758,72 @@ class ModuleFilesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TraderDetailTest(unittest.TestCase):
+    """Разворот трейдера: из отбора, снимок опроса, профиль Hyperliquid раз в сутки,
+    сохранённый ли, наши сделки с ним — по договору с вкладкой, мусор — без него."""
+
+    W = "0x" + "c" * 40
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.data = self.tmp.name
+        os.makedirs(os.path.join(self.data, "live"))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def put(self, name, obj):
+        with open(os.path.join(self.data, name), "w", encoding="utf-8") as f:
+            f.write(obj if isinstance(obj, str) else json.dumps(obj))
+
+    def test_everything_about_the_trader(self):
+        card = {"wallet": self.W, "trades": 10, "wins": 10, "pnl": 50.0, "hold_h": 1.5, "first": 1, "days": 10,
+                "entries": 10, "liq": 0, "plus": 50.0, "minus": 0.0, "deps": 0, "acct": 200.0, "roi": 25.0}
+        self.put("live/state.json", {"leaders": {"top": [card, "мусор"]},
+                                     "hl_snap": {self.W: {"at": 5, "acct": 20000.0,
+                                                          "pos": [["BTC", 0.5, 1e5, 10.0, 5000.0, False, 12.5, 91000.0, 5e4],
+                                                                  ["мусор"]]}}})
+        prof = {"at": 7, "perp": {"main": {"acct": 1.0, "ntl": 2.0, "margin": 3.0, "withdrawable": 4.0,
+                                           "pos": [["BTC", 0.5, 1e5, 5e4, 125.5, 2.5, 91000.0, False, 10.0, 5000.0, -3.5]]},
+                                  "xyz": None, "evil": {}},
+                "spot": [["HYPE", 10.0, 1.0, 300.0], [1, 2]], "portfolio": {"day": {"acct": 110.0, "pnl": 10.0, "vlm": 5.0},
+                                                                         "не имя!": {}},
+                "fills": {"n": 3, "from": 1, "to": 3, "closes": 2, "wins": 1, "win_pct": 50.0, "pnl": 50.0, "fees": 5.0,
+                          "volume": 1.0, "liq": 1, "coins": [["BTC", 2, 100.0]]},
+                "orders": [["BTC", "sell", 0.5, 9e4, 90500.0, "Stop Market", True], ["BTC", "вверх", 1, 1, 1, "x", True]],
+                "stake": {"delegated": 12.5, "x": "мусор"}}
+        self.put("profiles.json", {"traders": {self.W: prof}})
+        with open(os.path.join(self.data, "live", "trades.jsonl"), "w", encoding="utf-8") as f:
+            for i, pnl in enumerate((3.0, -1.0)):
+                f.write(json.dumps({"coin": "BTC", "inst": "BTC-USDT-SWAP", "side": 1, "why": "трейдер вышел", "opened": i,
+                                    "closed": i + 1, "px_in": 1.0, "px_out": 1.0, "pnl": pnl, "wallet": self.W}) + "\n")
+        got = at.trader_detail(self.W, self.data, now=10)
+        self.assertEqual(got["card"], {k: v for k, v in card.items() if k != "wallet"})
+        self.assertEqual(got["now"], {"at": 5, "acct": 20000.0, "pos": [["BTC", 0.5, 1e5, 10.0, 5000.0, False, 12.5, 91000.0, 5e4]]})
+        p = got["profile"]
+        self.assertEqual(sorted(p["perp"]), ["main"], "xyz без ответа и чужая площадка — без них")
+        self.assertEqual((p["spot"], list(p["portfolio"]), p["orders"], p["stake"]),
+                         ([["HYPE", 10.0, 1.0, 300.0]], ["day"], [["BTC", "sell", 0.5, 9e4, 90500.0, "Stop Market", True]],
+                          {"delegated": 12.5}))
+        self.assertEqual((p["fills"]["win_pct"], p["fills"]["coins"]), (50.0, [["BTC", 2.0, 100.0]]))
+        self.assertEqual((got["ours"], len(got["trades"]), got["kept"]), ({"trades": 2, "wins": 1, "net": 2.0}, 2, None))
+
+    def test_not_found_and_garbage(self):
+        self.put("profiles.json", {"traders": {"0xнет": {"at": 1}}})
+        self.assertEqual(at.trader_detail("0xнет", self.data), {"ok": False, "error": "not_found"}, "не адрес — не ищем")
+        self.assertEqual(at.trader_detail(self.W, self.data), {"ok": False, "error": "not_found"}, "ничего о нём нет")
+        self.put("live/state.json", "[испорчен")
+        self.put("profiles.json", {"traders": {self.W: {"at": "вчера"}}})
+        self.assertEqual(at.trader_detail(self.W, self.data)["ok"], False, "испорченный профиль — как нет")
+        self.put("profiles.json", {"traders": {self.W: {"at": 1, "perp": "x", "portfolio": [], "fills": 5}}})
+        got = at.trader_detail(self.W, self.data)
+        self.assertEqual(got["profile"], {"at": 1, "perp": {}, "spot": [], "portfolio": {}, "fills": {"coins": []},
+                                          "orders": [], "stake": {}})
+        self.assertEqual((got["card"], got["now"]), (None, None))
+        self.put("live/state.json", {"leaders": "x", "hl_snap": {self.W: {"at": "x"}}})
+        self.assertIsNone(at.trader_detail(self.W, self.data)["now"])
+        self.put("kept.json", {"at": 1, "kept": [{"wallet": self.W, "trades": 4, "wins": 4, "pnl": 9.0, "accounts": 1, "since": 1}]})
+        self.put("profiles.json", "[")
+        self.assertEqual(at.trader_detail(self.W, self.data)["kept"]["trades"], 4, "сохранённый — уже есть что показать")

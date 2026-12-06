@@ -5,7 +5,7 @@
  * `?tg=<id>` здесь нет и быть не должно: сервер её больше не принимает, а
  * когда принимал — по одному номеру в адресе открывался чужой аккаунт.
  */
-import { checkAccountDetail, checkAutotrade, checkRun } from "./autotrade";
+import { checkAccountDetail, checkAutotrade, checkRun, checkTraderDetail } from "./autotrade";
 import { initData } from "./telegram";
 import { forget, peek, peekAny, remember } from "./memo";
 import { HALVING_TTL_MS, clockSkew, pickHalving, validHalving, type HalvingReply } from "./halving";
@@ -286,6 +286,9 @@ export const autotradeAccount = (op: "add" | "key" | "start" | "stop" | "remove"
 /** Разворот друга: статистика и история его сделок (только чтение). */
 export const fetchAutotradeAccount = (id: string) =>
   call<unknown>(`/api/owner/autotrade/account?id=${encodeURIComponent(id)}`).then(checkAccountDetail);
+/** Разворот трейдера: всё о нём — отбор, снимок счёта, профиль Hyperliquid раз в сутки, наши сделки (только чтение). */
+export const fetchAutotradeTrader = (wallet: string) =>
+  call<unknown>(`/api/owner/autotrade/trader?wallet=${encodeURIComponent(wallet)}`).then(checkTraderDetail);
 export const autotradeKeptRemove = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/remove", { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeRun = () =>

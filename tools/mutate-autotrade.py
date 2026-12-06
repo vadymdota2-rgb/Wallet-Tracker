@@ -14,6 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ('  && v.every((x, i) => (kinds[i] === "s" ? str(x) : kinds[i] === "b" ? bool(x) : num(x)));', '  ;', "трейдер: строки таблиц — по образцу"),
+    ('    && (r["profile"] === null || profile(r["profile"])) && (r["kept"] === null || kept(r["kept"]))', '    && (r["kept"] === null || kept(r["kept"]))', "трейдер: профиль — проверен"),
+    ('  return (r["card"] === null || numObj(r["card"]))', '  return true', "трейдер: из отбора — только числа"),
     ('  if (!isObj(r) || !bool(r["ok"]) || !opt(r["running"], bool) || !opt(r["started"], bool) || !opt(r["error"], str)) return null;',
      '  if (!isObj(r)) return null;', "пересчёт: ответ — только известные поля нужных типов"),
     ('nums(k, ["at", "wallets", "hot"])', 'nums(k, ["at", "wallets"])', "опрос: число трейдеров с копиями — число"),
@@ -79,6 +82,10 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ('    return [x for x in (_row(r, kinds) for r in _list(v)[:limit]) if x is not None]', '    return [_row(r, kinds) for r in _list(v)[:limit]]', "трейдер: мусорные строки — без них"),
+    ('"orders": [r for r in _rows(v.get("orders"), "ssnnnsb") if r[1] in ("buy", "sell")]', '"orders": _rows(v.get("orders"), "ssnnnsb")', "трейдер: сторона ордера — buy/sell"),
+    ('        if dex in ("main", "xyz") and isinstance(st, dict):', '        if isinstance(st, dict):', "трейдер: площадки — только main и xyz"),
+    ('    if not (isinstance(wallet, str) and _WALLET.fullmatch(wallet)):\n        return {"ok": False, "error": "not_found"}\n    d = os.path.join(data_dir, "live")', '    d = os.path.join(data_dir, "live")', "трейдер: кошелёк — только адрес"),
     ("    os.fchmod(fd, 0o600)   # временный", "    pass   # временный", "файлы модуля: временный от прежней записи — тоже 600"),
     ('"hot": max(0, _i(sc.get("hot")))', '"hot": _i(sc.get("hot"))', "опрос: трейдеров с копиями — не меньше 0"),
     ("    if liq is not None and liq > 0:", "    if liq is not None:", "ликвидация: ноль и минус — нет"),

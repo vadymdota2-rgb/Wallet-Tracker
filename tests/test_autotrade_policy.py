@@ -163,7 +163,7 @@ class ClientPolicyTest(unittest.TestCase):
         calls = re.findall(r'call<[^>]*>\(\s*[`"](/api/owner/autotrade[^`"]*)[`"][^;]*;', api, re.S)
         self.assertGreaterEqual(len(calls), 7)
         for m in re.finditer(r'call<[^>]*>\(\s*[`"](/api/owner/autotrade[^`"]*)[`"][^;]*;', api, re.S):
-            self.assertRegex(m.group(0), r"\.then\(check(Autotrade|AccountDetail|Run)\);$", m.group(1))
+            self.assertRegex(m.group(0), r"\.then\(check(Autotrade|AccountDetail|TraderDetail|Run)\);$", m.group(1))
         # Экранам — только через api.ts: своих запросов у вкладки нет.
         for path in CLIENT[1:]:
             self.assertNotRegex(strip_comments(read(path)), r"\bcall<", path)

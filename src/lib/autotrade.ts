@@ -8,7 +8,7 @@
  * (tests/fixtures/autotrade_*.json) и тест, который гоняет эту проверку
  * через Node на ответах сервера (tests/test_autotrade_contract.py).
  */
-import type { AtAccountDetail, AtLiveOpen, AutotradeReply } from "./types";
+import type { AtAccountDetail, AtLiveOpen, AtTraderDetail, AutotradeReply } from "./types";
 
 type Obj = Record<string, unknown>;
 
@@ -104,6 +104,32 @@ export function checkAccountDetail(r: unknown): AtAccountDetail | { ok: false; e
   return isObj(r) && r["ok"] === true && str(r["id"]) && liveStats(r["stats"]) && arr(r["equity_curve"], pair)
     && arr(r["trades"], liveTrade) && arr(r["opens"], liveOpen) && arr(r["events"], str)
     ? r as unknown as AtAccountDetail : null;
+}
+
+/** Строка таблицы по образцу: s — строка, n — число, b — да/нет. */
+const row = (kinds: string) => (v: unknown): boolean =>
+  Array.isArray(v) && v.length === kinds.length
+  && v.every((x, i) => (kinds[i] === "s" ? str(x) : kinds[i] === "b" ? bool(x) : num(x)));
+/** Объект только из чисел (поля — по желанию). */
+const numObj = (v: unknown): boolean => isObj(v) && Object.values(v).every(num);
+const perp = (v: unknown): boolean => isObj(v) && numObj({ ...v, pos: 0 }) && arr(v["pos"], row("snnnnnnbnnn"));
+const profile = (v: unknown): boolean =>
+  isObj(v) && num(v["at"]) && isObj(v["perp"]) && Object.values(v["perp"]).every(perp)
+  && arr(v["spot"], row("snnn")) && isObj(v["portfolio"]) && Object.values(v["portfolio"]).every(numObj)
+  && isObj(v["fills"]) && numObj({ ...v["fills"], coins: 0 }) && arr(v["fills"]["coins"], row("snn"))
+  && arr(v["orders"], row("ssnnnsb")) && numObj(v["stake"]);
+
+/** Разворот трейдера (/api/owner/autotrade/trader): годный — как есть; отказ с
+ *  причиной (ok: false, error) — как есть; мусор — null («нет связи»). */
+export function checkTraderDetail(r: unknown): AtTraderDetail | { ok: false; error: string } | null {
+  if (isObj(r) && r["ok"] === false && str(r["error"])) return { ok: false, error: r["error"] };
+  if (!(isObj(r) && r["ok"] === true && str(r["wallet"]))) return null;
+  const now = r["now"];
+  return (r["card"] === null || numObj(r["card"]))
+    && (now === null || (isObj(now) && num(now["at"]) && num(now["acct"]) && arr(now["pos"], row("snnnnbnnn"))))
+    && (r["profile"] === null || profile(r["profile"])) && (r["kept"] === null || kept(r["kept"]))
+    && isObj(r["ours"]) && nums(r["ours"], ["trades", "wins", "net"]) && arr(r["trades"], liveTrade)
+    ? r as unknown as AtTraderDetail : null;
 }
 
 /** Ответ годен для вкладки (ok: true) — каждое поле, которое она рисует, нужного типа. */

@@ -2,7 +2,7 @@
  * Общее для закрытых вкладок владельца «Автоторговля» и «Бэктест»:
  * частота обновления, короткий кошелёк, время, цена, PF и список трейдеров.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Action, Card, Empty, Row, SectionTitle } from "../components/ui";
 import { fetchAutotrade } from "../lib/api";
 import { LIQ_NEAR_PCT, liqGap } from "../lib/autotrade";
@@ -15,17 +15,21 @@ export const REFRESH_MS = 30_000;
 /** Кошелёк коротко: «0x1234567890…». */
 export const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
 
-/** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог. */
-export function Leaders({ title, rows }: { title: string; rows: AtLeader[] }) {
+/** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог; detail —
+ *  разворот трейдера по нажатию (всё о нём), нет — строки не нажимаются. */
+export function Leaders({ title, rows, detail }: { title: string; rows: AtLeader[]; detail?: (wallet: string) => ReactNode }) {
+  const [open, setOpen] = useState("");
   return (
     <>
       <SectionTitle>{title}</SectionTitle>
       <Card pad={false}>
-        {rows.length ? rows.slice(0, 15).map((w) => (
+        {rows.length ? rows.slice(0, 15).map((w) => [
           <Row key={w.wallet} title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`
-            + ` · самая долгая позиция ${w.hold_h} ч`}
-               value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"} />
-        )) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 98 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
+            + ` · самая долгая позиция ${w.hold_h} ч${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
+               value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"}
+               {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />,
+          detail && open === w.wallet ? <div key={`${w.wallet}:detail`}>{detail(w.wallet)}</div> : null,
+        ]) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 98 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
       </Card>
     </>
   );

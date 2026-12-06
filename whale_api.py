@@ -17066,6 +17066,11 @@ class Handler(BaseHTTPRequestHandler):
                 if _owner_or_404(self, self._user(qs), path):
                     self._json(200, autotrade.account_detail((qs.get("id", [""])[0] or "")[:16]))
                 return
+            if path == "/api/owner/autotrade/trader":
+                # Разворот трейдера: всё о нём — отбор, снимок счёта, профиль Hyperliquid, наши сделки (только чтение).
+                if _owner_or_404(self, self._user(qs), path):
+                    self._json(200, autotrade.trader_detail((qs.get("wallet", [""])[0] or "")[:64]))
+                return
             if path in ("/bootstrap", "/api/bootstrap", "/api/me"):
                 who = verify_init_data(self.headers.get("X-Telegram-Init-Data") or "")
                 chat = who["id"] if who else ""

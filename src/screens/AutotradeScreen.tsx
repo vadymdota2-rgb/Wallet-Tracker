@@ -15,12 +15,12 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount } from "../lib/api";
+import { autotradeAccount, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
 import { lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
-  AutotradeReply } from "../lib/types";
+  AtTraderDetail, AutotradeReply } from "../lib/types";
 import { useApp } from "../store/app";
 import { Leaders, LoadFailed, LostRow, deals, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
@@ -61,6 +61,95 @@ function OpenRow({ op }: { op: AtLiveOpen }) {
            + `${op.td === "isolated" ? " · изолированная" : op.td === "cross" ? " · кросс" : ""}`
            + ` · трейдер ${wal(op.wallet ?? "")}${op.exit_why ? ` · закрываем: ${op.exit_why}` : ""}`}
          value={op.upl !== undefined ? usd(op.upl, true) : "—"} tone={(op.upl ?? 0) >= 0 ? "up" : "dn"} />
+  );
+}
+
+/** Число из профиля трейдера: нет — «—». */
+const n2 = (v: number | undefined, f: (x: number) => string = String): string => (v === undefined ? "—" : f(v));
+const PERIODS: Record<string, string> = {
+  day: "Сутки", week: "Неделя", month: "Месяц", allTime: "Всё время",
+  perpDay: "Сутки, фьючерсы", perpWeek: "Неделя, фьючерсы", perpMonth: "Месяц, фьючерсы", perpAllTime: "Всё время, фьючерсы",
+};
+const DEXES: Record<string, string> = { main: "Фьючерсы (основная площадка)", xyz: "Акции и золото (xyz)" };
+
+/** Разворот трейдера (правило владельца 06.12.2026: «вся информация о трейдере»):
+ *  из отбора (его сделки за 30 дней в базе бота), сейчас (обычный опрос), профиль
+ *  Hyperliquid (служба снимает раз в сутки) и наши сделки с ним. */
+function TraderDetail({ wallet }: { wallet: string }) {
+  const [d, setD] = useState<AtTraderDetail | "load" | "err" | "gone">("load");
+  useEffect(() => {
+    let alive = true;
+    void fetchAutotradeTrader(wallet).then((r) => {
+      if (alive) setD(r === null ? "err" : r.ok ? r : "gone");
+    });
+    return () => { alive = false; };
+  }, [wallet]);
+  if (d === "load") return <Row title="Загружается…" />;
+  if (d === "err") return <Row title="Не загрузилось" tone="dn" sub="нет связи с сервером — откройте ещё раз" />;
+  if (d === "gone") return <Row title="О трейдере пока ничего нет" wrap sub="служба ещё не опросила его — откройте позже" />;
+  const c = d.card, p = d.profile, now = d.now;
+  const winPct = c && c.trades ? pct(100 * (c.wins ?? 0) / c.trades, 0, false) : "—";
+  return (
+    <div className="at-detail">
+      <Row title="Кошелёк" wrap sub={d.wallet} />
+      {c ? (
+        <Row title="Отбор: его сделки за 30 дней (база бота)" wrap value={n2(c.pnl, (x) => usd(x, true))} tone={(c.pnl ?? 0) >= 0 ? "up" : "dn"}
+             sub={`${n2(c.trades)} закрытий, в плюс ${n2(c.wins)} (винрейт ${winPct}); заходов ${n2(c.entries)} в ${n2(c.days)} разных сутках; `
+               + `ROI ${n2(c.roi, (x) => pct(x, 1))}; профит-фактор ${c.minus ? ((c.plus ?? 0) / c.minus).toFixed(2) : "∞"} `
+               + `(плюсы ${n2(c.plus, (x) => usd(x))}, минусы ${n2(c.minus, (x) => usd(x))}); самая долгая позиция ${n2(c.hold_h)} ч; `
+               + `ликвидаций ${n2(c.liq)}; пополнял счёт в убытке ${n2(c.deps)} раз; капитал на начале окна ${n2(c.acct, (x) => usd(x))}; `
+               + `первая сделка окна ${n2(c.first, when)}`} />
+      ) : null}
+      {now ? (
+        <>
+          <Row title={`Сейчас на Hyperliquid (опрос ${when(now.at)})`} value={usd(now.acct)}
+               sub={`капитал; позиций ${now.pos.length}`} />
+          {now.pos.map(([coin, sz, entry, lev, margin, cross, upl, liq, value]) => (
+            <Row key={`now:${coin}`} wrap title={`${coin} · ${sz > 0 ? "лонг" : "шорт"} ${Math.abs(sz)}`}
+                 sub={`вход ${price(entry)} · плечо ${lev}× ${cross ? "кросс" : "изолированная"} · маржа ${usd(margin)} · стоимость ${usd(value)}`
+                   + (liq > 0 ? ` · ликвидация ${price(liq)}` : "")}
+                 value={usd(upl, true)} tone={upl >= 0 ? "up" : "dn"} />
+          ))}
+        </>
+      ) : null}
+      {p ? (
+        <>
+          <Row title={`Профиль Hyperliquid (снят ${when(p.at)}, раз в сутки)`} wrap sub="всё, что Hyperliquid отдаёт о кошельке" />
+          {Object.entries(p.perp).map(([dex, st]) => (
+            <Row key={`perp:${dex}`} title={DEXES[dex] ?? dex} value={n2(st.acct, (x) => usd(x))} wrap
+                 sub={`позиций на ${n2(st.ntl, (x) => usd(x))} · маржа ${n2(st.margin, (x) => usd(x))} · можно вывести ${n2(st.withdrawable, (x) => usd(x))}`} />
+          ))}
+          <Row title="Спот" wrap sub={p.spot.length ? p.spot.map(([coin, total, hold, ntl]) =>
+            `${coin} ${total}${hold ? ` (в ордерах ${hold})` : ""}${ntl ? `, вложено ${usd(ntl)}` : ""}`).join(" · ") : "пусто"} />
+          {p.stake["delegated"] ? <Row title="Стейкинг HYPE" value={String(p.stake["delegated"])}
+                                       sub={`не в стейкинге ${n2(p.stake["undelegated"])} · выводится ${n2(p.stake["totalPendingWithdrawal"])}`} /> : null}
+          {Object.entries(p.portfolio).map(([k, x]) => (
+            <Row key={`port:${k}`} title={PERIODS[k] ?? k} value={n2(x.pnl, (v) => usd(v, true))} tone={(x.pnl ?? 0) >= 0 ? "up" : "dn"}
+                 sub={`итог за период · капитал ${n2(x.acct, (v) => usd(v))} · оборот ${n2(x.vlm, (v) => usd(v))}`} />
+          ))}
+          <Row title="Последние сделки на Hyperliquid" wrap value={n2(p.fills.pnl, (v) => usd(v, true))} tone={(p.fills.pnl ?? 0) >= 0 ? "up" : "dn"}
+               sub={`${n2(p.fills.n)} сделок (${n2(p.fills.from, when)} — ${n2(p.fills.to, when)}): закрытий ${n2(p.fills.closes)}, `
+                 + `в плюс ${n2(p.fills.wins)} (винрейт ${n2(p.fills.win_pct, (v) => pct(v, 1, false))}); комиссии ${n2(p.fills.fees, (v) => usd(v))}, `
+                 + `оборот ${n2(p.fills.volume, (v) => usd(v))}, ликвидаций ${n2(p.fills.liq)}`
+                 + (p.fills.coins.length ? `; чаще всего: ${p.fills.coins.map(([coin, k, pnl]) => `${coin} ${k} (${usd(pnl, true)})`).join(", ")}` : "")} />
+          {Object.values(p.perp).flatMap((st) => st.pos).map(([coin, sz, entry, value, upl, roe, liq, cross, lev, margin, fund]) => (
+            <Row key={`pos:${coin}`} wrap title={`${coin} · ${sz > 0 ? "лонг" : "шорт"} ${Math.abs(sz)}`}
+                 sub={`вход ${price(entry)} · стоимость ${usd(value)} · плечо ${lev}× ${cross ? "кросс" : "изолированная"} · маржа ${usd(margin)}`
+                   + ` · доходность маржи ${pct(roe, 1)}${liq > 0 ? ` · ликвидация ${price(liq)}` : ""} · фандинг ${usd(fund, true)}`}
+                 value={usd(upl, true)} tone={upl >= 0 ? "up" : "dn"} />
+          ))}
+          <Row title={`Открытые ордера и стопы: ${p.orders.length}`} wrap
+               sub={p.orders.length ? p.orders.map(([coin, s, sz, px, trig, kind, reduce]) =>
+                 `${coin} ${s === "buy" ? "покупка" : "продажа"} ${sz} · ${kind || "лимит"}${px ? ` · цена ${price(px)}` : ""}`
+                 + `${trig ? ` · срабатывание ${price(trig)}` : ""}${reduce ? " · только закрытие" : ""}`).join("; ") : "нет"} />
+        </>
+      ) : <Row title="Профиль Hyperliquid ещё не снят" wrap sub="служба снимает его раз в сутки, по одному трейдеру в минуту, пока модуль включён" />}
+      {d.kept ? <Row title="Сохранённый трейдер" wrap value={usd(d.kept.pnl, true)} tone={d.kept.pnl >= 0 ? "up" : "dn"}
+                     sub={`с нами ${d.kept.trades} сделок, в плюс ${d.kept.wins} (все счета)`} /> : null}
+      <Row title="С нами на вашем счёте" value={usd(d.ours.net, true)} tone={d.ours.net >= 0 ? "up" : "dn"}
+           sub={d.ours.trades ? `${d.ours.trades} сделок, в плюс ${d.ours.wins}` : "сделок с ним пока нет"} />
+      <TradeRows trades={d.trades} limit={10} />
+    </div>
   );
 }
 
@@ -182,7 +271,8 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
         ) : null}
       </Card>
 
-      {l.leaders ? <Leaders title={`Трейдеры на сутки: ${l.leaders.count} из ${l.leaders.wallets}`} rows={l.leaders.top} /> : null}
+      {l.leaders ? <Leaders title={`Трейдеры на сутки: ${l.leaders.count} из ${l.leaders.wallets}`} rows={l.leaders.top}
+                            detail={(w) => <TraderDetail wallet={w} />} /> : null}
       {l.leaders?.funnel?.steps.length ? (
         <>
           <SectionTitle>Отбор трейдеров по шагам</SectionTitle>

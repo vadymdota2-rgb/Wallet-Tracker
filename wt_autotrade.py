@@ -687,6 +687,98 @@ def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
     return status(data_dir)
 
 
+# ── трейдер целиком ─────────────────────────────────────────────────────────
+
+_CARD = ("trades", "wins", "pnl", "hold_h", "first", "days", "entries", "liq", "plus", "minus", "deps", "acct", "roi")
+_PERIOD = re.compile(r"[A-Za-z]{1,20}")
+
+
+def _row(r: Any, kinds: str) -> list[Any] | None:
+    """Строка таблицы из файла службы по образцу kinds (s — строка до 24
+    знаков, n — число, b — да/нет); не та длина или тип — None."""
+    if not (isinstance(r, list) and len(r) == len(kinds)):
+        return None
+    out: list[Any] = []
+    for v, k in zip(r, kinds, strict=True):
+        if k == "s" and isinstance(v, str):
+            out.append(v[:24])
+        elif k == "b" and isinstance(v, bool):
+            out.append(v)
+        elif k == "n" and _f(v) is not None:
+            out.append(_f(v))
+        else:
+            return None
+    return out
+
+
+def _rows(v: Any, kinds: str, limit: int = 30) -> list[list[Any]]:
+    return [x for x in (_row(r, kinds) for r in _list(v)[:limit]) if x is not None]
+
+
+def _nums(v: Any, keys: tuple[str, ...]) -> dict[str, float]:
+    """Числовые поля словаря из файла службы; мусор — без поля."""
+    d = v if isinstance(v, dict) else {}
+    return {k: x for k in keys if (x := _f(d.get(k))) is not None}
+
+
+def _profile(v: Any) -> dict[str, Any] | None:
+    """Профиль трейдера с Hyperliquid (служба: hl_profile, раз в сутки) — по
+    договору (types.ts AtProfile) или ничего."""
+    if not isinstance(v, dict) or _f(v.get("at")) is None:
+        return None
+    perp: dict[str, Any] = {}
+    for dex, st in (v.get("perp") or {}).items() if isinstance(v.get("perp"), dict) else ():
+        if dex in ("main", "xyz") and isinstance(st, dict):
+            perp[dex] = {**_nums(st, ("acct", "ntl", "margin", "withdrawable")), "pos": _rows(st.get("pos"), "snnnnnnbnnn")}
+    port = {k: _nums(x, ("acct", "pnl", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
+            if isinstance(k, str) and _PERIOD.fullmatch(k)} if isinstance(v.get("portfolio"), dict) else {}
+    fills = v.get("fills") if isinstance(v.get("fills"), dict) else {}
+    return {"at": _i(v.get("at")), "perp": perp, "spot": _rows(v.get("spot"), "snnn"), "portfolio": port,
+            "fills": {**_nums(fills, ("n", "from", "to", "closes", "wins", "win_pct", "pnl", "fees", "volume", "liq")),
+                      "coins": _rows(fills.get("coins"), "snn", 10)},
+            "orders": [r for r in _rows(v.get("orders"), "ssnnnsb") if r[1] in ("buy", "sell")],
+            "stake": _nums(v.get("stake"), ("delegated", "undelegated", "totalPendingWithdrawal"))}
+
+
+def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any]:
+    """Разворот трейдера во вкладке (правило владельца 06.12.2026: «вся
+    информация о трейдере»): из отбора на сутки (служба: trader_card в
+    leaders.top), снимок его счёта из опроса (hl_snap), профиль с Hyperliquid
+    раз в сутки (profiles.json), сохранённый ли, и наши сделки с ним на своём
+    счёте. Только чтение. Ничего о нём нет — not_found."""
+    if not (isinstance(wallet, str) and _WALLET.fullmatch(wallet)):
+        return {"ok": False, "error": "not_found"}
+    d = os.path.join(data_dir, "live")
+    try:
+        with open(os.path.join(d, "state.json"), encoding="utf-8") as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = None
+    st = st if isinstance(st, dict) else {}
+    lead = st.get("leaders") if isinstance(st.get("leaders"), dict) else {}
+    top = next((t for t in _list(lead.get("top")) if isinstance(t, dict) and t.get("wallet") == wallet), None)
+    card = _nums(top, _CARD) if top is not None else None
+    sn = (st.get("hl_snap") or {}).get(wallet) if isinstance(st.get("hl_snap"), dict) else None
+    snap = {"at": _i(sn.get("at")), "acct": _f(sn.get("acct")) or 0.0, "pos": _rows(sn.get("pos"), "snnnnbnnn")} \
+        if isinstance(sn, dict) and _f(sn.get("at")) is not None else None
+    try:
+        with open(os.path.join(data_dir, "profiles.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError):
+        got = None
+    traders = got.get("traders") if isinstance(got, dict) else None
+    profile = _profile(traders.get(wallet)) if isinstance(traders, dict) else None
+    trades, _stats, _curve = _history(d, int((now if now is not None else time.time()) * 1000))
+    ours = [t for t in trades if t.get("wallet") == wallet]
+    saved = next((k for k in kept(data_dir) if k["wallet"] == wallet), None)
+    if card is None and snap is None and profile is None and saved is None and not ours:
+        return {"ok": False, "error": "not_found"}
+    return {"ok": True, "wallet": wallet, "card": card, "now": snap, "profile": profile, "kept": saved,
+            "ours": {"trades": len(ours), "wins": sum(1 for t in ours if t["pnl"] > 0),
+                     "net": round(sum(float(t["pnl"]) for t in ours), 2)},
+            "trades": [{k: v for k, v in t.items() if k not in ("fee", "funding")} for t in ours[-20:]]}
+
+
 # ── сохранённые трейдеры ─────────────────────────────────────────────────────
 
 _WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
