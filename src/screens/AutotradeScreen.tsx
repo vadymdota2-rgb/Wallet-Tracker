@@ -128,9 +128,12 @@ function TraderDetail({ wallet }: { wallet: string }) {
             <Row key={`port:${k}`} title={PERIODS[k] ?? k} value={n2(x.pnl, (v) => usd(v, true))} tone={(x.pnl ?? 0) >= 0 ? "up" : "dn"}
                  sub={`итог за период · капитал ${n2(x.acct, (v) => usd(v))} · оборот ${n2(x.vlm, (v) => usd(v))}`} />
           ))}
-          <Row title="Последние сделки на Hyperliquid" wrap value={n2(p.fills.pnl, (v) => usd(v, true))} tone={(p.fills.pnl ?? 0) >= 0 ? "up" : "dn"}
-               sub={`${n2(p.fills.n)} сделок (${n2(p.fills.from, when)} — ${n2(p.fills.to, when)}): закрытий ${n2(p.fills.closes)}, `
-                 + `в плюс ${n2(p.fills.wins)} (винрейт ${n2(p.fills.win_pct, (v) => pct(v, 1, false))}); комиссии ${n2(p.fills.fees, (v) => usd(v))}, `
+          <Row title="Последние фьючерсные сделки на Hyperliquid" wrap value={n2(p.fills.pnl, (v) => usd(v, true))} tone={(p.fills.pnl ?? 0) >= 0 ? "up" : "dn"}
+               sub={`${n2(p.fills.n)} сделок (${n2(p.fills.from, when)} — ${n2(p.fills.to, when)}; спот не в счёт): закрытий ${n2(p.fills.closes)}, `
+                 + `в плюс ${n2(p.fills.wins)} (винрейт ${n2(p.fills.win_pct, (v) => pct(v, 1, false))})`
+                 + (p.fills.plus !== undefined && p.fills.minus !== undefined
+                   ? `; профит-фактор ${pf(p.fills.minus > 0 ? p.fills.plus / p.fills.minus : null)} (плюсы ${usd(p.fills.plus)}, минусы ${usd(p.fills.minus)})` : "")
+                 + `; комиссии ${n2(p.fills.fees, (v) => usd(v))}, `
                  + `оборот ${n2(p.fills.volume, (v) => usd(v))}, ликвидаций ${n2(p.fills.liq)}`
                  + (p.fills.coins.length ? `; чаще всего: ${p.fills.coins.map(([coin, k, pnl]) => `${coin} ${k} (${usd(pnl, true)})`).join(", ")}` : "")} />
           {Object.values(p.perp).flatMap((st) => st.pos).map(([coin, sz, entry, value, upl, roe, liq, cross, lev, margin, fund]) => (
@@ -535,16 +538,21 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
       <Card pad={false}>
         {list.length ? (
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
-               sub="бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь" />
+               sub={"бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь; "
+                 + "порядок — рейтинг по их фьючерсам на Hyperliquid: место по винрейту, по ROI за месяц и по профит-фактору, "
+                 + "итог — по среднему из трёх (спот не в счёт)"} />
         ) : (
           <Row title="Сохранённых пока нет — бот не входит" wrap
                sub="откройте кандидатов ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
         )}
         {list.map((k) => (
           <div key={k.wallet} className="at-acc">
-            <Row title={wal(k.wallet)} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
+            <Row title={`${k.perp ? `#${k.perp.place} · ` : ""}${wal(k.wallet)}`} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
                  onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
-                 sub={(k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
+                 sub={(k.perp ? `фьючерсы: винрейт ${pct(k.perp.wr, 1, false)} (${k.perp.closes} закрытий) · ROI за месяц `
+                   + `${k.perp.roi === null ? "—" : pct(k.perp.roi, 1)} · профит-фактор ${pf(k.perp.pf)} · `
+                   : "фьючерсы: рейтинг — после профиля (служба снимает раз в сутки) · ")
+                   + (k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`
                    + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")}

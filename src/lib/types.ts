@@ -1217,6 +1217,10 @@ export interface AtKept {
   last?: number;
   /** Его первая фьючерсная сделка на Hyperliquid, мс (профиль службы, раз в сутки) — сколько дней счёту; нет — не знаем. */
   first?: number;
+  /** Его фьючерсы на Hyperliquid (профиль службы) и место в рейтинге сохранённых (правило владельца
+   *  06.12.2026): закрытий, винрейт %, ROI % за месяц (null — капитала на начало месяца не было),
+   *  профит-фактор (null — минусов нет, ∞), место (по среднему месту из трёх). Нет — профиля ещё нет. */
+  perp?: { closes: number; wr: number; roi: number | null; pf: number | null; place: number };
 }
 
 /** Счёт друга: торговля по тем же правилам от его капитала; свой «Старт»/«Стоп». */
@@ -1318,9 +1322,9 @@ export interface AtProfile {
   /** Спот: [монета, всего, в ордерах, вложено $]. */
   spot: [string, number, number, number][];
   /** История счёта по периодам (day, week, month, allTime, perp…): капитал, итог, оборот. */
-  portfolio: Record<string, { acct?: number; pnl?: number; vlm?: number }>;
+  portfolio: Record<string, { acct?: number; pnl?: number; start?: number; vlm?: number }>;
   /** Последние сделки (до 2000): сколько, закрытий, в плюс, винрейт, итог, комиссии, оборот, ликвидаций; частые бумаги [бумага, сделок, итог]. */
-  fills: { n?: number; from?: number; to?: number; closes?: number; wins?: number; win_pct?: number; pnl?: number;
+  fills: { n?: number; from?: number; to?: number; closes?: number; wins?: number; win_pct?: number; pnl?: number; plus?: number; minus?: number;
     fees?: number; volume?: number; liq?: number; coins: [string, number, number][] };
   /** Открытые ордера и стопы: [бумага, buy/sell, размер, цена, цена срабатывания, вид, только на закрытие]. */
   orders: [string, string, number, number, number, string, boolean][];

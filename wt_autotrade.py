@@ -684,14 +684,14 @@ def _profile(v: Any) -> dict[str, Any] | None:
     for dex, st in (v.get("perp") or {}).items() if isinstance(v.get("perp"), dict) else ():
         if dex in ("main", "xyz") and isinstance(st, dict):
             perp[dex] = {**_nums(st, ("acct", "ntl", "margin", "withdrawable")), "pos": _rows(st.get("pos"), "snnnnnnbnnn")}
-    port = {k: _nums(x, ("acct", "pnl", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
+    port = {k: _nums(x, ("acct", "pnl", "start", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
             if isinstance(k, str) and _PERIOD.fullmatch(k)} if isinstance(v.get("portfolio"), dict) else {}
     fl = v.get("fills")
     fills: dict[str, Any] = fl if isinstance(fl, dict) else {}
     first = _i(v.get("first"))   # первая фьючерсная сделка, мс (служба: profile_first)
     return {"at": _i(v.get("at")), **({"first": first} if first > 0 else {}),
             "perp": perp, "spot": _rows(v.get("spot"), "snnn"), "portfolio": port,
-            "fills": {**_nums(fills, ("n", "from", "to", "closes", "wins", "win_pct", "pnl", "fees", "volume", "liq")),
+            "fills": {**_nums(fills, ("n", "from", "to", "closes", "wins", "win_pct", "pnl", "plus", "minus", "fees", "volume", "liq")),
                       "coins": _rows(fills.get("coins"), "snn", 10)},
             "orders": [r for r in _rows(v.get("orders"), "ssnnnsb") if r[1] in ("buy", "sell")],
             "stake": _nums(v.get("stake"), ("delegated", "undelegated", "totalPendingWithdrawal"))}
@@ -781,7 +781,54 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
         first = _i(p.get("first")) if isinstance(p, dict) else 0
         if first > 0:   # первая фьючерсная сделка (правило владельца 06.12.2026: «сколько дней счёту»)
             r["first"] = first
-    return out
+        st = _perp_stats(p)
+        if st is not None:
+            r["perp"] = st
+    return _rate(out)
+
+
+def _perp_stats(p: Any) -> dict[str, Any] | None:
+    """Фьючерсы трейдера по профилю службы (правило владельца 06.12.2026:
+    «рейтинг на основе его фьючерсов — винрейт, ROI и профит-фактор, спот не
+    интересует»): закрытий и винрейт % — по последним фьючерсным сделкам;
+    ROI % за месяц — итог фьючерсов за месяц от капитала фьючерсов на начало
+    месяца (perpMonth; капитала не было — None); профит-фактор — плюсы /
+    минусы (минусов нет — None: бесконечность). Профиля нет, он прежнего
+    вида (спот вперемешку, служба: PROFILE_V < 2) или закрытий нет — None."""
+    if not isinstance(p, dict) or _i(p.get("v")) < 2:
+        return None
+    fl = p.get("fills")
+    fl = fl if isinstance(fl, dict) else {}
+    closes, wins, plus, minus = (_f(fl.get(k)) for k in ("closes", "wins", "plus", "minus"))
+    if closes is None or wins is None or plus is None or minus is None or closes <= 0:
+        return None
+    port = p.get("portfolio")
+    month = port.get("perpMonth") if isinstance(port, dict) else None
+    month = month if isinstance(month, dict) else {}
+    pnl, start = _f(month.get("pnl")), _f(month.get("start"))
+    return {"closes": int(closes), "wr": round(100 * wins / closes, 1),
+            "roi": round(100 * pnl / start, 1) if pnl is not None and start is not None and start > 0 else None,
+            "pf": round(plus / minus, 2) if minus > 0 else None}
+
+
+def _rate_keys(s: dict[str, Any]) -> tuple[float, float, float]:
+    """Винрейт, ROI, профит-фактор для сравнения: ROI нет — ниже всех, профит-фактор без минусов — выше всех."""
+    return (float(s["wr"]), -math.inf if s["roi"] is None else float(s["roi"]), math.inf if s["pf"] is None else float(s["pf"]))
+
+
+def _rate(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Рейтинг сохранённых по фьючерсам (правило владельца 06.12.2026): место
+    по каждому из трёх — винрейт, ROI за месяц, профит-фактор (больше — выше;
+    ROI нет — ниже всех, профит-фактор без минусов — выше всех; равные —
+    одно место), итог — по среднему из трёх мест (при равном — выше винрейт,
+    потом ROI). Без фьючерсной статистики (профиля ещё нет) — после всех, без места."""
+    rated = [r for r in rows if "perp" in r]
+    val = {r["wallet"]: _rate_keys(r["perp"]) for r in rated}
+    score = {w: sum(1 + sum(o[j] > v[j] for o in val.values()) for j in range(3)) / 3 for w, v in val.items()}
+    rated.sort(key=lambda r: (score[r["wallet"]], -val[r["wallet"]][0], -val[r["wallet"]][1]))
+    for i, r in enumerate(rated, 1):
+        r["perp"]["place"] = i
+    return rated + [r for r in rows if "perp" not in r]
 
 
 def _traders(data_dir: str) -> dict[str, Any]:

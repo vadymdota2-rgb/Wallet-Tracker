@@ -15,7 +15,9 @@ EQUIV: set[str] = set()
 
 TS = [
     (' && opt(v["last"], num)\n', '\n', "сохранённые: последняя сделка — число"),
-    ('  && opt(v["first"], num);', ';', "сохранённые: первая фьючерсная сделка — число"),
+    ('  && opt(v["first"], num)\n', '\n', "сохранённые: первая фьючерсная сделка — число"),
+    ('  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "wr", "place"])', '  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "place"])', "рейтинг: винрейт — число"),
+    ('    && (p["pf"] === null || num(p["pf"])));', '    && true);', "рейтинг: профит-фактор — число или ∞"),
     ('isObj(v) && num(v["at"]) && opt(v["first"], num) && isObj(v["perp"])', 'isObj(v) && num(v["at"]) && isObj(v["perp"])', "профиль: первая фьючерсная сделка — число"),
     ('  if (min < 1) return "только что";', '  if (min < 0) return "только что";', 'последняя сделка: меньше минуты — «только что»'),
     ('  return d < 1 ? "счёту меньше дня"', '  return d < 0 ? "счёту меньше дня"', 'сколько дней счёту: меньше дня — так и пишем'),
@@ -158,6 +160,16 @@ PY = [
     ("_list(v.get(k))[:12]", "_list(v.get(k))", "отбор по шагам — не больше 12 строк"),
     ('"top": top, **({"funnel": funnel} if funnel is not None else {}),', '"top": top,', "отбор по шагам — во вкладку"),
     ('    if v.get("td") in ("isolated", "cross"):', '    if v.get("td"):', "позиция бота: режим маржи — только известный"),
+    ('    if not isinstance(p, dict) or _i(p.get("v")) < 2:', '    if not isinstance(p, dict):', "рейтинг: профиль прежнего вида (спот вперемешку) — без места"),
+    ('    if closes is None or wins is None or plus is None or minus is None or closes <= 0:', '    if closes is None or wins is None or plus is None or minus is None:', "рейтинг: закрытий нет — без места"),
+    ('if pnl is not None and start is not None and start > 0 else None', 'if pnl is not None and start is not None else None', "рейтинг: капитала на начало месяца не было — ROI нет"),
+    ('"pf": round(plus / minus, 2) if minus > 0 else None', '"pf": round(plus / max(minus, 1.0), 2)', "рейтинг: минусов нет — профит-фактор ∞"),
+    ('-math.inf if s["roi"] is None else float(s["roi"])', 'math.inf if s["roi"] is None else float(s["roi"])', "рейтинг: ROI нет — ниже всех"),
+    ('math.inf if s["pf"] is None else float(s["pf"]))', '-math.inf if s["pf"] is None else float(s["pf"]))', "рейтинг: профит-фактор ∞ — выше всех"),
+    ('    rated.sort(key=lambda r: (score[r["wallet"]], -val[r["wallet"]][0], -val[r["wallet"]][1]))', '    rated.sort(key=lambda r: score[r["wallet"]])', "рейтинг: равное место — выше винрейт"),
+    ('    rated.sort(key=lambda r: (score[r["wallet"]], -val[r["wallet"]][0], -val[r["wallet"]][1]))', '    rated.sort(key=lambda r: -val[r["wallet"]][0])', "рейтинг: по среднему месту из трёх, а не по винрейту"),
+    ('            r["perp"] = st', '            pass', "сохранённые: фьючерсы и место — во вкладку"),
+    ('"minus", "fees", "volume", "liq")),', '"fees", "volume", "liq")),', "профиль: плюсы и минусы — во вкладку"),
 ]
 
 def run(path: str, cmd: list[str], muts: list[tuple[str, str, str]]) -> list[str]:
