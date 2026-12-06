@@ -14,6 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    (' && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["manual"], bool);', ' && nums(v, ["trades", "wins", "pnl", "accounts", "since"]);', "сохранённые: пометка «ваш» — да/нет"),
     ('  && v.every((x, i) => (kinds[i] === "s" ? str(x) : kinds[i] === "b" ? bool(x) : num(x)));', '  ;', "трейдер: строки таблиц — по образцу"),
     ('    && (r["profile"] === null || profile(r["profile"])) && (r["kept"] === null || kept(r["kept"]))', '    && (r["kept"] === null || kept(r["kept"]))', "трейдер: профиль — проверен"),
     ('  return (r["card"] === null || numObj(r["card"]))', '  return true', "трейдер: из отбора — только числа"),
@@ -82,6 +83,9 @@ TS = [
      "опрос по кругу — по договору"),
 ]
 PY = [
+    ('        if w not in have and t > at and t > removed.get(w, -1):', '        if w not in have:', "сохранённые: добавленный — виден сразу, удалённый позже — нет"),
+    ('                        **({"manual": True} if r.get("manual") is True else {})})', '                        **({"manual": True} if r.get("manual") else {})})', "сохранённые: пометка — только true"),
+    ('        return {"ok": False, "error": "bad_wallet"}\n    with _reg_lock(data_dir):\n        added', '        pass\n    with _reg_lock(data_dir):\n        added', "сохранить: только годный кошелёк"),
     ('    return [x for x in (_row(r, kinds) for r in _list(v)[:limit]) if x is not None]', '    return [_row(r, kinds) for r in _list(v)[:limit]]', "трейдер: мусорные строки — без них"),
     ('"orders": [r for r in _rows(v.get("orders"), "ssnnnsb") if r[1] in ("buy", "sell")]', '"orders": _rows(v.get("orders"), "ssnnnsb")', "трейдер: сторона ордера — buy/sell"),
     ('        if dex in ("main", "xyz") and isinstance(st, dict):', '        if isinstance(st, dict):', "трейдер: площадки — только main и xyz"),
@@ -107,7 +111,7 @@ PY = [
     ("        shutil.rmtree(home, ignore_errors=True)", "        pass", "друг: удалён — ключ стёрт"),
     ("            _archive_trades(data_dir, home, str(acc))\n", "", "друг: удалён — его сделки в историю (сохранённые трейдеры)"),
     ("        if removed.get(r[\"wallet\"], -1) >= at:\n            continue", "        if False:\n            continue", "сохранённый: удалённый владельцем — сразу без него"),
-    ("    if not (isinstance(w, str) and _WALLET.fullmatch(w)):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "    if not isinstance(w, str):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}", "сохранённый: удалить — только годный кошелёк"),
+    ("    if not (isinstance(w, str) and _WALLET.fullmatch(w)):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}\n    with _reg_lock(data_dir):\n        removed", "    if not isinstance(w, str):\n        return {\"ok\": False, \"error\": \"bad_wallet\"}\n    with _reg_lock(data_dir):\n        removed", "сохранённый: удалить — только годный кошелёк"),
     ("    with _reg_lock(data_dir):\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "    with contextlib.nullcontext():\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "друг: новый ключ — под замком списка (не в удалённый счёт)"),

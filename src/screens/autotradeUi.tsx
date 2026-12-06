@@ -17,19 +17,27 @@ export const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…
 
 /** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог; detail —
  *  разворот трейдера по нажатию (всё о нём), нет — строки не нажимаются. */
-export function Leaders({ title, rows, detail }: { title: string; rows: AtLeader[]; detail?: (wallet: string) => ReactNode }) {
+export function Leaders({ title, rows, detail, saved, onSave }: {
+  title: string; rows: AtLeader[]; detail?: (wallet: string) => ReactNode;
+  /** Сохранённые (торгуем только с ними) и «Сохранить» — у отобранных во вкладке «Автоторговля». */
+  saved?: ReadonlySet<string>; onSave?: (wallet: string) => void;
+}) {
   const [open, setOpen] = useState("");
+  const shown = detail ? rows : rows.slice(0, 15);
   return (
     <>
       <SectionTitle>{title}</SectionTitle>
       <Card pad={false}>
-        {rows.length ? rows.slice(0, 15).map((w) => [
+        {rows.length ? shown.map((w) => [
           <Row key={w.wallet} title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`
-            + ` · самая долгая позиция ${w.hold_h} ч${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
+            + ` · самая долгая позиция ${w.hold_h} ч${saved?.has(w.wallet) ? " · сохранён — торгуем" : ""}`
+            + `${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
                value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"}
+               {...(onSave && !saved?.has(w.wallet)
+                 ? { action: <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action> } : {})}
                {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />,
           detail && open === w.wallet ? <div key={`${w.wallet}:detail`}>{detail(w.wallet)}</div> : null,
-        ]) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 98 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
+        ]) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 95 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
       </Card>
     </>
   );

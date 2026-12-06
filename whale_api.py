@@ -17526,7 +17526,8 @@ class Handler(BaseHTTPRequestHandler):
                         "/api/owner/autotrade/accounts/remove": lambda b: autotrade.account_remove(b),
                         "/api/owner/autotrade/accounts/start_all": lambda _b: autotrade.account_switch_all(True),
                         "/api/owner/autotrade/accounts/stop_all": lambda _b: autotrade.account_switch_all(False),
-                        # Сохранённый трейдер — удалить может только владелец, вручную.
+                        # Сохранённые трейдеры (торгуем только с ними) — добавить из отобранных и удалить — только владелец.
+                        "/api/owner/autotrade/kept/add": lambda b: autotrade.kept_add(b),
                         "/api/owner/autotrade/kept/remove": lambda b: autotrade.kept_remove(b)}.get(path)
             if acct_cmd:
                 if _owner_or_404(self, chat, path):

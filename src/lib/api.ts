@@ -289,6 +289,9 @@ export const fetchAutotradeAccount = (id: string) =>
 /** Разворот трейдера: всё о нём — отбор, снимок счёта, профиль Hyperliquid раз в сутки, наши сделки (только чтение). */
 export const fetchAutotradeTrader = (wallet: string) =>
   call<unknown>(`/api/owner/autotrade/trader?wallet=${encodeURIComponent(wallet)}`).then(checkTraderDetail);
+/** Сохранить трейдера из отобранных (только владелец): бот входит по его сигналам. */
+export const autotradeKeptAdd = (wallet: string) =>
+  call<AutotradeReply>("/api/owner/autotrade/kept/add", { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeKeptRemove = (wallet: string) =>
   call<AutotradeReply>("/api/owner/autotrade/kept/remove", { method: "POST", body: { wallet } }).then(checkAutotrade);
 export const autotradeRun = () =>

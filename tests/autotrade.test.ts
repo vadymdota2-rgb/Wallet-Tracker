@@ -225,7 +225,8 @@ test("checkTraderDetail: годный — как есть, отказ — с п�
     { ...good, profile: { ...good.profile, spot: [["HYPE", "1", 0, 3]] } }, { ...good, profile: { ...good.profile, orders: [[1]] } },
     { ...good, profile: { ...good.profile, perp: { main: { acct: "x", pos: [] } } } },
     { ...good, profile: { ...good.profile, fills: { n: 1, coins: [["BTC"]] } } }, { ...good, ours: { trades: 0 } },
-    { ...good, kept: { wallet: 1 } }, { ...good, trades: [1] }]) {
+    { ...good, kept: { wallet: 1 } }, { ...good, kept: { wallet: "0xa", trades: 1, wins: 1, pnl: 1, accounts: 1, since: 1, manual: "да" } },
+    { ...good, trades: [1] }]) {
     assert.equal(checkTraderDetail(bad), null, JSON.stringify(bad).slice(0, 80));
   }
 });

@@ -208,7 +208,7 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     if any(x is None for x in head.values()):
         return None
     top = []
-    for w in _list(v.get("top"))[:30]:
+    for w in _list(v.get("top"))[:100]:   # отобранные — кандидаты, до 100 (служба: TOP_MAX)
         if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
             continue
         # Сделок, в плюс, итог $, самая долгая его позиция за 30 дней, ч; мусор — без строки.
@@ -785,9 +785,11 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
 _WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
 
 
-def _kept_removed(data_dir: str) -> dict[str, int]:
+def _kept_removed(data_dir: str, name: str = "kept_removed.json") -> dict[str, int]:
+    """Файл {кошелёк: когда мс}: удалённые владельцем (kept_removed.json) или
+    добавленные им из отобранных (kept_added.json)."""
     try:
-        with open(os.path.join(data_dir, "kept_removed.json"), encoding="utf-8") as f:
+        with open(os.path.join(data_dir, name), encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
         return {}
@@ -802,10 +804,9 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
         with open(os.path.join(data_dir, "kept.json"), encoding="utf-8") as f:
             got = json.load(f)
     except (OSError, ValueError):
-        return []
-    if not isinstance(got, dict):
-        return []
-    at, removed = _i(got.get("at")), _kept_removed(data_dir)
+        got = {}   # служба ещё не считала — добавленные владельцем всё равно видны
+    got = got if isinstance(got, dict) else {}
+    at, removed, added = _i(got.get("at")), _kept_removed(data_dir), _kept_removed(data_dir, "kept_added.json")
     out = []
     for r in _list(got.get("kept"))[:200]:
         if not (isinstance(r, dict) and isinstance(r.get("wallet"), str) and _WALLET.fullmatch(r["wallet"])):
@@ -814,13 +815,39 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
             continue   # владелец удалил — служба пересчитает список в течение минуты
         nums = {k: _f(r.get(k)) for k in ("trades", "wins", "pnl", "accounts", "since")}
         if all(x is not None for x in nums.values()):
-            out.append({"wallet": r["wallet"], **{k: (round(x, 2) if k == "pnl" else int(x)) for k, x in nums.items() if x is not None}})
+            out.append({"wallet": r["wallet"], **{k: (round(x, 2) if k == "pnl" else int(x)) for k, x in nums.items() if x is not None},
+                        **({"manual": True} if r.get("manual") is True else {})})
+    # Добавлен владельцем после расчёта службы — уже сохранён (служба пересчитает в течение минуты).
+    have = {r["wallet"] for r in out}
+    for w, t in sorted(added.items(), key=lambda kv: kv[1]):
+        if w not in have and t > at and t > removed.get(w, -1):
+            out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t, "manual": True})
     return out
 
 
+def kept_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """Сохранить трейдера из отобранных (правило владельца 06.12.2026: «торгуем
+    только с сохранёнными, добавлять — из отфильтрованных»): с этой минуты бот
+    входит по его сигналам."""
+    w = body.get("wallet")
+    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+        return {"ok": False, "error": "bad_wallet"}
+    with _reg_lock(data_dir):
+        added = _kept_removed(data_dir, "kept_added.json")
+        added[w] = int(time.time() * 1000)
+        try:
+            _write_json(os.path.join(data_dir, "kept_added.json"), added)
+        except OSError as e:
+            print(f"[AUTO] сохранённый трейдер: не записать в {data_dir}: {e.strerror or e}", flush=True)
+            return {"ok": False, "error": "no_write"}
+    print(f"[AUTO] трейдер {w[:10]}… сохранён (владелец)", flush=True)
+    return status(data_dir)
+
+
 def kept_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """Удалить сохранённого трейдера (только владелец, вручную): дальше его
-    отбирают фильтры; снова сохранённым он станет только по новым сделкам."""
+    """Удалить сохранённого трейдера (только владелец, вручную): бот с ним
+    больше не торгует; снова сохранённым он станет, если владелец добавит
+    его или у нас с ним будет больше 3 новых сделок в плюс."""
     w = body.get("wallet")
     if not (isinstance(w, str) and _WALLET.fullmatch(w)):
         return {"ok": False, "error": "bad_wallet"}

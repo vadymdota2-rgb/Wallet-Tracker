@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
+import { autotradeAccount, autotradeKeptAdd, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
 import { lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
@@ -193,7 +193,7 @@ function FriendDetail({ id, stamp }: { id: string; stamp: string }) {
   );
 }
 
-function Live({ l, on }: { l: AtLive; on: boolean }) {
+function Live({ l, on, saved, onSave }: { l: AtLive; on: boolean; saved: ReadonlySet<string>; onSave: (w: string) => void }) {
   const s = l.stats;
   const opens = l.opens;
   const mine = new Set(opens.map((o) => o.inst));
@@ -208,9 +208,9 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
              sub={l.alive ? `на связи ${when(l.heartbeat)}${on ? "" : " · «Старт» — чтобы входил в сделки"}`
                : `последний сигнал жизни ${when(l.heartbeat)} — служба whale-autotrade не работает`} />
         {l.leaders ? (
-          <Row title="Трейдеров для копирования" value={String(l.leaders.count)} tone={l.leaders.count > 0 ? "up" : "dn"} wrap
-               sub={`винрейт от 98 %, ROI за 30 дней от 10 %, 5–200 сделок за 30 дней, торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, каждая позиция закрыта полностью в течение 14 дней — из ${l.leaders.wallets} трейдеров с закрытиями; список — раз в сутки`
-                 + (l.leaders.kept ? `; плюс сохранённых (мимо фильтров) — ${l.leaders.kept}` : "")} />
+          <Row title="Отобрано фильтром (кандидаты)" value={String(l.leaders.count)} tone={l.leaders.count > 0 ? "up" : "dn"} wrap
+               sub={`винрейт от 95 %, ROI за 30 дней от 10 %, 5–200 сделок за 30 дней, торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, каждая позиция закрыта полностью в течение 14 дней — из ${l.leaders.wallets} трейдеров с закрытиями; список — раз в сутки`
+                 + `; торгуем только с сохранёнными — ${l.leaders.kept ?? 0}: лучших из отобранных сохраняете вы`} />
         ) : null}
         {l.scan ? (
           <Row title="Опрос отобранных" value={lapText(l.scan.wallets)} wrap {...(l.scan.ok ? {} : { tone: "dn" as const })}
@@ -225,7 +225,7 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
                sub={`${l.key_problem}. Сигналы есть — дело в правах ключа; бумаги не исключаются, бот проверяет снова раз в 30 минут.`} />
         ) : null}
         <Row title="Капитал счёта" value={l.equity != null ? usd(l.equity) : "—"}
-             sub={"копирование трейдеров: винрейт от 98 %, ROI за 30 дней от 10 % (5–200 сделок за 30 дней; не «залётные» — торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), каждую позицию закрывают полностью в течение 14 дней; список — раз в сутки; сохранённые (больше 3 сделок в плюс с нами) — всегда, мимо фильтров; "
+             sub={"копирование трейдеров: торгуем только с сохранёнными (их выбираете вы из отобранных фильтром); фильтр: винрейт от 95 %, ROI за 30 дней от 10 % (5–200 сделок за 30 дней; не «залётные» — торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), каждую позицию закрывают полностью в течение 14 дней; список — раз в сутки; больше 3 сделок в плюс с нами — сохранён и так; "
                + "сигналы — только с Hyperliquid: отобранные опрашиваются по кругу, пять в минуту (база бота — только для отбора трейдеров и бэктеста); три стойла по трети капитала, одно — на трейдера, по одной позиции на бумагу: трейдер открыл позицию — бот занимает свободное стойло (его следующие позиции — в том же стойле, вместе не больше стойла) и входит в ту же сторону рыночным ордером, когда цена не хуже 0,6 % от его цены входа (цена хуже — ждём до 10 минут за всеми трейдерами сразу); неликвидную крипту не берём — оборот монеты на OKX за сутки от 3 млн $, а вход по рынку — не больше 0,1 % этого оборота (больше — урезаем; акции и золото xyz — без этого правила); для сигнала стойло — как весь депозит: маржа — как у него: изолированная — та же доля стойла, какую он вложил в позицию от своего капитала, но не больше половины стойла, плечо — его, но не выше 5× (он доложил маржу в позицию — докладываем и мы, до половины стойла); кросс — и у нас кросс, а весь его капитал — половина стойла (вторая — запас против ликвидации; позиция — половина стойла × его позиция / его капитал, не больше 5 стойл; ликвидацию держит весь счёт); последняя его сделка в стойле закрылась — стойло свободно; держим, сколько держит он (выхода по времени нет); "
                + "дальше — как он: долил — доливаем в его пропорции, пока маржа позиции меньше половины её стойла (дальше не усредняем), закрыл часть — закрываем ту же долю; доливы и частичные закрытия — лимитным ордером по своей стороне стакана (комиссия мейкера меньше), не исполнился за 20 секунд — переставляем по новой цене, пока не исполнится; закрыл 90 % позиции и больше — закрываем всё (копия в плюсе — сначала лимитом по своей стороне стакана до 20 с, остаток и копия в минусе — по рынку); зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет; стоп-кран: убыток всех кросс-копий трейдера больше половины стойла + 10 % (столько дала бы его полная ликвидация) — зеркало сломано, закрываем их по рынку; трейдер выпал из отбора, а его копия у счёта открыта — ведём её до конца, а его новые позиции берём в то же стойло, пока она открыта"} />
       </Card>
@@ -271,7 +271,8 @@ function Live({ l, on }: { l: AtLive; on: boolean }) {
         ) : null}
       </Card>
 
-      {l.leaders ? <Leaders title={`Трейдеры на сутки: ${l.leaders.count} из ${l.leaders.wallets}`} rows={l.leaders.top}
+      {l.leaders ? <Leaders title={`Отобраны фильтром на сутки: ${l.leaders.count} из ${l.leaders.wallets} — сохраните лучших`}
+                            rows={l.leaders.top} saved={saved} onSave={onSave}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
       {l.leaders?.funnel?.steps.length ? (
         <>
@@ -490,10 +491,12 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
   );
 }
 
-/** Сохранённые трейдеры (правило владельца 03.12.2026): больше 3 сделок в плюс с нами —
- *  навсегда, мимо фильтров; наша статистика с каждым; удалить — только владелец, вручную. */
+/** Сохранённые трейдеры — торгуем только с ними (правило владельца 06.12.2026): владелец
+ *  сохраняет лучших из отобранных и удаляет; больше 3 сделок в плюс с нами — сохранён и
+ *  так (03.12.2026); у каждого — всё о нём (разворот). */
 function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) => void }) {
   const [arm, setArm] = useState("");
+  const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!arm) return;
@@ -514,26 +517,30 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
         return;
       }
       onReply(r);
-      toast("Трейдер удалён из сохранённых — дальше его отбирают фильтры");
+      toast("Трейдер удалён из сохранённых — бот с ним больше не торгует");
     });
   };
   const total = list.reduce((x, k) => x + k.pnl, 0);
   return (
     <>
-      <SectionTitle>Сохранённые трейдеры</SectionTitle>
+      <SectionTitle>Сохранённые трейдеры — торгуем только с ними</SectionTitle>
       <Card pad={false}>
         {list.length ? (
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
-               sub="больше 3 сделок в плюс с нами — копируем всегда, фильтры их не убирают; удалить — только вручную" />
+               sub="бот входит только по их сигналам; добавить — «В сохранённые» у отобранных ниже, удалить — здесь" />
         ) : (
-          <Row title="Сохранённых пока нет" wrap
-               sub="трейдер, с которым у счёта будет больше 3 сделок в плюс, сохранится здесь навсегда — мимо фильтров" />
+          <Row title="Сохранённых пока нет — бот не входит" wrap
+               sub="откройте отобранных фильтром ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
         )}
         {list.map((k) => (
           <div key={k.wallet} className="at-acc">
             <Row title={wal(k.wallet)} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
-                 sub={`${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
-                   + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"} · с ${when(k.since)}`} />
+                 onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
+                 sub={(k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
+                   + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
+                   + ` · ${k.manual ? "сохранён вами" : "больше 3 сделок в плюс с нами"} · с ${when(k.since)}`
+                   + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")} />
+            {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>
               {arm === k.wallet ? "Точно удалить?" : "Удалить"}
             </Action>
@@ -547,6 +554,17 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
 /** Вкладка: кнопки «Старт»/«Стоп» и пересчёт, реальная торговля, бэктест. */
 export function AutotradeScreen() {
   const { st, set: setSt, failed, lost, retry } = useAutotrade();
+  // Сохранить трейдера из отобранных: с этой минуты бот входит по его сигналам.
+  const save = (w: string) => {
+    void autotradeKeptAdd(w).then((r) => {
+      if (!r?.ok) {
+        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может сохранить" : "Нет связи с сервером", "err");
+        return;
+      }
+      setSt(r);
+      toast("Трейдер сохранён — бот входит по его сигналам");
+    });
+  };
 
   const [busy, setBusy] = useState(false);
   const flip = (on: boolean) => {
@@ -591,7 +609,7 @@ export function AutotradeScreen() {
 
       {st.live ? <Kept list={st.kept ?? []} onReply={setSt} /> : null}
 
-      {st.live ? <Live l={st.live} on={st.on} /> : null}
+      {st.live ? <Live l={st.live} on={st.on} saved={new Set((st.kept ?? []).map((k) => k.wallet))} onSave={save} /> : null}
 
     </Frame>
   );
