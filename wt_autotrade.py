@@ -208,7 +208,8 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     if any(x is None for x in head.values()):
         return None
     top = []
-    for w in _list(v.get("top"))[:100]:   # отобранные — кандидаты, до 100 (служба: TOP_MAX)
+    # Кандидаты — до 100 (служба: TOP_MAX) и сверх них сохранённые из отбора (до 200, как kept).
+    for w in _list(v.get("top"))[:300]:
         if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
             continue
         # Сделок, в плюс, итог $, самая долгая его позиция за 30 дней, ч; мусор — без строки.

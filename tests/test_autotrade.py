@@ -650,6 +650,13 @@ class ModuleFilesTest(unittest.TestCase):
             with mock.patch.object(at, "_write_json", side_effect=OSError(28, "нет места")):
                 self.assertEqual(at.kept_unban({"wallet": w}, self.data), {"ok": False, "error": "no_write"})
 
+    def test_leaders_top_candidates_and_saved_up_to_300(self):
+        """Отобранные во вкладку: кандидаты (до 100) и сверх них сохранённые — до 300 строк."""
+        row = {"trades": 5, "wins": 5, "pnl": 1.0, "hold_h": 1.0}
+        got = at._leaders({"day": 1, "count": 400, "wallets": 900,
+                           "top": [{"wallet": f"0x{i:040x}", **row} for i in range(400)]})
+        self.assertEqual(len(got["top"]) if got else 0, 300)
+
     def test_friend_key_only_to_a_live_service(self):
         """Служба не работает (или без ключа хранилища) — ключ не принимаем: во
         входящем он лежал бы открытым, пока её нет; ничего не записано."""

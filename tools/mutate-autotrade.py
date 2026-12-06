@@ -95,6 +95,7 @@ PY = [
     ('                    del got[w]', '                    pass', "снять бан: убрать из файла"),
     ('            return str(e.strerror or e)', '            return ""', "списки владельца: не записалось — no_write"),
     ('        lead["top"] = [t for t in lead["top"] if t["wallet"] not in gone]', '        lead["top"] = lead["top"]', "бан: из отобранных во вкладке — сразу"),
+    ('    for w in _list(v.get("top"))[:300]:', '    for w in _list(v.get("top"))[:100]:', "отобранные: кандидаты и сверх них сохранённые — до 300"),
     ('                                                     key=lambda kv: -kv[1])][:1000]', '                                                     key=lambda kv: kv[1])][:1000]', "бан: новые — первыми"),
     ('            **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {})}', '            **({"kept": int(kept)} if kept is not None else {})}', "бан: сколько забанено — во вкладку"),
     ('    return [x for x in (_row(r, kinds) for r in _list(v)[:limit]) if x is not None]', '    return [_row(r, kinds) for r in _list(v)[:limit]]', "трейдер: мусорные строки — без них"),
