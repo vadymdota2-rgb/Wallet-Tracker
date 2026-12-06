@@ -280,7 +280,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — мы так же: лимитом по стакану/).isVisible());
     assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет; стоп-кран: убыток всех кросс-копий трейдера больше половины стойла \+ 10 % \(столько дала бы его полная ликвидация\) — зеркало сломано, закрываем их по рынку; трейдер выпал из отбора, а его копия у счёта открыта — ведём её до конца, а его новые позиции берём в то же стойло, пока она открыта/).isVisible());
     // Трейдеры на сутки.
-    assert.ok(await screen.getByText("Отобраны фильтром на сутки: 2 из 840 — сохраните лучших").isVisible());
+    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 2 из 840").isVisible());
     // Отбор по шагам — какое правило сколько отсеяло.
     assert.ok(await screen.getByText("Отбор трейдеров по шагам").isVisible());
     assert.ok(await screen.getByText("винрейт от 95 %", { exact: true }).isVisible());
@@ -613,7 +613,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
-  test("сохранить из отобранных — бот торгует только с ними; у сохранённого — всё о нём", async () => {
+  test("сохранить из кандидатов — уходит в свой список сохранённых; у сохранённого — всё о нём", async () => {
     const w = "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0";
     const detail = { ok: true, wallet: w, card: { trades: 14, wins: 14, pnl: 5230.5 }, now: null, profile: null, kept: null,
                      ours: { trades: 0, wins: 0, net: 0 }, trades: [] };
@@ -624,7 +624,13 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByRole("button", { name: "В сохранённые" }).first().click();
     await screen.getByText(/сделок с нами пока нет · сохранён с/).waitFor();
     assert.ok(asked.includes(`POST kept/add {"wallet":"${w}"}`), asked.join("\n"));
-    assert.ok(await screen.getByText(/сохранён — торгуем/).first().isVisible(), "у отобранного — пометка, кнопки нет");
+    assert.equal(await screen.locator(".at-cand", { hasText: "0xb1c2d3e4…" }).count(), 0, "сохранённый — не в кандидатах");
+    assert.equal(await screen.locator(".at-cand").count(), 1);
+    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 1 из 840").isVisible());
+    assert.ok(await screen.getByText(/из отобранных уже в сохранённых 1 — они в своём списке/).isVisible());
+    await screen.getByRole("button", { name: "В сохранённые" }).click();
+    await screen.getByText("Новых кандидатов нет — все отобранные уже в сохранённых").waitFor();
+    assert.equal(await screen.getByText("Сохранено: 2").count(), 1);
     const row = screen.locator(".at-acc", { hasText: "0xb1c2d3e4…" });
     await row.getByText(/сделок с нами пока нет · сохранён с/).click();
     await row.getByText(/Отбор: его сделки за 30 дней/).waitFor();

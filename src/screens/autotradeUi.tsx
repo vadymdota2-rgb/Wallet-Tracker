@@ -17,10 +17,12 @@ export const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…
 
 /** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог; detail —
  *  разворот трейдера по нажатию (всё о нём), нет — строки не нажимаются. */
-export function Leaders({ title, rows, detail, saved, onSave, onBan }: {
+export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
   title: string; rows: AtLeader[]; detail?: (wallet: string) => ReactNode;
-  /** Сохранённые (торгуем только с ними) и «Сохранить» — у отобранных во вкладке «Автоторговля». */
-  saved?: ReadonlySet<string>; onSave?: (wallet: string) => void;
+  /** Текст, когда строк нет (по умолчанию — «трейдеров нет, бот не входит»). */
+  empty?: string;
+  /** «В сохранённые» — у кандидатов во вкладке «Автоторговля» (сохранённые — своим списком, 06.12.2026). */
+  onSave?: (wallet: string) => void;
   /** «В бан» у кандидата (правило владельца 06.12.2026): второе нажатие — бан. */
   onBan?: (wallet: string) => void;
 }) {
@@ -48,13 +50,13 @@ export function Leaders({ title, rows, detail, saved, onSave, onBan }: {
         {rows.length ? shown.map((w) => (
           <div key={w.wallet} className={onSave || onBan ? "at-cand" : undefined}>
             <Row title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`
-              + ` · самая долгая позиция ${w.hold_h} ч${saved?.has(w.wallet) ? " · сохранён — торгуем" : ""}`
+              + ` · самая долгая позиция ${w.hold_h} ч`
               + `${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
                  value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"}
                  {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />
             {onSave || onBan ? (
               <div className="at-acts">
-                {onSave && !saved?.has(w.wallet) ? <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action> : null}
+                {onSave ? <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action> : null}
                 {onBan ? (
                   <Action kind={arm === w.wallet ? "danger" : "ghost"} onClick={() => ban(w.wallet)}>
                     {arm === w.wallet ? "Точно в бан?" : "В бан"}
@@ -64,7 +66,7 @@ export function Leaders({ title, rows, detail, saved, onSave, onBan }: {
             ) : null}
             {detail && open === w.wallet ? detail(w.wallet) : null}
           </div>
-        )) : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 95 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
+        )) : empty ? <Row title={empty} wrap /> : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 95 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
       </Card>
     </>
   );

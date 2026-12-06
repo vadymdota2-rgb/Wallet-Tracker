@@ -200,6 +200,9 @@ function Live({ l, on, saved, onSave, onBan }: {
   const opens = l.opens;
   const mine = new Set(opens.map((o) => o.inst));
   const manual = l.positions.filter((p) => !mine.has(p.instId));
+  // Кандидаты и сохранённые — разные списки (правило владельца 06.12.2026): сохранённый — только в своём.
+  const cands = l.leaders ? l.leaders.top.filter((t) => !saved.has(t.wallet)) : [];
+  const inSaved = l.leaders ? l.leaders.top.length - cands.length : 0;
   return (
     <>
       <SectionTitle>{l.simulated ? "Торговля на OKX — демо-счёт" : "Реальная торговля на OKX"}</SectionTitle>
@@ -212,7 +215,8 @@ function Live({ l, on, saved, onSave, onBan }: {
         {l.leaders ? (
           <Row title="Отобрано фильтром (кандидаты)" value={String(l.leaders.count)} tone={l.leaders.count > 0 ? "up" : "dn"} wrap
                sub={`винрейт от 95 %, ROI за 30 дней от 10 %, 5–200 сделок за 30 дней, торгуют от 14 дней, полностью закрыли от 3 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз, каждая позиция закрыта полностью в течение 14 дней — из ${l.leaders.wallets} трейдеров с закрытиями; список — раз в сутки`
-                 + `; торгуем только с сохранёнными — ${l.leaders.kept ?? 0}: лучших из отобранных сохраняете вы`
+                 + `; торгуем только с сохранёнными — ${l.leaders.kept ?? 0}: лучших из кандидатов сохраняете вы`
+                 + (inSaved ? `; из отобранных уже в сохранённых ${inSaved} — они в своём списке, не в кандидатах` : "")
                  + (l.leaders.banned ? `; в бане ${l.leaders.banned} — их не опрашиваем и не показываем` : "")} />
         ) : null}
         {l.scan ? (
@@ -274,8 +278,9 @@ function Live({ l, on, saved, onSave, onBan }: {
         ) : null}
       </Card>
 
-      {l.leaders ? <Leaders title={`Отобраны фильтром на сутки: ${l.leaders.count} из ${l.leaders.wallets} — сохраните лучших`}
-                            rows={l.leaders.top} saved={saved} onSave={onSave} onBan={onBan}
+      {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved)} из ${l.leaders.wallets}`}
+                            rows={cands} onSave={onSave} onBan={onBan}
+                            {...(l.leaders.top.length ? { empty: "Новых кандидатов нет — все отобранные уже в сохранённых" } : {})}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
       {l.leaders?.funnel?.steps.length ? (
         <>
@@ -530,10 +535,10 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
       <Card pad={false}>
         {list.length ? (
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
-               sub="бот входит только по их сигналам; добавить — «В сохранённые» у отобранных ниже, удалить — здесь" />
+               sub="бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь" />
         ) : (
           <Row title="Сохранённых пока нет — бот не входит" wrap
-               sub="откройте отобранных фильтром ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
+               sub="откройте кандидатов ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
         )}
         {list.map((k) => (
           <div key={k.wallet} className="at-acc">
