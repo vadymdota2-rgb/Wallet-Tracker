@@ -419,8 +419,9 @@ SERVICE_BEAT_MS = 120_000   # служба пишет service.json каждые 
 def _reg_lock(data_dir: str) -> Iterator[None]:
     """accounts.json правят только под блокировкой файла (запросы API идут
     параллельно — два добавления разом не теряют друга)."""
-    os.makedirs(data_dir, exist_ok=True)
-    with open(os.path.join(data_dir, "accounts.lock"), "a", encoding="utf-8") as f:
+    os.makedirs(data_dir, mode=0o700, exist_ok=True)   # каталог модуля — только владельцу, как везде
+    fd = os.open(os.path.join(data_dir, "accounts.lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "r+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             yield
@@ -440,6 +441,8 @@ def _service(data_dir: str) -> str:
     if not isinstance(got, dict) or int(time.time() * 1000) - _i(got.get("at")) > SERVICE_BEAT_MS:
         return "service_down"
     return "" if got.get("vault") is True else "no_vault"
+
+
 _ACC_ID = re.compile(r"[0-9a-f]{8}")
 _KEY_FIELDS = ("key", "secret", "passphrase")
 

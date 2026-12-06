@@ -159,11 +159,14 @@ class ModuleFilesTest(unittest.TestCase):
             f.write("{}")   # временный от прежней записи — права всё равно 600
         os.chmod(os.path.join(self.data, "switch.json.tmp"), 0o644)   # проверка: запись закроет до 600
         at._set_on(False, self.data)
-        for name in ("switch.json", "run.request", "accounts.json", "kept_removed.json"):
+        for name in ("switch.json", "run.request", "accounts.json", "kept_removed.json", "accounts.lock"):
             self.assertEqual(os.stat(os.path.join(self.data, name)).st_mode & 0o777, 0o600, name)
         with tempfile.TemporaryDirectory() as d:
             at._set_on(True, os.path.join(d, "new"))
             self.assertEqual(os.stat(os.path.join(d, "new")).st_mode & 0o777, 0o700)
+            with at._reg_lock(os.path.join(d, "locked")):   # замок списка друзей создаёт каталог — тоже 700
+                pass
+            self.assertEqual(os.stat(os.path.join(d, "locked")).st_mode & 0o777, 0o700)
 
     def test_leaders_from_service_state_cleaned(self):
         """Трейдеры на сутки из state.json службы — по договору: мусорные строки —

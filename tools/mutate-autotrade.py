@@ -104,6 +104,8 @@ PY = [
     ("    with _reg_lock(data_dir):\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "    with contextlib.nullcontext():\n        if not any(r[\"id\"] == acc for r in _registry(data_dir)):\n            return {\"ok\": False, \"error\": \"not_found\"}\n        why = _service(data_dir)",
      "друг: новый ключ — под замком списка (не в удалённый счёт)"),
+    ("    os.makedirs(data_dir, mode=0o700, exist_ok=True)   # каталог модуля — только владельцу, как везде",
+     "    os.makedirs(data_dir, exist_ok=True)", "замок списка друзей: каталог — 700"),
     ("    with _reg_lock(data_dir):   # не воскрешать каталог удалённого счёта", "    with contextlib.nullcontext():",
      "друг: «Старт»/«Стоп» — под замком списка"),
     ("    if hit is not None and hit[:2] == (st.st_mtime_ns, st.st_size):", "    if False:", "друг: итог сделок — из памяти"),
