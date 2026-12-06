@@ -732,7 +732,8 @@ def _profile(v: Any) -> dict[str, Any] | None:
             perp[dex] = {**_nums(st, ("acct", "ntl", "margin", "withdrawable")), "pos": _rows(st.get("pos"), "snnnnnnbnnn")}
     port = {k: _nums(x, ("acct", "pnl", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
             if isinstance(k, str) and _PERIOD.fullmatch(k)} if isinstance(v.get("portfolio"), dict) else {}
-    fills = v.get("fills") if isinstance(v.get("fills"), dict) else {}
+    fl = v.get("fills")
+    fills: dict[str, Any] = fl if isinstance(fl, dict) else {}
     return {"at": _i(v.get("at")), "perp": perp, "spot": _rows(v.get("spot"), "snnn"), "portfolio": port,
             "fills": {**_nums(fills, ("n", "from", "to", "closes", "wins", "win_pct", "pnl", "fees", "volume", "liq")),
                       "coins": _rows(fills.get("coins"), "snn", 10)},

@@ -788,7 +788,7 @@ class TraderDetailTest(unittest.TestCase):
         prof = {"at": 7, "perp": {"main": {"acct": 1.0, "ntl": 2.0, "margin": 3.0, "withdrawable": 4.0,
                                            "pos": [["BTC", 0.5, 1e5, 5e4, 125.5, 2.5, 91000.0, False, 10.0, 5000.0, -3.5]]},
                                   "xyz": None, "evil": {}},
-                "spot": [["HYPE", 10.0, 1.0, 300.0], [1, 2]], "portfolio": {"day": {"acct": 110.0, "pnl": 10.0, "vlm": 5.0},
+                "spot": [["HYPE", 10.0, 1.0, 300.0], [1, 2], ["ETH", "10", 1.0, 3.0]], "portfolio": {"day": {"acct": 110.0, "pnl": 10.0, "vlm": 5.0},
                                                                          "не имя!": {}},
                 "fills": {"n": 3, "from": 1, "to": 3, "closes": 2, "wins": 1, "win_pct": 50.0, "pnl": 50.0, "fees": 5.0,
                           "volume": 1.0, "liq": 1, "coins": [["BTC", 2, 100.0]]},
