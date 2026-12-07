@@ -35,9 +35,8 @@ for (const c of cases) {
     .storeAddress(Address.parse(c.from))
     .storeBit(0)
     .storeCoins(1n)
-    .storeBit(0)
-    .storeUint(0, 32)
-    .storeStringTail(c.comment)
+    .storeBit(1) // памятка — отдельной ячейкой (как у обычных кошельков: её разбирает toncenter)
+    .storeRef(beginCell().storeUint(0, 32).storeStringTail(c.comment).endCell())
     .endCell()
     .toBoc({ idx: false, crc32: false })
     .toString("base64");

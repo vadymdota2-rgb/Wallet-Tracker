@@ -2,10 +2,10 @@
  * Сообщение для перевода USDT в сети TON.
  *
  * Кошелёк подписывает готовое тело сообщения, и собрать его должен тот, кто
- * просит перевод. Библиотеки для этого весят под мегабайт, а нужна одна
- * ячейка без ссылок — она и собирается здесь руками по TEP-74 и описанию
- * формата BOC. Сборка сверена с эталонной реализацией (@ton/core) в
- * tools/ton-boc-check.mjs: тот же перевод, байт в байт.
+ * просит перевод. Библиотеки для этого весят под мегабайт, а нужны две
+ * ячейки — тело перевода и памятка по ссылке из него; они и собираются здесь
+ * руками по TEP-74 и описанию формата BOC. Сборка сверена с эталонной
+ * реализацией (@ton/core) в tools/ton-boc-check.mjs: тот же перевод, байт в байт.
  */
 
 /**
@@ -14,7 +14,7 @@
  * Сырой приходит от кошелька через TON Connect, человеческий — от нашего
  * сервера, и разбирать нужно оба: это один и тот же адрес в двух записях.
  */
-function parseAddr(addr: string): { wc: number; hash: Uint8Array } {
+export function parseAddr(addr: string): { wc: number; hash: Uint8Array } {
   const raw0 = String(addr || "").trim();
   if (raw0.includes(":")) {
     const [wcs, hex] = raw0.split(":");
@@ -83,22 +83,29 @@ class Bits {
   }
 }
 
-/** Одна ячейка без ссылок, завёрнутая в BOC и base64 — как ждёт кошелёк. */
-function bocOf(b: Bits): string {
-  const data = b.toCellData();
-  const d1 = 0; // ссылок нет, ячейка обычная
+/** Ячейка в BOC: два байта описания (ссылок и длина данных), данные, номера ссылок. */
+function cellOf(b: Bits, refs: number[]): number[] {
+  const d1 = refs.length; // ссылок столько, ячейка обычная
   const d2 = Math.ceil(b.bits / 8) + Math.floor(b.bits / 8);
-  const cell = [d1, d2, ...data];
+  return [d1, d2, ...b.toCellData(), ...refs];
+}
+
+/** Корень и (если есть) одна ячейка по ссылке из него, завёрнутые в BOC и
+    base64 — как ждёт кошелёк. Порядок ячеек — корень первым, его ссылка —
+    номер 1. */
+function bocOf(root: Bits, child?: Bits): string {
+  const cells = child ? [...cellOf(root, [1]), ...cellOf(child, [])] : cellOf(root, []);
+  if (cells.length > 255) throw new Error("ton: перевод длиннее 255 байт");
   const boc = [
     0xb5, 0xee, 0x9c, 0x72, // магия BOC
     0x01, // без указателя и без контрольной суммы, номер ссылки — один байт
     0x01, // длина смещения — один байт
-    0x01, // ячеек: одна
+    child ? 0x02 : 0x01, // ячеек
     0x01, // корней: один
     0x00, // отсутствующих: нет
-    cell.length, // длина всех ячеек
+    cells.length, // длина всех ячеек
     0x00, // корень — ячейка номер ноль
-    ...cell,
+    ...cells,
   ];
   let s = "";
   for (const byte of boc) s += String.fromCharCode(byte);
@@ -110,6 +117,12 @@ function bocOf(b: Bits): string {
  *
  * `forwardTon` — сколько нанотонов уйдёт вместе с уведомлением получателю:
  * без него памятка до получателя не доедет и перевод будет не опознать.
+ *
+ * Памятка — отдельной ячейкой по ссылке (Either ^Cell), как кладут её обычные
+ * кошельки: такую обозреватель toncenter разбирает в
+ * `decoded_forward_payload.comment`, а по нему бот сверяет перевод со счётом.
+ * Памятку «тут же», в теле перевода, toncenter в jetton/transfers не
+ * показывает — деньги приходили, а Премиум не выдавался (07.12.2026).
  */
 export function jettonTransfer(opts: {
   units: bigint;
@@ -126,8 +139,10 @@ export function jettonTransfer(opts: {
   b.addr(parseAddr(opts.from)); // сдача возвращается отправителю
   b.bit(0); // своего вложения нет
   b.coins(opts.forwardTon ?? 1n);
-  b.bit(0); // памятка лежит тут же, а не отдельной ячейкой
-  b.uint(0, 32); // текстовый комментарий
-  b.bytes8(new TextEncoder().encode(opts.comment));
-  return bocOf(b);
+  b.bit(1); // памятка — отдельной ячейкой по ссылке
+  const memo = new Bits();
+  memo.uint(0, 32); // текстовый комментарий
+  memo.bytes8(new TextEncoder().encode(opts.comment));
+  if (memo.bits > 1023) throw new Error("ton: памятка длиннее одной ячейки");
+  return bocOf(b, memo);
 }
