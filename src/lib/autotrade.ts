@@ -126,7 +126,7 @@ export function checkAutotrade<T extends { ok?: unknown }>(r: T | null): T | nul
 }
 
 /** Опрос сохранённых по кругу: один кошелёк раз в SCAN_SEC секунд (служба: 12 — пять в минуту). */
-export const SCAN_SEC = 12;
+const SCAN_SEC = 12;
 
 /** Длина круга опроса для n сохранённых: «48 с круг», «3 мин круг». */
 export function lapText(n: number): string {

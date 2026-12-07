@@ -684,7 +684,7 @@ def _profile(v: Any) -> dict[str, Any] | None:
     for dex, st in (v.get("perp") or {}).items() if isinstance(v.get("perp"), dict) else ():
         if dex in ("main", "xyz") and isinstance(st, dict):
             perp[dex] = {**_nums(st, ("acct", "ntl", "margin", "withdrawable")), "pos": _rows(st.get("pos"), "snnnnnnbnnn")}
-    port = {k: _nums(x, ("acct", "pnl", "start", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
+    port = {k: _nums(x, ("acct", "pnl", "vlm")) for k, x in list((v.get("portfolio") or {}).items())[:12]
             if isinstance(k, str) and _PERIOD.fullmatch(k)} if isinstance(v.get("portfolio"), dict) else {}
     fl = v.get("fills")
     fills: dict[str, Any] = fl if isinstance(fl, dict) else {}
@@ -801,8 +801,9 @@ def _perp_stats(p: Any, h: Any) -> dict[str, Any] | None:
     if not isinstance(h, dict) or _i(h.get("at")) <= 0:
         return None
     closes, wins, plus, minus = (_f(h.get(k)) for k in ("closes", "wins", "plus", "minus"))
-    if closes is None or wins is None or plus is None or minus is None or closes <= 0:
-        return None
+    if closes is None or wins is None or plus is None or minus is None or closes <= 0 or not 0 <= wins <= closes \
+            or plus < 0 or minus < 0:
+        return None   # порча записи — без места, а не винрейт больше 100 %
     port = p.get("portfolio") if isinstance(p, dict) and _i(p.get("v")) >= 3 else None
     every = port.get("perpAllTime") if isinstance(port, dict) else None
     every = every if isinstance(every, dict) else {}

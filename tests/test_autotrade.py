@@ -593,6 +593,8 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertIsNone(at._perp_stats(prof(50.0, 100.0, v=2), hist(10, 9, 30.0, 10.0))["roi"],
                           "профиль прежнего вида (без среднего капитала) — ROI нет")
         self.assertEqual(at._perp_stats(None, hist(10, 9, 30.0, 10.0))["wr"], 90.0, "профиля нет — рейтинг по истории всё равно")
+        for bad in (hist(10, 11, 30.0, 10.0), hist(10, -1, 30.0, 10.0), hist(10, 9, -1.0, 10.0), hist(10, 9, 30.0, -1.0)):
+            self.assertIsNone(at._perp_stats(None, bad), f"порча истории — без места: {bad}")
 
     def test_kept_account_age_from_first_perp_trade(self):
         """Сколько дней счёту сохранённого (правило владельца 06.12.2026): первая
@@ -913,7 +915,7 @@ class TraderDetailTest(unittest.TestCase):
         prof = {"at": 7, "perp": {"main": {"acct": 1.0, "ntl": 2.0, "margin": 3.0, "withdrawable": 4.0,
                                            "pos": [["BTC", 0.5, 1e5, 5e4, 125.5, 2.5, 91000.0, False, 10.0, 5000.0, -3.5]]},
                                   "xyz": None, "evil": {}},
-                "spot": [["HYPE", 10.0, 1.0, 300.0], [1, 2], ["ETH", "10", 1.0, 3.0]], "portfolio": {"day": {"acct": 110.0, "pnl": 10.0, "start": 100.0, "vlm": 5.0},
+                "spot": [["HYPE", 10.0, 1.0, 300.0], [1, 2], ["ETH", "10", 1.0, 3.0]], "portfolio": {"day": {"acct": 110.0, "pnl": 10.0, "vlm": 5.0},
                                                                          "не имя!": {}},
                 "fills": {"n": 3, "from": 1, "to": 3, "closes": 2, "wins": 1, "win_pct": 50.0, "pnl": 50.0, "plus": 100.0, "minus": 50.0, "fees": 5.0,
                           "volume": 1.0, "liq": 1, "coins": [["BTC", 2, 100.0]]},
@@ -933,8 +935,7 @@ class TraderDetailTest(unittest.TestCase):
                          ([["HYPE", 10.0, 1.0, 300.0]], ["day"], [["BTC", "sell", 0.5, 9e4, 90500.0, "Stop Market", True]],
                           {"delegated": 12.5}))
         self.assertEqual((p["fills"]["win_pct"], p["fills"]["coins"]), (50.0, [["BTC", 2.0, 100.0]]))
-        self.assertEqual((p["fills"]["plus"], p["fills"]["minus"], p["portfolio"]["day"]["start"]), (100.0, 50.0, 100.0),
-                         "плюсы и минусы фьючерсов (профит-фактор), капитал на начало периода (ROI)")
+        self.assertEqual((p["fills"]["plus"], p["fills"]["minus"]), (100.0, 50.0), "плюсы и минусы фьючерсов (профит-фактор)")
         self.assertNotIn("first", p, "первой фьючерсной сделки нет — без поля")
         self.put("profiles.json", {"traders": {self.W: {**prof, "first": 1_700_000_000_000}}})
         self.assertEqual(at.trader_detail(self.W, self.data, now=10)["profile"]["first"], 1_700_000_000_000)

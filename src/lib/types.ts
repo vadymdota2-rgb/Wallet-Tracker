@@ -1323,7 +1323,7 @@ export interface AtProfile {
   /** Спот: [монета, всего, в ордерах, вложено $]. */
   spot: [string, number, number, number][];
   /** История счёта по периодам (day, week, month, allTime, perp…): капитал, итог, оборот. */
-  portfolio: Record<string, { acct?: number; pnl?: number; start?: number; vlm?: number }>;
+  portfolio: Record<string, { acct?: number; pnl?: number; vlm?: number }>;
   /** Последние сделки (до 2000): сколько, закрытий, в плюс, винрейт, итог, комиссии, оборот, ликвидаций; частые бумаги [бумага, сделок, итог]. */
   fills: { n?: number; from?: number; to?: number; closes?: number; wins?: number; win_pct?: number; pnl?: number; plus?: number; minus?: number;
     fees?: number; volume?: number; liq?: number; coins: [string, number, number][] };
