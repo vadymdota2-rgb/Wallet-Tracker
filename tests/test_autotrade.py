@@ -573,7 +573,7 @@ class ModuleFilesTest(unittest.TestCase):
         (при равном — выше винрейт); ROI нет — ниже всех, профит-фактор без
         минусов — выше всех; истории нет (не догнана) или закрытий нет — после
         всех, без места."""
-        ws = {n: "0x" + n * 40 for n in "abcdef"}
+        ws = {n: "0x" + n * 40 for n in "abcdef97"}
         row = {"trades": 1, "wins": 1, "pnl": 1.0, "accounts": 1, "since": 5}
         with open(os.path.join(self.data, "kept.json"), "w", encoding="utf-8") as f:
             json.dump({"at": 1, "kept": [{"wallet": w, **row} for w in ws.values()]}, f)
@@ -588,21 +588,28 @@ class ModuleFilesTest(unittest.TestCase):
                      ws["c"]: hist(10, 8, 30.0, 20.0),    # винрейт 80, PF 1,5
                      ws["d"]: hist(10, 10, 30.0, 0.0, at=0),   # история ещё не догнана
                      ws["e"]: hist(0, 0, 0.0, 0.0),       # закрытий нет
-                     ws["f"]: hist(20, 19, 20.0, 10.0)}   # винрейт 95, PF 2
+                     ws["f"]: hist(20, 19, 20.0, 10.0),   # винрейт 95, PF 2
+                     ws["7"]: hist(100, 99, 5.0, 10.0),   # «7»: винрейт 99, ROI +5, но PF 0,5 — в чистом убытке
+                     ws["9"]: hist(10, 7, 20.0, 10.0)}    # «9»: винрейт 70, PF 2, но ROI −10 — в чистом убытке
         profiles = {ws["a"]: prof(50.0, 100.0), ws["b"]: prof(10.0, 100.0), ws["c"]: prof(200.0, 100.0),
-                    ws["d"]: prof(1e6, 1.0), ws["f"]: prof(5.0, 0.0)}   # f — капитала не было: ROI нет
+                    ws["d"]: prof(1e6, 1.0), ws["f"]: prof(5.0, 0.0),   # f — капитала не было: ROI нет
+                    ws["7"]: prof(5.0, 100.0), ws["9"]: prof(-10.0, 100.0)}
         with open(os.path.join(self.data, "perp_history.json"), "w", encoding="utf-8") as f:
             json.dump({"traders": histories}, f)
         with open(os.path.join(self.data, "profiles.json"), "w", encoding="utf-8") as f:
             json.dump({"traders": profiles}, f)
         got = at.kept(self.data)
-        self.assertEqual([k["wallet"][2] for k in got], ["b", "a", "f", "c", "d", "e"],
-                         "места: b (1, 3, 1), a (3, 2, 2), f (2, 4, 3) и c (4, 1, 4) — равно, выше винрейт; без рейтинга — после")
+        self.assertEqual([k["wallet"][2] for k in got], ["b", "a", "f", "c", "7", "9", "d", "e"],
+                         "места: b (1, 3, 1), a (3, 2, 2), f (2, 4, 3) и c (4, 1, 4) — равно, выше винрейт; в чистом "
+                         "убытке — после прибыльных, хоть винрейт 7 и выше всех (07.12.2026), между собой — по трём: "
+                         "7 (1, 1, 2) выше 9 (2, 2, 1); без рейтинга — после всех")
         self.assertEqual([k.get("perp") for k in got],
-                         [{"closes": 10, "wr": 100.0, "from": 7, "roi": 10.0, "pf": None, "place": 1},
-                          {"closes": 10, "wr": 90.0, "from": 7, "roi": 50.0, "pf": 3.0, "place": 2},
-                          {"closes": 20, "wr": 95.0, "from": 7, "roi": None, "pf": 2.0, "place": 3},
-                          {"closes": 10, "wr": 80.0, "from": 7, "roi": 200.0, "pf": 1.5, "place": 4}, None, None])
+                         [{"closes": 10, "wr": 100.0, "from": 7, "roi": 10.0, "pf": None, "loss": False, "place": 1},
+                          {"closes": 10, "wr": 90.0, "from": 7, "roi": 50.0, "pf": 3.0, "loss": False, "place": 2},
+                          {"closes": 20, "wr": 95.0, "from": 7, "roi": None, "pf": 2.0, "loss": False, "place": 3},
+                          {"closes": 10, "wr": 80.0, "from": 7, "roi": 200.0, "pf": 1.5, "loss": False, "place": 4},
+                          {"closes": 100, "wr": 99.0, "from": 7, "roi": 5.0, "pf": 0.5, "loss": True, "place": 5},
+                          {"closes": 10, "wr": 70.0, "from": 7, "roi": -10.0, "pf": 2.0, "loss": True, "place": 6}, None, None])
         self.assertIsNone(at._perp_stats(prof(50.0, 100.0, v=2), hist(10, 9, 30.0, 10.0))["roi"],
                           "профиль прежнего вида (без среднего капитала) — ROI нет")
         self.assertEqual(at._perp_stats(None, hist(10, 9, 30.0, 10.0))["wr"], 90.0, "профиля нет — рейтинг по истории всё равно")

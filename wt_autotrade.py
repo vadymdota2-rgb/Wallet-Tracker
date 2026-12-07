@@ -824,14 +824,25 @@ def _rate(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     06.12.2026): место по каждому из трёх — винрейт, ROI, профит-фактор (больше — выше;
     ROI нет — ниже всех, профит-фактор без минусов — выше всех; равные —
     одно место), итог — по среднему из трёх мест (при равном — выше винрейт,
-    потом ROI). Без фьючерсной статистики (истории ещё нет) — после всех, без места."""
+    потом ROI). В чистом убытке (ROI за всё время ниже 0 или профит-фактор
+    ниже 1; правило владельца 07.12.2026) — всегда после прибыльных: места
+    внутри каждой группы — так же, по трём. Без фьючерсной статистики
+    (истории ещё нет) — после всех, без места."""
     rated = [r for r in rows if "perp" in r]
+    for r in rated:
+        s = r["perp"]
+        s["loss"] = (s["roi"] is not None and s["roi"] < 0) or (s["pf"] is not None and s["pf"] < 1)
+    ranked = [*_rank([r for r in rated if not r["perp"]["loss"]]), *_rank([r for r in rated if r["perp"]["loss"]])]
+    for i, r in enumerate(ranked, 1):
+        r["perp"]["place"] = i
+    return ranked + [r for r in rows if "perp" not in r]
+
+
+def _rank(rated: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Порядок группы по среднему из трёх мест (винрейт, ROI, профит-фактор)."""
     val = {r["wallet"]: _rate_keys(r["perp"]) for r in rated}
     score = {w: sum(1 + sum(o[j] > v[j] for o in val.values()) for j in range(3)) / 3 for w, v in val.items()}
-    rated.sort(key=lambda r: (score[r["wallet"]], -val[r["wallet"]][0], -val[r["wallet"]][1]))
-    for i, r in enumerate(rated, 1):
-        r["perp"]["place"] = i
-    return rated + [r for r in rows if "perp" not in r]
+    return sorted(rated, key=lambda r: (score[r["wallet"]], -val[r["wallet"]][0], -val[r["wallet"]][1]))
 
 
 def _traders(data_dir: str, name: str = "profiles.json") -> dict[str, Any]:

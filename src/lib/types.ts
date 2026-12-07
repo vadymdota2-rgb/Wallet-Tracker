@@ -1221,7 +1221,9 @@ export interface AtKept {
    *  06.12.2026): закрытий, винрейт %, с какой сделки история (мс), ROI % за всё время (от среднего
    *  капитала; null — не посчитать), профит-фактор (null — минусов нет, ∞), место (по среднему месту
    *  из трёх). Нет — служба ещё собирает историю. */
-  perp?: { closes: number; wr: number; from: number; roi: number | null; pf: number | null; place: number };
+  perp?: { closes: number; wr: number; from: number; roi: number | null; pf: number | null; place: number;
+    /** В чистом убытке (ROI ниже 0 или профит-фактор ниже 1) — после прибыльных (07.12.2026). */
+    loss?: boolean };
 }
 
 /** Счёт друга: торговля по тем же правилам от его капитала; свой «Старт»/«Стоп». */

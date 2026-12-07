@@ -543,7 +543,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
                sub={"бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь; "
                  + "порядок — рейтинг по их фьючерсам на Hyperliquid за весь период: место по винрейту, по ROI и по профит-фактору, "
-                 + "итог — по среднему из трёх (спот не в счёт)"} />
+                 + "итог — по среднему из трёх (спот не в счёт); в чистом убытке (ROI ниже 0 или профит-фактор ниже 1) — после прибыльных"} />
         ) : (
           <Row title="Сохранённых пока нет — бот не входит" wrap
                sub="откройте кандидатов ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
@@ -554,7 +554,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                  onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
                  sub={(k.perp ? `фьючерсы за всё время${k.perp.from ? ` (с ${dayYear(k.perp.from)})` : ""}: `
                    + `винрейт ${pct(k.perp.wr, 1, false)} (${k.perp.closes} закрытий) · ROI ${k.perp.roi === null ? "—" : pct(k.perp.roi, 1)}`
-                   + ` · профит-фактор ${pf(k.perp.pf)} · `
+                   + ` · профит-фактор ${pf(k.perp.pf)}${k.perp.loss ? " · в чистом убытке — после прибыльных" : ""} · `
                    : "фьючерсы: рейтинг — после истории сделок (служба собирает её с Hyperliquid) · ")
                    + (k.trades ? `${deals(k.trades)} с нами, в плюс ${k.wins} (${pct((100 * k.wins) / Math.max(1, k.trades), 0, false)})`
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")

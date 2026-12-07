@@ -530,7 +530,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const w = `0x${"a".repeat(40)}`;
     const kept = [{ wallet: w, trades: 9, wins: 8, pnl: 42.5, accounts: 2, since: (T - 5 * 86_400) * 1000,
                     last: (T - 26 * 3600) * 1000, first: (T - 412 * 86_400 - 3600) * 1000,
-                    perp: { closes: 1219, wr: 97.3, from: Date.UTC(2025, 6, 18, 12), roi: 116.1, pf: null, place: 1 } }];
+                    perp: { closes: 1219, wr: 97.3, from: Date.UTC(2025, 6, 18, 12), roi: 116.1, pf: null, place: 1, loss: false } }];
     const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, kept });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
