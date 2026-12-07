@@ -6892,8 +6892,32 @@ def rank_presence(cur: sqlite3.Connection) -> dict[str, dict[str, int]]:
     return out
 
 
+# Доски Hyperliquid за 90/180/365 дней — обход сделок за год, дороже
+# 30-дневной в разы: считаем каждую не чаще раза в PERP_LONG_SEC и не больше
+# одной за сборку кэша (её бюджет — BUILD_BUDGET), в промежутке — прежняя.
+# Раньше их не считали вовсе: вкладка «Топ трейдеров» показывала на 90, 180 и
+# 365 днях «рейтинг формируется» навсегда (жалоба 07.12.2026: «не показывает
+# больше 30 дней»).
+PERP_LONG_SEC = 1800
+_perp_long: dict[int, tuple[float, dict]] = {}
+
+
+def perp_rank_long(hl: sqlite3.Connection | None, days: int, may: list[bool]) -> dict:
+    """Доска Hyperliquid за days (> 30) дней: свежая — из памяти; устарела и в
+    этой сборке ещё ничего не считали (may[0]) — посчитать и запомнить; иначе
+    — прежняя (ещё не было — пустая: «рейтинг формируется»)."""
+    hit = _perp_long.get(days)
+    t = time.monotonic()
+    if (hit is None or t - hit[0] >= PERP_LONG_SEC) and may[0]:
+        may[0] = False
+        hit = (t, load_perp_rank(hl, days))
+        _perp_long[days] = hit
+    return hit[1] if hit is not None else {"pnl": [], "roi": [], "win": [], "act": []}
+
+
 def load_rank(cur: sqlite3.Connection, hl: sqlite3.Connection | None = None) -> dict:
     empty = {"pnl": [], "roi": [], "win": [], "act": []}
+    may = [True]   # долгая доска Hyperliquid — одна за сборку (perp_rank_long)
     seen = rank_presence(cur)
     rank = {"spot": {k: [] for k in empty}, "perp": {k: [] for k in empty}, "wins": {}}
     kind_map = {"pnl": "pnl", "roi": "roi", "winrate": "win", "active": "act"}
@@ -6916,7 +6940,7 @@ def load_rank(cur: sqlite3.Connection, hl: sqlite3.Connection | None = None) -> 
                 spot[key] = rows
             if not spot["act"]:
                 spot["act"] = list(spot["pnl"])
-        perp = load_perp_rank(hl, days) if days == 30 else {k: [] for k in empty}
+        perp = load_perp_rank(hl, days) if days == 30 else perp_rank_long(hl, days, may)
         for venue, table in (("spot", spot), ("perp", perp)):
             for board in table.values():
                 for row in board:
