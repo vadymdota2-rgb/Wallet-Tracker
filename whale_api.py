@@ -10790,6 +10790,10 @@ def bootstrap(chat: str, fast: bool = False) -> dict:
         rank = {
             "spot": (rank_raw.get("spot") if isinstance(rank_raw, dict) else None) or empty_rank["spot"],
             "perp": (rank_raw.get("perp") if isinstance(rank_raw, dict) else None) or empty_rank["perp"],
+            # Доски за 90, 180 и 365 дней (BSC и Hyperliquid): без них вкладка
+            # «Топ трейдеров» на долгих периодах вечно писала «рейтинг
+            # формируется», хотя бот и API их считали (жалоба 07.12.2026).
+            "wins": (rank_raw.get("wins") if isinstance(rank_raw, dict) else None) or {},
         }
         trades = pub.get("trades") or {"spot": [], "perp": []}
         market_feed = pub.get("marketFeed") or []

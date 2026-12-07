@@ -64,6 +64,19 @@ class BootstrapPersonalTest(unittest.TestCase):
         self.assertEqual(r["me"]["unread"], 11)
         self.assertFalse([p for p in r.get("partial", []) if p.startswith(("me:", "wallets:", "alerts:"))])
 
+    def test_rank_long_windows_reach_the_app(self):
+        """Доски за 90, 180 и 365 дней (BSC и Hyperliquid) — в выгрузке: раньше
+        её отрезали до 30 дней, и вкладка «Топ трейдеров» на долгих периодах
+        вечно писала «рейтинг формируется» (жалоба 07.12.2026)."""
+        board = {"pnl": [{"a": "0x1"}], "roi": [], "win": [], "act": []}
+        wins = {d: {"spot": board, "perp": board} for d in ("30", "90", "180", "365")}
+        pub = {"rank": {"spot": board, "perp": board, "wins": wins}}
+        r = self.run_boot(get_public=lambda cur, hl: pub)
+        self.assertEqual(r["rank"]["wins"], wins)
+        self.assertEqual(r["rank"]["spot"], board)
+        r = self.run_boot()
+        self.assertEqual(r["rank"]["wins"], {}, "общего кэша ещё нет — пусто, не ошибка")
+
     def test_failed_personal_piece_is_left_out_not_sent_empty(self):
         # Не собрались алерты — ключа нет: приложение оставит показанное,
         # а не сотрёт его пустым списком.
