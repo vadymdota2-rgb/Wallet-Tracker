@@ -173,6 +173,8 @@ class ModuleFilesTest(unittest.TestCase):
 
     def test_module_files_only_for_owner(self):
         """Файлы модуля, что пишет API, — 600 (имена друзей, кошельки трейдеров), каталог — 700."""
+        open(os.path.join(self.data, "accounts.lock"), "w").close()
+        os.chmod(os.path.join(self.data, "accounts.lock"), 0o644)   # замок от прежней версии — закроется до 600
         with mock.patch.object(at, "_service", return_value=""), mock.patch("sys.stdout"):
             at.account_add({"name": "Саша", "key": "K1", "secret": "S1", "passphrase": "P1"}, self.data)
             at.kept_remove({"wallet": "0x" + "a" * 40}, self.data)

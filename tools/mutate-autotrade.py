@@ -77,6 +77,7 @@ PY = [
     ('        if first > 0:   # первая фьючерсная', '        if True:   # первая фьючерсная', 'сохранённые: нет первой фьючерсной сделки — без поля'),
     ('            r["first"] = first', '            pass', 'сохранённые: сколько дней счёту — во вкладку'),
     ('    return {"at": _i(v.get("at")), **({"first": first} if first > 0 else {}),', '    return {"at": _i(v.get("at")),', 'профиль: первая фьючерсная сделка — во вкладку'),
+    ('    os.fchmod(fd, 0o600)   # создан прежней версией с другими правами — только владельцу', '    pass', "замок списка друзей — только владельцу"),
     ('    return w.lower() if isinstance(w, str) and _WALLET.fullmatch(w) else None', '    return w if isinstance(w, str) and _WALLET.fullmatch(w) else None', "кошелёк владельца — в нижнем регистре"),
     ('        if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):', '        if isinstance(w, str) and _WALLET.fullmatch(w):', 'последняя сделка: позднее из опроса и профиля'),
     ('        if w not in have and t > at and t > removed.get(w, -1):', '        if w not in have:', "сохранённые: добавленный — виден сразу, удалённый позже — нет"),

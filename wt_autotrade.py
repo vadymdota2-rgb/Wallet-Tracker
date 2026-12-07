@@ -375,6 +375,7 @@ def _reg_lock(data_dir: str) -> Iterator[None]:
     параллельно — два добавления разом не теряют друга)."""
     os.makedirs(data_dir, mode=0o700, exist_ok=True)   # каталог модуля — только владельцу, как везде
     fd = os.open(os.path.join(data_dir, "accounts.lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    os.fchmod(fd, 0o600)   # создан прежней версией с другими правами — только владельцу
     with os.fdopen(fd, "r+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
