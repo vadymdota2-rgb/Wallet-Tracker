@@ -735,7 +735,7 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
 _WALLET = re.compile(r"0x[0-9a-fA-F]{40}")
 
 
-def _kept_removed(data_dir: str, name: str = "kept_removed.json") -> dict[str, int]:
+def _stamps(data_dir: str, name: str = "kept_removed.json") -> dict[str, int]:
     """Файл {кошелёк: когда мс}: удалённые владельцем (kept_removed.json),
     добавленные им из отобранных (kept_added.json), забаненные (kept_banned.json)
     или последние сделки трейдеров (last_trades.json — пишет служба)."""
@@ -757,7 +757,7 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     except (OSError, ValueError):
         got = {}   # служба ещё не считала — добавленные владельцем всё равно видны
     got = got if isinstance(got, dict) else {}
-    at, removed, added = _i(got.get("at")), _kept_removed(data_dir), _kept_removed(data_dir, "kept_added.json")
+    at, removed, added = _i(got.get("at")), _stamps(data_dir), _stamps(data_dir, "kept_added.json")
     out = []
     for r in _list(got.get("kept"))[:KEPT_MAX]:
         if not (isinstance(r, dict) and isinstance(r.get("wallet"), str) and _WALLET.fullmatch(r["wallet"])):
@@ -852,13 +852,20 @@ def _last_trades(data_dir: str, traders: dict[str, Any]) -> dict[str, int]:
     увидела, что его позиции изменились (last_trades.json, по опросу
     Hyperliquid), и последняя сделка в его профиле (profiles.json, userFills
     раз в сутки)."""
-    last = _kept_removed(data_dir, "last_trades.json")
+    last = _stamps(data_dir, "last_trades.json")
     for w, p in traders.items():
         fills = p.get("fills") if isinstance(p, dict) else None
         t = _i(fills.get("to")) if isinstance(fills, dict) else 0
         if isinstance(w, str) and _WALLET.fullmatch(w) and t > last.get(w, 0):
             last[w] = t
     return last
+
+
+def _wallet_of(body: dict[str, Any]) -> str | None:
+    """Кошелёк из запроса владельца — адрес (0x и 40 шестнадцатеричных), в
+    нижнем регистре, как его пишут служба и Hyperliquid; иначе None."""
+    w = body.get("wallet")
+    return w.lower() if isinstance(w, str) and _WALLET.fullmatch(w) else None
 
 
 def _stamp(data_dir: str, w: str, put: tuple[str, ...], drop: tuple[str, ...] = ()) -> str:
@@ -868,7 +875,7 @@ def _stamp(data_dir: str, w: str, put: tuple[str, ...], drop: tuple[str, ...] = 
         now = int(time.time() * 1000)
         try:
             for name in (*put, *drop):
-                got = _kept_removed(data_dir, name)
+                got = _stamps(data_dir, name)
                 if name in put:
                     got[w] = now
                 elif w in got:
@@ -885,8 +892,8 @@ def kept_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Сохранить трейдера из отобранных (правило владельца 06.12.2026: «торгуем
     только с сохранёнными, добавлять — из отфильтрованных»): с этой минуты бот
     входит по его сигналам; был в бане — бан снят."""
-    w = body.get("wallet")
-    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+    w = _wallet_of(body)
+    if w is None:
         return {"ok": False, "error": "bad_wallet"}
     err = _stamp(data_dir, w, ("kept_added.json",), ("kept_banned.json",))
     if err:
@@ -899,7 +906,7 @@ def kept_add(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
 def banned(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     """Забаненные владельцем кандидаты (kept_banned.json), новые — первыми:
     служба их не опрашивает и не показывает в отобранных."""
-    return [{"wallet": w, "at": t} for w, t in sorted(_kept_removed(data_dir, "kept_banned.json").items(),
+    return [{"wallet": w, "at": t} for w, t in sorted(_stamps(data_dir, "kept_banned.json").items(),
                                                      key=lambda kv: -kv[1])][:KEPT_MAX]
 
 
@@ -907,8 +914,8 @@ def kept_ban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Забанить кандидата (правило владельца 06.12.2026: «чтобы при изменении
     фильтров я не смотрел их повторно»): служба его больше не опрашивает, в
     отобранных его нет и при новых фильтрах; был сохранён — удалён."""
-    w = body.get("wallet")
-    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+    w = _wallet_of(body)
+    if w is None:
         return {"ok": False, "error": "bad_wallet"}
     err = _stamp(data_dir, w, ("kept_banned.json", "kept_removed.json"))
     if err:
@@ -921,8 +928,8 @@ def kept_ban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
 def kept_unban(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any]:
     """Снять бан: проходит фильтр — снова в отобранных (сохранённым — только
     если владелец снова добавит)."""
-    w = body.get("wallet")
-    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+    w = _wallet_of(body)
+    if w is None:
         return {"ok": False, "error": "bad_wallet"}
     err = _stamp(data_dir, w, (), ("kept_banned.json",))
     if err:
@@ -936,8 +943,8 @@ def kept_remove(body: dict[str, Any], data_dir: str = DATA_DIR) -> dict[str, Any
     """Удалить сохранённого трейдера (только владелец, вручную): бот с ним
     больше не торгует; снова сохранённым он станет, только если владелец
     снова добавит его."""
-    w = body.get("wallet")
-    if not (isinstance(w, str) and _WALLET.fullmatch(w)):
+    w = _wallet_of(body)
+    if w is None:
         return {"ok": False, "error": "bad_wallet"}
     err = _stamp(data_dir, w, ("kept_removed.json",))
     if err:

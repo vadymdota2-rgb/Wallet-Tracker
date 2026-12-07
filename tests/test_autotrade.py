@@ -551,6 +551,17 @@ class ModuleFilesTest(unittest.TestCase):
             json.dump({"traders": "мусор"}, f)
         self.assertEqual(at.kept(self.data)[0]["last"], 5000, "профили — не словарь: по опросу службы")
 
+    def test_owner_wallet_in_lower_case(self):
+        """Кошелёк из запроса владельца — в нижнем регистре (служба и Hyperliquid
+        пишут адреса так): сохранить, удалить, бан и снятие бана — по одному ключу."""
+        w = "0xABCDEF0123456789abcdef0123456789ABCDEF01"
+        with mock.patch("sys.stdout", io.StringIO()):
+            at.kept_add({"wallet": w}, self.data)
+            at.kept_ban({"wallet": w}, self.data)
+        for name in ("kept_added.json", "kept_banned.json", "kept_removed.json"):
+            with open(os.path.join(self.data, name), encoding="utf-8") as f:
+                self.assertEqual(list(json.load(f)), [w.lower()], name)
+
     def test_kept_rating_by_futures(self):
         """Рейтинг сохранённых по фьючерсам за весь период (правила владельца
         06.12.2026: «винрейт, ROI и профит-фактор, спот не интересует», «за весь
