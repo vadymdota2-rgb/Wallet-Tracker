@@ -582,6 +582,32 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
+  test("сохранённые: добавить вручную по адресу или ссылке — без кандидатов; мусор и повтор — без запроса", async () => {
+    const w = `0x${"c".repeat(40)}`;
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
+    const input = screen.getByRole("textbox", { name: "Адрес трейдера" });
+    const add = screen.getByRole("button", { name: "Добавить", exact: true });
+    assert.ok(await add.isDisabled(), "пусто — кнопка не нажимается");
+    await input.fill("не адрес");
+    await add.click();
+    await page.getByText("Нужен адрес Hyperliquid: 0x и 40 знаков 0–9, a–f (можно ссылкой)").waitFor();
+    await input.fill(`https://app.hyperliquid.xyz/explorer/address/0x${"C".repeat(40)}`);
+    await input.press("Enter");
+    await screen.getByText("Сохранено: 1").waitFor();
+    assert.equal(await input.inputValue(), "", "после сохранения поле пустое");
+    assert.ok(await screen.locator(".at-acc", { hasText: "0xcccccccc…" }).isVisible());
+    await input.fill(w);
+    await add.click();
+    await page.getByText("Этот трейдер уже в сохранённых").waitFor();
+    assert.deepEqual(asked.filter((u) => u.startsWith("POST kept/add")), [`POST kept/add {"wallet":"${w}"}`],
+      "ушёл один запрос — адрес в нижнем регистре; мусор и повтор — без запроса");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("бан кандидата — второй кнопкой; пропадает из отобранных; снять бан — в списке забаненных", async () => {
     const w = "0xb1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0";
     const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE });

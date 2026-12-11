@@ -512,6 +512,30 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
   const [arm, setArm] = useState("");
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
+  const [addr, setAddr] = useState("");
+  // Добавить вручную (правило владельца 11.12.2026): адрес Hyperliquid или ссылка с ним — не только из кандидатов.
+  const typed = /0x[0-9a-fA-F]{40}/.exec(addr)?.[0]?.toLowerCase() ?? "";
+  const add = () => {
+    if (!typed) {
+      toast("Нужен адрес Hyperliquid: 0x и 40 знаков 0–9, a–f (можно ссылкой)", "err");
+      return;
+    }
+    if (list.some((k) => k.wallet === typed)) {
+      toast("Этот трейдер уже в сохранённых", "err");
+      return;
+    }
+    setBusy(true);
+    void autotradeKeptAdd(typed).then((r) => {
+      setBusy(false);
+      if (!r?.ok) {
+        toast((r as { error?: string } | null)?.error === "no_write" ? "Сервер не может сохранить" : "Нет связи с сервером", "err");
+        return;
+      }
+      setAddr("");
+      onReply(r);
+      toast("Трейдер сохранён — бот входит по его сигналам");
+    });
+  };
   useEffect(() => {
     if (!arm) return;
     const id = setTimeout(() => setArm(""), 5000);
@@ -539,14 +563,20 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
     <>
       <SectionTitle>Сохранённые трейдеры — торгуем только с ними</SectionTitle>
       <Card pad={false}>
+        <div className="at-add">
+          <input className="find mono" placeholder="Адрес 0x… или ссылка с ним" aria-label="Адрес трейдера"
+                 autoComplete="off" spellCheck={false} maxLength={300} value={addr}
+                 onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
+          <Action kind="primary" disabled={busy || !addr.trim()} onClick={add}>Добавить</Action>
+        </div>
         {list.length ? (
           <Row title={`Сохранено: ${list.length}`} value={usd(total, true)} tone={total >= 0 ? "up" : "dn"} wrap
-               sub={"бот входит только по их сигналам; добавить — «В сохранённые» у кандидатов ниже, удалить — здесь; "
+               sub={"бот входит только по их сигналам; добавить — по адресу выше или «В сохранённые» у кандидатов ниже, удалить — здесь; "
                  + "порядок — рейтинг по их фьючерсам на Hyperliquid за весь период: место по винрейту, по ROI и по профит-фактору, "
                  + "итог — по среднему из трёх (спот не в счёт); в чистом убытке (ROI ниже 0 или профит-фактор ниже 1) — после прибыльных"} />
         ) : (
           <Row title="Сохранённых пока нет — бот не входит" wrap
-               sub="откройте кандидатов ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
+               sub="добавьте по адресу выше или откройте кандидатов ниже, посмотрите всё о каждом и сохраните лучших («В сохранённые»)" />
         )}
         {list.map((k) => (
           <div key={k.wallet} className="at-acc">
