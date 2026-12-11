@@ -1184,8 +1184,11 @@ export interface AtLeader {
   trades: number;
   wins: number;
   pnl: number;
-  /** Самая долгая его позиция за 30 дней, ч (отбор — не дольше 14 дней). */
+  /** Самая долгая его позиция за полгода, ч (отбор — не дольше 14 дней). */
   hold_h: number;
+  /** Отбор 11.12.2026: позиций за полгода, умение (дефлированный Шарп, %), средний ход цены в его пользу
+   *  за позицию (%), ROI (%), худшая позиция (% капитала), на кого из стоящих выше похож. */
+  entries?: number; dsr?: number; edge?: number; roi?: number; worst?: number; twin?: string;
 }
 
 /** Ответ закрытой вкладки владельца (/api/owner/autotrade). */
@@ -1339,6 +1342,9 @@ export interface AtProfile {
 export interface AtTraderCard {
   trades?: number; wins?: number; pnl?: number; hold_h?: number; first?: number; days?: number; entries?: number;
   liq?: number; plus?: number; minus?: number; deps?: number; acct?: number; roi?: number;
+  /** Отбор 11.12.2026: последняя сделка окна, доля коротких (до 20 мин) %, ход в его пользу %, худшая
+   *  позиция % капитала, позиций с доливом в минус, оборот капиталов в сутки, Шарп (дневной), умение %. */
+  last?: number; short?: number; edge?: number; worst?: number; down?: number; turn?: number; sr?: number; dsr?: number;
 }
 
 /** Разворот трейдера во вкладке: отбор, снимок счёта из опроса, профиль Hyperliquid, наши сделки с ним. */
@@ -1363,7 +1369,7 @@ export interface AtLive {
   equity: number | null;
   /** Позиции бота: три стойла по трети капитала, в каждом одна. */
   opens: AtLiveOpen[];
-  /** Трейдеры на сутки: кого бот копирует (по их сделкам за 30 дней); нет — ещё не отобраны. */
+  /** Трейдеры на сутки: кандидаты (по их сделкам за полгода, отбор 11.12.2026); нет — ещё не отобраны. */
   leaders?: {
     /** top — кандидаты (до 100) и сверх них сохранённые из сегодняшнего отбора (вкладка показывает их своим списком). */
     day: number; count: number; wallets: number; top: AtLeader[];

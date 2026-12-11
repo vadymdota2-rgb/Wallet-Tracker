@@ -73,6 +73,9 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), hot: "2" } } },
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), wallet: 5 } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
+    ...(["entries", "dsr", "edge", "roi", "worst"] as const).map((k) => ({ ...GOOD, live: { ...LIVE, leaders: { ...leaders,
+      top: [{ ...(leaders["top"] as Record<string, unknown>[])[0]!, [k]: "1" }] } } })),
+    { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{ ...(leaders["top"] as Record<string, unknown>[])[0]!, twin: 5 }] } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", "840"]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [[1, 840]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", 840, 1]], without: [] } } } },
@@ -183,15 +186,19 @@ test("ruleHint: у каждого правила воронки — поясне
     assert.match(ruleHint(name), / · $/, name);
   }
   // Все правила службы (WhaleScanner core.trader_rules) — по порядку.
-  for (const name of ["5–200 закрытий", "винрейт от 98 %", "позиции не дольше 14 дней", "торгует от 14 дней",
-    "полностью закрыл от 2 позиций", "закрывал позиции минимум в 2 разных днях", "без ликвидаций", "плюсов не меньше 2 × минусов",
-    "пополнял счёт в убытке не больше 2 раз", "ROI за 30 дней от 10 %"]) {
+  for (const name of ["от 25 закрытых позиций за 180 дней", "торгует от 60 дней", "торговал за последние 14 дней",
+    "не скальпер: позиций короче 20 минут — меньше 50 %", "запас на опоздание: ход в его пользу от 0.3 % за позицию",
+    "позиции не дольше 14 дней", "без ликвидаций", "убыток позиции не больше 25 % капитала",
+    "не усредняет убытки: доливал в минус реже чем в каждой третьей позиции", "пополнял счёт в убытке не больше 2 раз",
+    "оборот не больше 50 капиталов в сутки", "профит-фактор от 1.5", "умение доказано: дефлированный Шарп от 50 %"]) {
     assert.match(ruleHint(name), / · $/, name);
   }
-  assert.match(ruleHint("полностью закрыл от 2 позиций"), /^не один удачный заход/);
-  assert.match(ruleHint("закрывал позиции минимум в 2 разных днях"), /^полные закрытия/);
+  assert.match(ruleHint("запас на опоздание: ход в его пользу от 0.3 % за позицию"), /^средний ход цены/);
+  assert.match(ruleHint("умение доказано: дефлированный Шарп от 50 %"), /^вероятность, что его дневной доход/);
   assert.equal(ruleHint("новое правило службы"), "");
-  assert.equal(ruleHint("доливов в убыток не больше 3 в позиции"), "", "правило снято (06.12.2026)");
+  for (const gone of ["винрейт от 95 %", "5–200 закрытий", "ROI за 30 дней от 10 %", "закрывал позиции минимум в 2 разных днях"]) {
+    assert.equal(ruleHint(gone), "", `правило снято (11.12.2026): ${gone}`);
+  }
   assert.equal(ruleHint("все кошельки с закрытиями"), "");
 });
 

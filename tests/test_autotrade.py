@@ -216,8 +216,21 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertNotIn("funnel", at.live(self.data)["leaders"], "испорченный — без него")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 1, "wallets": 9, "top": [],
-                                                   "funnel": {"steps": [["a", i] for i in range(20)]}}}, f)
-        self.assertEqual(at.live(self.data)["leaders"]["funnel"], {"steps": [["a", i] for i in range(12)], "without": []})
+                                                   "funnel": {"steps": [["a", i] for i in range(30)]}}}, f)
+        self.assertEqual(at.live(self.data)["leaders"]["funnel"], {"steps": [["a", i] for i in range(24)], "without": []},
+                         "шагов — до 24 (правил отбора 13, 11.12.2026)")
+        top = [{"wallet": "0xa", "trades": 30, "wins": 20, "pnl": 9.5, "hold_h": 2.0, "entries": 30, "dsr": 87.4, "edge": 0.84,
+                "roi": 41.2, "worst": 6.3, "twin": "0x" + "b" * 70, "short": 1.0},
+               {"wallet": "0xc", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "dsr": "много", "edge": None, "twin": 5},
+               {"wallet": "0xd", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "twin": ""}]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "top": top}}, f)
+        self.assertEqual(at.live(self.data)["leaders"]["top"],
+                         [{"wallet": "0xa", "trades": 30.0, "wins": 20.0, "pnl": 9.5, "hold_h": 2.0, "entries": 30.0, "dsr": 87.4,
+                           "edge": 0.84, "roi": 41.2, "worst": 6.3, "twin": "0x" + "b" * 64},
+                          {"wallet": "0xc", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0},
+                          {"wallet": "0xd", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0}],
+                         "кандидат: позиции, умение, ход, ROI, худшая позиция и «похож на» — числа и адрес; мусор — без них")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
         self.assertIsNone(at.live(self.data)["leaders"])

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Action, Card, Empty, Row, SectionTitle } from "../components/ui";
 import { fetchAutotrade } from "../lib/api";
-import { LIQ_NEAR_PCT, liqGap } from "../lib/autotrade";
+import { LIQ_NEAR_PCT, RULES_TEXT, liqGap } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import type { AtLeader, AtLiveOpen, AutotradeReply } from "../lib/types";
 
@@ -15,7 +15,19 @@ export const REFRESH_MS = 30_000;
 /** Кошелёк коротко: «0x1234567890…». */
 export const wal = (w: string): string => (w.length > 12 ? `${w.slice(0, 10)}…` : w || "—");
 
-/** Трейдеры для копирования: кошелёк, их сделки за 30 дней и итог; detail —
+/** Строка кандидата: позиции за полгода, умение, ход в его пользу, ROI, худшая позиция, «похож на». */
+function leaderSub(w: AtLeader): string {
+  return [w.entries !== undefined ? `${w.entries} позиций за 180 дней` : null,
+          w.dsr !== undefined ? `умение ${pct(w.dsr, 0, false)}` : null,
+          w.edge !== undefined ? `ход в его пользу ${pct(w.edge, 2)} за позицию` : null,
+          w.roi !== undefined ? `ROI ${pct(w.roi, 1)}` : null,
+          w.worst !== undefined ? `худшая позиция −${pct(w.worst, 1, false)} капитала` : null,
+          `в плюс ${w.wins} из ${w.trades} закрытий (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`,
+          `самая долгая позиция ${w.hold_h} ч`,
+          w.twin ? `похож на ${wal(w.twin)} — вместе один трейдер с двойным риском` : null].filter(Boolean).join(" · ");
+}
+
+/** Трейдеры для копирования: кошелёк, их позиции за полгода и итог; detail —
  *  разворот трейдера по нажатию (всё о нём), нет — строки не нажимаются. */
 export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
   title: string; rows: AtLeader[]; detail?: (wallet: string) => ReactNode;
@@ -49,9 +61,7 @@ export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
       <Card pad={false}>
         {rows.length ? shown.map((w) => (
           <div key={w.wallet} className={onSave || onBan ? "at-cand" : undefined}>
-            <Row title={wal(w.wallet)} sub={`${w.trades} сделок за 30 дней · в плюс ${w.wins} (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`
-              + ` · самая долгая позиция ${w.hold_h} ч`
-              + `${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
+            <Row title={wal(w.wallet)} sub={leaderSub(w) + `${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
                  value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"}
                  {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />
             {onSave || onBan ? (
@@ -66,7 +76,7 @@ export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
             ) : null}
             {detail && open === w.wallet ? detail(w.wallet) : null}
           </div>
-        )) : empty ? <Row title={empty} wrap /> : <Row title="Трейдеров нет" wrap sub="ни у кого за 30 дней нет 5–200 сделок с винрейтом от 95 %, ROI от 10 % и позициями, закрытыми полностью в течение 14 дней (и без «залётных»: стаж от 14 дней, полностью закрыли от 2 позиций (заходы, а не части закрытий) минимум в 2 разных днях, без ликвидаций, плюсы не меньше 2 × минусов, счёт в убытке пополняли не больше 2 раз), — бот не входит" />}
+        )) : empty ? <Row title={empty} wrap /> : <Row title="Трейдеров нет" wrap sub={`никто не прошёл отбор (${RULES_TEXT})`} />}
       </Card>
     </>
   );

@@ -149,6 +149,9 @@ def _open(v: Any) -> dict[str, Any] | None:
     return out
 
 
+FUNNEL_MAX = 24   # шагов отбора — с запасом (сейчас правил 13 и строка «все кошельки»)
+
+
 def _funnel(v: Any) -> dict[str, list[list[Any]]] | None:
     """Отбор по шагам (служба: core.trader_funnel) — [правило, кошельков]
     по шагам и без одного правила «залётных»; мусорные строки — без них."""
@@ -157,12 +160,15 @@ def _funnel(v: Any) -> dict[str, list[list[Any]]] | None:
     out: dict[str, list[list[Any]]] = {}
     for k in ("steps", "without"):
         rows = []
-        for x in _list(v.get(k))[:12]:
+        for x in _list(v.get(k))[:FUNNEL_MAX]:
             n = _f(x[1]) if isinstance(x, list) and len(x) == 2 and isinstance(x[0], str) else None
             if n is not None:
                 rows.append([x[0][:80], int(n)])
         out[k] = rows
     return out
+
+
+_LEAD_EXTRA = ("entries", "dsr", "edge", "roi", "worst")
 
 
 def _leaders(v: Any) -> dict[str, Any] | None:
@@ -177,10 +183,14 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     for w in _list(v.get("top"))[:TOP_MAX + KEPT_MAX]:
         if not isinstance(w, dict) or not isinstance(w.get("wallet"), str):
             continue
-        # Сделок, в плюс, итог $, самая долгая его позиция за 30 дней, ч; мусор — без строки.
+        # Сделок, в плюс, итог $, самая долгая его позиция за полгода, ч; мусор — без строки.
         nums = {k: _f(w.get(k)) for k in ("trades", "wins", "pnl", "hold_h")}
         if all(x is not None for x in nums.values()):
-            top.append({"wallet": w["wallet"][:66], **nums})
+            # Отбор 11.12.2026: позиций, умение %, ход в его пользу %, ROI %, худшая позиция %, «похож на».
+            extra = {k: x for k in _LEAD_EXTRA if (x := _f(w.get(k))) is not None}
+            twin = w.get("twin")
+            top.append({"wallet": w["wallet"][:66], **nums, **extra,
+                        **({"twin": twin[:66]} if isinstance(twin, str) and twin else {})})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
     kept = _f(v.get("kept"))   # сохранённых трейдеров
     ban = _f(v.get("banned"))   # отобранных сегодня, но забаненных владельцем (служба их вычеркнула)
@@ -644,7 +654,8 @@ def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
 
 # ── трейдер целиком ─────────────────────────────────────────────────────────
 
-_CARD = ("trades", "wins", "pnl", "hold_h", "first", "days", "entries", "liq", "plus", "minus", "deps", "acct", "roi")
+_CARD = ("trades", "wins", "pnl", "hold_h", "first", "days", "entries", "liq", "plus", "minus", "deps", "acct", "roi",
+         "last", "short", "edge", "worst", "down", "turn", "sr", "dsr")
 _PERIOD = re.compile(r"[A-Za-z]{1,20}")
 
 
