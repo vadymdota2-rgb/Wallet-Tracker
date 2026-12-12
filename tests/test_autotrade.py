@@ -236,9 +236,14 @@ class ModuleFilesTest(unittest.TestCase):
         out = [{"wallet": "0x" + "e" * 70, "fails": ["без ликвидаций", 5, "я" * 200]}, {"wallet": 5, "fails": []},
                {"wallet": "0xf", "fails": "все"}, "мусор"]
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "top": [],
-                                                   "hl_ok": 1, "hl_wait": "x", "hl_out": out}}, f)
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "hl_ok": 1, "hl_wait": "x", "hl_out": out,
+                                                   "hl_near": 1, "near_total": 3, "near_wait": 2,
+                                                   "top": [{"wallet": "0xn", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0,
+                                                            "near": "я" * 200},
+                                                           {"wallet": "0xo", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "near": 5}]}}, f)
         ld = at.live(self.data)["leaders"]
+        self.assertEqual(([t.get("near") for t in ld["top"]], ld["hl_near"], ld["near_total"], ld["near_wait"]), (["я" * 120, None], 1, 3, 2),
+                         "пограничные: правило — строка до 120; счётчики — числа")
         self.assertEqual((ld["hl_ok"], "hl_wait" in ld, ld["hl_out"]), (1, False, [{"wallet": "0x" + "e" * 64, "fails": ["без ликвидаций", "я" * 120]}]),
                          "отсеянные по Hyperliquid: кошелёк и правила-строки; мусор — без них")
         with open(path, "w", encoding="utf-8") as f:
@@ -684,6 +689,18 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual(at.trader_detail(v, self.data, now=10)["card"], {"trades": 3, "wins": 2, "pnl": 9.0, "dsr": 88.0},
                          "кандидат — карточка из отбора")
         self.assertIsNone(at.trader_detail(u, self.data, now=10)["card"], "карточки нет нигде — нет")
+        hl_v = {"day": 1_765_497_600_000, "v": 2, "entries": 71, "dsr": 61.1, "fails": ["без ликвидаций"], "unsure": []}
+        with open(os.path.join(self.data, "kept_cards.json"), "w", encoding="utf-8") as f:
+            json.dump({"traders": {v: hl_v}}, f)
+        with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"leaders": {"day": 1_765_497_600_000, "top": [{"wallet": v, "trades": 3, "wins": 2, "pnl": 9.0, "dsr": 88.0}]}}, f)
+        self.assertEqual(at.trader_detail(v, self.data, now=10)["card"],
+                         {"entries": 71, "dsr": 61.1, "fails": ["без ликвидаций"], "unsure": [], "day": 1_765_497_600_000},
+                         "карточка по полным сделкам с Hyperliquid на сутки отбора — первой (база — сито, Hyperliquid — правда)")
+        with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"leaders": {"day": 1_765_584_000_000, "top": [{"wallet": v, "trades": 3, "wins": 2, "pnl": 9.0}]}}, f)
+        self.assertEqual(at.trader_detail(v, self.data, now=10)["card"], {"trades": 3, "wins": 2, "pnl": 9.0},
+                         "карточка Hyperliquid вчерашняя — сегодняшний отбор по базе")
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный

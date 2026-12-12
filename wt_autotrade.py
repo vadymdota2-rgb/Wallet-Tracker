@@ -190,9 +190,11 @@ def _leaders(v: Any) -> dict[str, Any] | None:
             extra = {k: x for k in _LEAD_EXTRA if (x := _f(w.get(k))) is not None}
             twin = w.get("twin")
             hl = w.get("hl")   # перепроверка по полным сделкам Hyperliquid (12.12.2026): подтверждён или проверяется
+            near = w.get("near")   # найден среди пограничных: правило, которое он не прошёл по базе бота
             top.append({"wallet": w["wallet"][:66], **nums, **extra,
                         **({"twin": twin[:66]} if isinstance(twin, str) and twin else {}),
-                        **({"hl": hl} if hl in ("ok", "wait") else {})})
+                        **({"hl": hl} if hl in ("ok", "wait") else {}),
+                        **({"near": near[:120]} if isinstance(near, str) and near else {})})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
     kept = _f(v.get("kept"))   # сохранённых трейдеров
     ban = _f(v.get("banned"))   # отобранных сегодня, но забаненных владельцем (служба их вычеркнула)
@@ -200,7 +202,7 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     out = [{"wallet": o["wallet"][:66], "fails": [x[:120] for x in o["fails"][:16] if isinstance(x, str)]}
            for o in _list(v.get("hl_out"))[:TOP_MAX] if isinstance(o, dict) and isinstance(o.get("wallet"), str)
            and isinstance(o.get("fails"), list)]
-    hl = {k: int(x) for k in ("hl_ok", "hl_wait") if (x := _f(v.get(k))) is not None}
+    hl = {k: int(x) for k in ("hl_ok", "hl_wait", "hl_near", "near_total", "near_wait") if (x := _f(v.get(k))) is not None}
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {}),
             **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {}),
             **hl, **({"hl_out": out} if isinstance(v.get("hl_out"), list) else {})}
@@ -739,6 +741,11 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     lead = st.get("leaders") if isinstance(st.get("leaders"), dict) else {}
     top = next((t for t in _list(lead.get("top")) if isinstance(t, dict) and t.get("wallet") == wallet), None)
     card: dict[str, Any] | None = _nums(top, _CARD) if top is not None else None
+    # Карточка по его полным сделкам с Hyperliquid на сутки отбора (служба: kept_cards.json — у сохранённых,
+    # кандидатов и пограничных; правило владельца 12.12.2026: база бота — сито, Hyperliquid — правда) — первой.
+    hl = _kept_card(_traders(data_dir, "kept_cards.json").get(wallet))
+    if hl is not None and hl["day"] == _i(lead.get("day")):
+        card = hl
     sn = (st.get("hl_snap") or {}).get(wallet) if isinstance(st.get("hl_snap"), dict) else None
     snap = {"at": _i(sn.get("at")), "acct": _f(sn.get("acct")) or 0.0, "pos": _rows(sn.get("pos"), "snnnnbnnn")} \
         if isinstance(sn, dict) and _f(sn.get("at")) is not None else None
@@ -746,8 +753,8 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     trades, _stats, _curve = _history(d, int((now if now is not None else time.time()) * 1000))
     ours = [t for t in trades if t.get("wallet") == wallet]
     saved = next((k for k in kept(data_dir) if k["wallet"] == wallet), None)
-    if card is None and saved is not None:
-        card = saved.get("card")   # не в кандидатах — карточка отбора по его сделкам с Hyperliquid (kept_cards.json)
+    if card is None:
+        card = hl   # не в отборе сегодня — его последняя карточка по сделкам с Hyperliquid, если есть
     if card is None and snap is None and profile is None and saved is None and not ours:
         return {"ok": False, "error": "not_found"}
     return {"ok": True, "wallet": wallet, "card": card, "now": snap, "profile": profile, "kept": saved,

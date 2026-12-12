@@ -129,6 +129,20 @@
     "worst": 11.0,
     "twin": "0xa1a2a3a4a5a6a7a8a9a0b1b2b3b4b5b6b7b8b9b0",
     "hl": "wait"
+   },
+   {
+    "wallet": "0xd4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3",
+    "trades": 60,
+    "wins": 51,
+    "pnl": 812.4,
+    "hold_h": 9.5,
+    "entries": 60,
+    "dsr": 74.0,
+    "edge": 1.12,
+    "roi": 35.0,
+    "worst": 4.2,
+    "hl": "ok",
+    "near": "от 25 закрытых позиций за 180 дней"
    }
   ],
   "funnel": {
@@ -223,7 +237,10 @@
      "профит-фактор от 1,5"
     ]
    }
-  ]
+  ],
+  "hl_near": 1,
+  "near_total": 3,
+  "near_wait": 1
  },
  "scan": {
   "at": 1794999960000,

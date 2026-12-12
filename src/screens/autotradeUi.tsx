@@ -25,8 +25,9 @@ function leaderSub(w: AtLeader): string {
           `в плюс ${w.wins} из ${w.trades} закрытий (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`,
           `самая долгая позиция ${w.hold_h} ч`,
           w.twin ? `похож на ${wal(w.twin)} — вместе один трейдер с двойным риском` : null,
-          w.hl === "ok" ? "подтверждён по его полным сделкам на Hyperliquid"
-            : w.hl === "wait" ? "проверяется по его полным сделкам на Hyperliquid" : null].filter(Boolean).join(" · ");
+          w.near ? `найден по его полным сделкам на Hyperliquid — в базе бота данных мало, не прошёл «${w.near}»`
+            : w.hl === "ok" ? "подтверждён по его полным сделкам на Hyperliquid — цифры оттуда"
+            : w.hl === "wait" ? "проверяется по его полным сделкам на Hyperliquid — пока цифры базы бота" : null].filter(Boolean).join(" · ");
 }
 
 /** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,

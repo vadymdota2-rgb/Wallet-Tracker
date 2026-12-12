@@ -213,7 +213,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/вместе с трейдером 0xb1c2d3e4…: его позицию проверяем раз в 30 секунд — сработал его тейк или стоп, закрыл часть, долил — мы так же: лимитом по стакану/).isVisible());
     assert.ok(await screen.getByText(/зеркало по времени: его позиция — раз в 30 секунд с Hyperliquid, его тейки и стопы повторяем сразу, как сработали; своего тейка и стопа нет; стоп-кран: убыток всех кросс-копий трейдера больше половины стойла \+ 10 % \(столько дала бы его полная ликвидация\) — зеркало сломано, закрываем их по рынку; вы удалили или забанили трейдера, а его копия у счёта открыта — ведём её до конца, новых его позиций не берём/).isVisible());
     // Трейдеры на сутки.
-    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 2 из 840").isVisible());
+    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 3 из 840").isVisible(),
+      "3 отобраны по базе − 1 отсеян по Hyperliquid + 1 найден среди пограничных");
     // Отбор по шагам — какое правило сколько отсеяло.
     assert.ok(await screen.getByText("Отбор трейдеров по шагам").isVisible());
     assert.ok(await screen.getByText("умение доказано: дефлированный Шарп от 50 %", { exact: true }).isVisible());
@@ -239,6 +240,16 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText("по полным сделкам на Hyperliquid не прошёл бы: без ликвидаций; профит-фактор от 1,5").isVisible());
     assert.equal(await screen.locator(".at-acc, .row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
       "отсеянного нет в кандидатах — сохранить нечего");
+    assert.ok(await screen.getByText(/ · найден по его полным сделкам на Hyperliquid — в базе бота данных мало, не прошёл «от 25 закрытых позиций за 180 дней»/).isVisible(),
+      "найденный среди пограничных — с пометкой");
+    assert.ok(await screen.getByText(/подтверждён по его полным сделкам на Hyperliquid — цифры оттуда/).first().isVisible());
+    assert.ok(await screen.getByText(/проверяется по его полным сделкам на Hyperliquid — пока цифры базы бота/).first().isVisible());
+    assert.ok(await screen.getByText("Пограничные — найдены по полным сделкам Hyperliquid").isVisible());
+    assert.ok(await screen.getByText("не прошли по базе одно правило о количестве данных (позиций, возраст, активность) — проверены всеми правилами "
+      + "по полным сделкам: из 3 прошли 1 — они в кандидатах с пометкой; ещё проверяются 1").isVisible());
+    await screen.getByText("Отсеян: 0x27a3144d…").click();
+    await screen.getByText(/не прошёл бы: без ликвидаций; профит-фактор от 1,5 · скрыть/).waitFor();
+    assert.ok(await screen.getByText("О трейдере пока ничего нет").first().isVisible(), "отсеянный — по нажатию его разворот");
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
     // Прежних правил (киты, тейк, стоп, 5 % на сделку, до 3 позиций) нет.
@@ -603,12 +614,14 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "нет данных — так и пишем");
     assert.ok(asked.includes(`POST kept/add {"wallet":"${w}"}`), asked.join("\n"));
     assert.equal(await screen.locator(".at-cand", { hasText: "0xb1c2d3e4…" }).count(), 0, "сохранённый — не в кандидатах");
-    assert.equal(await screen.locator(".at-cand").count(), 1);
-    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 1 из 840").isVisible());
+    assert.equal(await screen.locator(".at-cand").count(), 2);
+    assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 2 из 840").isVisible());
     assert.ok(await screen.getByText(/из отобранных уже в сохранённых 1 — они в своём списке/).isVisible());
+    await screen.getByRole("button", { name: "В сохранённые" }).first().click();
+    await screen.getByText("Сохранено: 2").waitFor();
     await screen.getByRole("button", { name: "В сохранённые" }).click();
     await screen.getByText("Новых кандидатов нет — все отобранные уже в сохранённых").waitFor();
-    assert.equal(await screen.getByText("Сохранено: 2").count(), 1);
+    assert.equal(await screen.getByText("Сохранено: 3").count(), 1);
     const row = screen.locator(".at-acc", { hasText: "0xb1c2d3e4…" });
     await row.getByText(/сделок с нами пока нет · сохранён с/).click();
     await row.getByText(/Отбор: его позиции за 180 дней/).waitFor();

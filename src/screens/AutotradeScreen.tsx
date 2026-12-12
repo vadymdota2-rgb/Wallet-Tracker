@@ -292,7 +292,7 @@ function Live({ l, on, saved, onSave, onBan }: {
         ) : null}
       </Card>
 
-      {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved - (l.leaders.hl_out?.length ?? 0))} из ${l.leaders.wallets}`}
+      {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved - (l.leaders.hl_out?.length ?? 0) + (l.leaders.hl_near ?? 0))} из ${l.leaders.wallets}`}
                             rows={cands} onSave={onSave} onBan={onBan}
                             {...(l.leaders.top.length ? { empty: "Новых кандидатов нет — все отобранные уже в сохранённых" } : {})}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
@@ -315,10 +315,13 @@ function Live({ l, on, saved, onSave, onBan }: {
                      + (l.leaders.hl_wait ? `, проверяются ${l.leaders.hl_wait}` : "")
                      + `, отсеяны ${l.leaders.hl_out?.length ?? 0} — их нет в кандидатах`} />
             ) : null}
-            {(l.leaders.hl_out ?? []).map((o) => (
-              <Row key={`hl:${o.wallet}`} title={`Отсеян: ${wal(o.wallet)}`} tone="dn" wrap
-                   sub={`по полным сделкам на Hyperliquid не прошёл бы: ${o.fails.join("; ")}`} />
-            ))}
+            {l.leaders.near_total ? (
+              <Row title="Пограничные — найдены по полным сделкам Hyperliquid" value={String(l.leaders.hl_near ?? 0)} wrap
+                   sub={`не прошли по базе одно правило о количестве данных (позиций, возраст, активность) — проверены всеми правилами `
+                     + `по полным сделкам: из ${l.leaders.near_total} прошли ${l.leaders.hl_near ?? 0} — они в кандидатах с пометкой`
+                     + (l.leaders.near_wait ? `; ещё проверяются ${l.leaders.near_wait}` : "")} />
+            ) : null}
+            {(l.leaders.hl_out ?? []).map((o) => <HlOut key={`hl:${o.wallet}`} wallet={o.wallet} fails={o.fails} />)}
           </Card>
         </>
       ) : null}
@@ -520,6 +523,18 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
           <Action kind="ghost" disabled={busy} onClick={() => { setRekey(""); setForm({}); }}>Добавить друга</Action>
         ) : null}
       </Card>
+    </>
+  );
+}
+
+/** Отсеянный по полным сделкам Hyperliquid: почему, по нажатию — всё о нём (карточка по полным сделкам). */
+function HlOut({ wallet, fails }: { wallet: string; fails: string[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Row title={`Отсеян: ${wal(wallet)}`} tone="dn" wrap onClick={() => setOpen((o) => !o)}
+           sub={`по полным сделкам на Hyperliquid не прошёл бы: ${fails.join("; ")}${open ? " · скрыть" : " · нажмите — всё о нём"}`} />
+      {open ? <TraderDetail wallet={wallet} /> : null}
     </>
   );
 }
