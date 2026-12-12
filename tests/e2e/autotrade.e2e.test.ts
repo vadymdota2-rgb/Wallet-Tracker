@@ -598,6 +598,13 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const input = screen.getByRole("textbox", { name: "Адрес трейдера" });
     const add = screen.getByRole("button", { name: "Добавить", exact: true });
     assert.ok(await add.isDisabled(), "пусто — кнопка не нажимается");
+    // Поле и кнопка — в строку внутри карточки: поле шире кнопки, кнопка не вылезает за край.
+    const [box, btn, card] = await Promise.all([input.boundingBox(), add.boundingBox(),
+      screen.locator(".at-add").boundingBox()]);
+    assert.ok(box && btn && card, "поле, кнопка и строка видны");
+    assert.ok(box.width > btn.width * 1.5, `поле шире кнопки: ${box.width} и ${btn.width}`);
+    assert.ok(btn.x + btn.width <= card.x + card.width + 0.5 && box.x >= card.x - 0.5, "внутри строки");
+    assert.ok(Math.abs(box.y + box.height / 2 - (btn.y + btn.height / 2)) < 4, "на одной линии");
     await input.fill("не адрес");
     await add.click();
     await page.getByText("Нужен адрес Hyperliquid: 0x и 40 знаков 0–9, a–f (можно ссылкой)").waitFor();
