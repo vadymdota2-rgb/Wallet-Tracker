@@ -46,6 +46,12 @@ test("сохранённые трейдеры: годные — да; поля �
   for (const bad of [{ ...perp, wr: "90" }, { ...perp, from: undefined }, { ...perp, loss: "да" }, { ...perp, place: undefined }, { ...perp, roi: "x" }, { ...perp, pf: undefined }, 5]) {
     assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, perp: bad }] }), false, JSON.stringify(bad));
   }
+  const card = { entries: 40, dsr: 61.5, fails: ["не скальпер"], day: 7, capped: true };
+  assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, card }] }), "карточка отбора по Hyperliquid");
+  assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, card: { entries: 0, fails: [], day: 7 } }] }), "прошёл бы, окно всё");
+  for (const bad of [{ ...card, fails: "все" }, { ...card, fails: [5] }, { ...card, capped: "да" }, { ...card, dsr: "61" }, 5]) {
+    assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, card: bad }] }), false, JSON.stringify(bad));
+  }
   const leaders = LIVE["leaders"] as Record<string, unknown>;
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: 2 } } }));
   assert.equal(validAutotrade({ ...GOOD, live: { ...LIVE, leaders: { ...leaders, kept: "2" } } }), false);
@@ -213,6 +219,7 @@ test("checkTraderDetail: годный — как есть, отказ — с п�
   assert.deepEqual(checkTraderDetail(good), good);
   assert.ok(checkTraderDetail({ ...good, profile: { ...good.profile, first: 5 } }), "первая фьючерсная сделка — число");
   assert.deepEqual(checkTraderDetail({ ...good, card: null, now: null, profile: null }), { ...good, card: null, now: null, profile: null });
+  assert.ok(checkTraderDetail({ ...good, card: { trades: 1, fails: ["правило"], day: 7, capped: true } }), "карточка сохранённого");
   assert.deepEqual(checkTraderDetail({ ok: false, error: "not_found" }), { ok: false, error: "not_found" });
   for (const bad of [null, 5, { ok: true }, { ...good, card: { trades: "1" } }, { ...good, now: { at: 1, acct: 2, pos: [["BTC"]] } },
     { ...good, profile: { ...good.profile, spot: [["HYPE", "1", 0, 3]] } }, { ...good, profile: { ...good.profile, orders: [[1]] } },
@@ -220,6 +227,7 @@ test("checkTraderDetail: годный — как есть, отказ — с п�
     { ...good, profile: { ...good.profile, fills: { n: 1, coins: [["BTC"]] } } }, { ...good, ours: { trades: 0 } },
     { ...good, profile: { ...good.profile, first: "давно" } },
     { ...good, kept: { wallet: 1 } }, { ...good, kept: { wallet: "0xa", trades: 1, wins: 1, pnl: 1, accounts: 1, since: 1, last: "вчера" } },
+    { ...good, card: { trades: 1, fails: [1] } }, { ...good, card: { trades: 1, capped: 1 } }, { ...good, card: { day: "вчера" } },
     { ...good, trades: [1] }]) {
     assert.equal(checkTraderDetail(bad), null, JSON.stringify(bad).slice(0, 80));
   }

@@ -712,7 +712,8 @@ def _profile(v: Any) -> dict[str, Any] | None:
 def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any]:
     """Разворот трейдера во вкладке (правило владельца 06.12.2026: «вся
     информация о трейдере»): из отбора на сутки (служба: trader_card в
-    leaders.top), снимок его счёта из опроса (hl_snap), профиль с Hyperliquid
+    leaders.top; сохранённый не из кандидатов — его карточка отбора по сделкам
+    с Hyperliquid, kept_cards.json), снимок его счёта из опроса (hl_snap), профиль с Hyperliquid
     раз в сутки (profiles.json), сохранённый ли, и наши сделки с ним на своём
     счёте. Только чтение. Ничего о нём нет — not_found."""
     if not (isinstance(wallet, str) and _WALLET.fullmatch(wallet)):
@@ -726,7 +727,7 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     st = st if isinstance(st, dict) else {}
     lead = st.get("leaders") if isinstance(st.get("leaders"), dict) else {}
     top = next((t for t in _list(lead.get("top")) if isinstance(t, dict) and t.get("wallet") == wallet), None)
-    card = _nums(top, _CARD) if top is not None else None
+    card: dict[str, Any] | None = _nums(top, _CARD) if top is not None else None
     sn = (st.get("hl_snap") or {}).get(wallet) if isinstance(st.get("hl_snap"), dict) else None
     snap = {"at": _i(sn.get("at")), "acct": _f(sn.get("acct")) or 0.0, "pos": _rows(sn.get("pos"), "snnnnbnnn")} \
         if isinstance(sn, dict) and _f(sn.get("at")) is not None else None
@@ -734,6 +735,8 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     trades, _stats, _curve = _history(d, int((now if now is not None else time.time()) * 1000))
     ours = [t for t in trades if t.get("wallet") == wallet]
     saved = next((k for k in kept(data_dir) if k["wallet"] == wallet), None)
+    if card is None and saved is not None:
+        card = saved.get("card")   # не в кандидатах — карточка отбора по его сделкам с Hyperliquid (kept_cards.json)
     if card is None and snap is None and profile is None and saved is None and not ours:
         return {"ok": False, "error": "not_found"}
     return {"ok": True, "wallet": wallet, "card": card, "now": snap, "profile": profile, "kept": saved,
@@ -784,9 +787,12 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
     for w, t in sorted(added.items(), key=lambda kv: kv[1]):
         if w not in have and t > at and t > removed.get(w, -1):
             out.append({"wallet": w, "trades": 0, "wins": 0, "pnl": 0.0, "accounts": 0, "since": t})
-    traders, hist = _traders(data_dir), _traders(data_dir, "perp_history.json")
+    traders, hist, cards = _traders(data_dir), _traders(data_dir, "perp_history.json"), _traders(data_dir, "kept_cards.json")
     last = _last_trades(data_dir, traders)
     for r in out:
+        card = _kept_card(cards.get(r["wallet"]))
+        if card is not None:   # отбор по его сделкам с Hyperliquid (правило владельца 11.12.2026: «всю инфу хочу видеть»)
+            r["card"] = card
         if last.get(r["wallet"], 0) > 0:
             r["last"] = last[r["wallet"]]
         p = traders.get(r["wallet"])
@@ -797,6 +803,19 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
         if st is not None:
             r["perp"] = st
     return _rate(out)
+
+
+def _kept_card(c: Any) -> dict[str, Any] | None:
+    """Карточка отбора сохранённого (служба: kept_cards.json, раз в сутки — по
+    его сделкам с Hyperliquid за 180 дней): числа, как у кандидата (_CARD),
+    какие правила отбора он не прошёл бы (fails, по порядку), на какие сутки
+    (day) и не всё ли окно отдал Hyperliquid (capped: он хранит последние
+    10 000 сделок). Нет суток или мусор — None."""
+    if not isinstance(c, dict) or _i(c.get("day")) <= 0:
+        return None
+    fails = c.get("fails")
+    return {**_nums(c, _CARD), "fails": [x[:120] for x in fails[:16] if isinstance(x, str)] if isinstance(fails, list) else [],
+            "day": _i(c.get("day")), **({"capped": True} if c.get("capped") is True else {})}
 
 
 def _perp_stats(p: Any, h: Any) -> dict[str, Any] | None:

@@ -7,7 +7,7 @@ import { Action, Card, Empty, Row, SectionTitle } from "../components/ui";
 import { fetchAutotrade } from "../lib/api";
 import { LIQ_NEAR_PCT, RULES_TEXT, liqGap } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
-import type { AtLeader, AtLiveOpen, AutotradeReply } from "../lib/types";
+import type { AtLeader, AtLiveOpen, AtTraderCard, AutotradeReply } from "../lib/types";
 
 /** Как часто вкладка берёт свежее состояние с сервера, пока открыта. */
 export const REFRESH_MS = 30_000;
@@ -25,6 +25,20 @@ function leaderSub(w: AtLeader): string {
           `в плюс ${w.wins} из ${w.trades} закрытий (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`,
           `самая долгая позиция ${w.hold_h} ч`,
           w.twin ? `похож на ${wal(w.twin)} — вместе один трейдер с двойным риском` : null].filter(Boolean).join(" · ");
+}
+
+/** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,
+ *  умение, ход, ROI, худшая позиция, коротких, итог — прошёл бы отбор или какие правила нет. */
+export function keptCardText(c: AtTraderCard | undefined): string {
+  if (!c) return "отбор по его сделкам с Hyperliquid — служба считает раз в сутки, после отбора кандидатов";
+  return [`отбор за 180 дней по Hyperliquid: ${c.entries ?? 0} позиций`,
+          `умение ${c.dsr !== undefined ? pct(c.dsr, 0, false) : "не посчитано"}`,
+          c.edge !== undefined ? `ход в его пользу ${pct(c.edge, 2)} за позицию` : null,
+          c.roi !== undefined ? `ROI ${pct(c.roi, 1)}` : null,
+          c.worst !== undefined ? `худшая позиция −${pct(c.worst, 1, false)} капитала` : null,
+          c.short !== undefined ? `коротких (до 20 минут) ${pct(c.short, 0, false)}` : null,
+          c.fails?.length ? `не прошёл бы: ${c.fails.join("; ")}` : "прошёл бы отбор",
+          c.capped ? "Hyperliquid отдал только последние 10 000 сделок — окно короче" : null].filter(Boolean).join(" · ");
 }
 
 /** Трейдеры для копирования: кошелёк, их позиции за полгода и итог; detail —

@@ -21,7 +21,7 @@ import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AtTraderDetail, AutotradeReply } from "../lib/types";
-import { Leaders, LoadFailed, LostRow, deals, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
+import { Leaders, LoadFailed, LostRow, deals, keptCardText, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -92,7 +92,8 @@ function TraderDetail({ wallet }: { wallet: string }) {
     <div className="at-detail">
       <Row title="Кошелёк" wrap sub={d.wallet} />
       {c ? (
-        <Row title="Отбор: его позиции за 180 дней (база бота)" wrap value={n2(c.pnl, (x) => usd(x, true))} tone={(c.pnl ?? 0) >= 0 ? "up" : "dn"}
+        <Row title={c.day !== undefined ? "Отбор: его позиции за 180 дней (по сделкам с Hyperliquid)" : "Отбор: его позиции за 180 дней (база бота)"}
+             wrap value={n2(c.pnl, (x) => usd(x, true))} tone={(c.pnl ?? 0) >= 0 ? "up" : "dn"}
              sub={`позиций ${n2(c.entries)} в ${n2(c.days)} разных сутках; ${n2(c.trades)} закрытий, в плюс ${n2(c.wins)} (винрейт ${winPct}); `
                + `умение ${n2(c.dsr, (x) => pct(x, 0, false))} (Шарп за день ${n2(c.sr, (x) => x.toFixed(3))}); `
                + `ход в его пользу ${n2(c.edge, (x) => pct(x, 2))} за позицию; ROI ${n2(c.roi, (x) => pct(x, 1))}; `
@@ -102,6 +103,12 @@ function TraderDetail({ wallet }: { wallet: string }) {
                + `доливал в минус в ${n2(c.down)} позициях; оборот ${n2(c.turn)} капитала в сутки; самая долгая позиция ${n2(c.hold_h)} ч; `
                + `ликвидаций ${n2(c.liq)}; пополнял счёт в убытке ${n2(c.deps)} раз; капитал на начале окна ${n2(c.acct, (x) => usd(x))}; `
                + `первая сделка окна ${n2(c.first, when)}; последняя ${n2(c.last, when)}`} />
+      ) : null}
+      {c?.fails ? (
+        <Row title={c.fails.length ? "Не прошёл бы отбор" : "Прошёл бы отбор"} tone={c.fails.length ? "dn" : "up"} wrap
+             sub={(c.fails.length ? `правила: ${c.fails.join("; ")}` : "все правила отбора — как у кандидатов")
+               + (c.day ? ` · на сутки ${dayYear(c.day)}` : "")
+               + (c.capped ? " · Hyperliquid отдал только последние 10 000 его сделок — окно короче 180 дней" : "")} />
       ) : null}
       {now ? (
         <>
@@ -594,7 +601,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`
                    + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")}
-                 sub2={`последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`
+                 sub2={`${keptCardText(k.card)} · последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`
                    + ` · ${k.first ? `${ageText(k.first, Date.now())} (от первой фьючерсной сделки)` : "возраст счёта — после профиля (служба снимает раз в сутки)"}`} />
             {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>

@@ -77,6 +77,9 @@ const row = (kinds: string) => (v: unknown): boolean =>
   && v.every((x, i) => (kinds[i] === "s" ? str(x) : kinds[i] === "b" ? bool(x) : num(x)));
 /** Объект только из чисел (поля — по желанию). */
 const numObj = (v: unknown): boolean => isObj(v) && Object.values(v).every(num);
+/** Карточка отбора: числа; у сохранённого — ещё правила, которые он не прошёл бы, и «не всё окно». */
+const card = (v: unknown): boolean =>
+  isObj(v) && numObj({ ...v, fails: 0, capped: 0 }) && opt(v["fails"], (a) => arr(a, str)) && opt(v["capped"], bool);
 const perp = (v: unknown): boolean => isObj(v) && numObj({ ...v, pos: 0 }) && arr(v["pos"], row("snnnnnnbnnn"));
 const profile = (v: unknown): boolean =>
   isObj(v) && num(v["at"]) && opt(v["first"], num) && isObj(v["perp"]) && Object.values(v["perp"]).every(perp)
@@ -90,7 +93,7 @@ export function checkTraderDetail(r: unknown): AtTraderDetail | { ok: false; err
   if (isObj(r) && r["ok"] === false && str(r["error"])) return { ok: false, error: r["error"] };
   if (!(isObj(r) && r["ok"] === true && str(r["wallet"]))) return null;
   const now = r["now"];
-  return (r["card"] === null || numObj(r["card"]))
+  return (r["card"] === null || card(r["card"]))
     && (now === null || (isObj(now) && num(now["at"]) && num(now["acct"]) && arr(now["pos"], row("snnnnbnnn"))))
     && (r["profile"] === null || profile(r["profile"])) && (r["kept"] === null || kept(r["kept"]))
     && isObj(r["ours"]) && nums(r["ours"], ["trades", "wins", "net"]) && arr(r["trades"], liveTrade)
@@ -107,7 +110,8 @@ const kept = (v: unknown): boolean =>
   isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "accounts", "since"]) && opt(v["last"], num)
   && opt(v["first"], num)
   && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "wr", "from", "place"]) && (p["roi"] === null || num(p["roi"]))
-    && (p["pf"] === null || num(p["pf"])) && opt(p["loss"], bool));
+    && (p["pf"] === null || num(p["pf"])) && opt(p["loss"], bool))
+  && opt(v["card"], card);
 
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
