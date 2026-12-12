@@ -654,16 +654,18 @@ class ModuleFilesTest(unittest.TestCase):
             json.dump({"at": 1, "kept": [{"wallet": y, **row} for y in (w, v, u, x)]}, f)
         card = {"trades": 40, "wins": 30, "pnl": 120.5, "hold_h": 2.0, "entries": 40, "edge": 0.8, "roi": 12.5, "worst": 3.1,
                 "sr": 0.21, "dsr": None, "fails": ["не скальпер: позиций короче 20 минут — меньше 50 %", 5, "я" * 200],
-                "day": 1_765_497_600_000, "capped": True, "from": 1_750_000_000_000, "src": "мусор", "short": "много"}
+                "unsure": ["торгует от 60 дней", None], "day": 1_765_497_600_000, "capped": True, "from": 1_750_000_000_000,
+                "v": 2, "src": "мусор", "short": "много"}
         with open(os.path.join(self.data, "kept_cards.json"), "w", encoding="utf-8") as f:
             json.dump({"at": 2, "traders": {w: card, v: {**card, "day": "вчера"}, u: "мусор",
-                                            x: {"day": 7, "fails": "все", "capped": "да"}}}, f)
+                                            x: {"day": 7, "fails": "все", "unsure": 5, "capped": "да", "from": "вчера"}}}, f)
         got = {k["wallet"]: k.get("card") for k in at.kept(self.data)}
         self.assertEqual(got[w], {"trades": 40, "wins": 30, "pnl": 120.5, "hold_h": 2.0, "entries": 40, "edge": 0.8, "roi": 12.5,
                                   "worst": 3.1, "sr": 0.21, "fails": ["не скальпер: позиций короче 20 минут — меньше 50 %", "я" * 120],
-                                  "day": 1_765_497_600_000, "capped": True},
+                                  "unsure": ["торгует от 60 дней"], "day": 1_765_497_600_000, "from": 1_750_000_000_000,
+                                  "capped": True},
                          "умение не посчитано — без поля; не строки — мимо, длинные — обрезаны; лишнее — мимо")
-        self.assertEqual((got[v], got[u], got[x]), (None, None, {"fails": [], "day": 7}))
+        self.assertEqual((got[v], got[u], got[x]), (None, None, {"fails": [], "unsure": [], "day": 7}))
         os.makedirs(os.path.join(self.data, "live"), exist_ok=True)
         with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
             json.dump({"leaders": {"top": [{"wallet": v, "trades": 3, "wins": 2, "pnl": 9.0, "dsr": 88.0}]}}, f)

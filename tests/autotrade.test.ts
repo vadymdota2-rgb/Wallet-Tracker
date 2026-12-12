@@ -46,10 +46,11 @@ test("сохранённые трейдеры: годные — да; поля �
   for (const bad of [{ ...perp, wr: "90" }, { ...perp, from: undefined }, { ...perp, loss: "да" }, { ...perp, place: undefined }, { ...perp, roi: "x" }, { ...perp, pf: undefined }, 5]) {
     assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, perp: bad }] }), false, JSON.stringify(bad));
   }
-  const card = { entries: 40, dsr: 61.5, fails: ["не скальпер"], day: 7, capped: true };
+  const card = { entries: 40, dsr: 61.5, fails: ["не скальпер"], unsure: ["торгует от 60 дней"], day: 7, from: 5, capped: true };
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, card }] }), "карточка отбора по Hyperliquid");
   assert.ok(validAutotrade({ ...GOOD, kept: [{ ...k, card: { entries: 0, fails: [], day: 7 } }] }), "прошёл бы, окно всё");
-  for (const bad of [{ ...card, fails: "все" }, { ...card, fails: [5] }, { ...card, capped: "да" }, { ...card, dsr: "61" }, 5]) {
+  for (const bad of [{ ...card, fails: "все" }, { ...card, fails: [5] }, { ...card, unsure: [5] }, { ...card, capped: "да" },
+    { ...card, dsr: "61" }, { ...card, from: "вчера" }, 5]) {
     assert.equal(validAutotrade({ ...GOOD, kept: [{ ...k, card: bad }] }), false, JSON.stringify(bad));
   }
   const leaders = LIVE["leaders"] as Record<string, unknown>;

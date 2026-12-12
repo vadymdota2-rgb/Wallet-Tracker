@@ -21,7 +21,7 @@ import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AtTraderDetail, AutotradeReply } from "../lib/types";
-import { Leaders, LoadFailed, LostRow, deals, keptCardText, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
+import { Leaders, LoadFailed, LostRow, cardVerdict, cardWindow, deals, keptCardText, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -92,23 +92,22 @@ function TraderDetail({ wallet }: { wallet: string }) {
     <div className="at-detail">
       <Row title="Кошелёк" wrap sub={d.wallet} />
       {c ? (
-        <Row title={c.day !== undefined ? "Отбор: его позиции за 180 дней (по сделкам с Hyperliquid)" : "Отбор: его позиции за 180 дней (база бота)"}
+        <Row title={c.day !== undefined ? `Отбор: его позиции ${cardWindow(c)}, по сделкам с Hyperliquid` : "Отбор: его позиции за 180 дней (база бота)"}
              wrap value={n2(c.pnl, (x) => usd(x, true))} tone={(c.pnl ?? 0) >= 0 ? "up" : "dn"}
              sub={`позиций ${n2(c.entries)} в ${n2(c.days)} разных сутках; ${n2(c.trades)} закрытий, в плюс ${n2(c.wins)} (винрейт ${winPct}); `
                + `умение ${n2(c.dsr, (x) => pct(x, 0, false))} (Шарп за день ${n2(c.sr, (x) => x.toFixed(3))}); `
                + `ход в его пользу ${n2(c.edge, (x) => pct(x, 2))} за позицию; ROI ${n2(c.roi, (x) => pct(x, 1))}; `
                + `профит-фактор ${c.minus ? ((c.plus ?? 0) / c.minus).toFixed(2) : "∞"} `
                + `(плюсы ${n2(c.plus, (x) => usd(x))}, минусы ${n2(c.minus, (x) => usd(x))}); `
-               + `худшая позиция −${n2(c.worst, (x) => pct(x, 1, false))} капитала; коротких (до 20 минут) ${n2(c.short, (x) => pct(x, 0, false))}; `
+               + `худшая позиция ${n2(c.worst, (x) => `−${pct(x, 1, false)} капитала`)}; коротких (до 20 минут) ${n2(c.short, (x) => pct(x, 0, false))}; `
                + `доливал в минус в ${n2(c.down)} позициях; оборот ${n2(c.turn)} капитала в сутки; самая долгая позиция ${n2(c.hold_h)} ч; `
                + `ликвидаций ${n2(c.liq)}; пополнял счёт в убытке ${n2(c.deps)} раз; капитал на начале окна ${n2(c.acct, (x) => usd(x))}; `
                + `первая сделка окна ${n2(c.first, when)}; последняя ${n2(c.last, when)}`} />
       ) : null}
       {c?.fails ? (
-        <Row title={c.fails.length ? "Не прошёл бы отбор" : "Прошёл бы отбор"} tone={c.fails.length ? "dn" : "up"} wrap
-             sub={(c.fails.length ? `правила: ${c.fails.join("; ")}` : "все правила отбора — как у кандидатов")
-               + (c.day ? ` · на сутки ${dayYear(c.day)}` : "")
-               + (c.capped ? " · Hyperliquid отдал только последние 10 000 его сделок — окно короче 180 дней" : "")} />
+        <Row title={c.fails.length ? "Не прошёл бы отбор" : c.unsure?.length ? "Прошёл бы проверяемые правила" : "Прошёл бы отбор"}
+             tone={c.fails.length ? "dn" : "up"} wrap
+             sub={cardVerdict(c) + (c.day ? ` · на сутки ${dayYear(c.day)}` : "")} />
       ) : null}
       {now ? (
         <>

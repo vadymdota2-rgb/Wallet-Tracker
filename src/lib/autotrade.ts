@@ -79,7 +79,8 @@ const row = (kinds: string) => (v: unknown): boolean =>
 const numObj = (v: unknown): boolean => isObj(v) && Object.values(v).every(num);
 /** Карточка отбора: числа; у сохранённого — ещё правила, которые он не прошёл бы, и «не всё окно». */
 const card = (v: unknown): boolean =>
-  isObj(v) && numObj({ ...v, fails: 0, capped: 0 }) && opt(v["fails"], (a) => arr(a, str)) && opt(v["capped"], bool);
+  isObj(v) && numObj({ ...v, fails: 0, unsure: 0, capped: 0 }) && opt(v["fails"], (a) => arr(a, str))
+  && opt(v["unsure"], (a) => arr(a, str)) && opt(v["capped"], bool);
 const perp = (v: unknown): boolean => isObj(v) && numObj({ ...v, pos: 0 }) && arr(v["pos"], row("snnnnnnbnnn"));
 const profile = (v: unknown): boolean =>
   isObj(v) && num(v["at"]) && opt(v["first"], num) && isObj(v["perp"]) && Object.values(v["perp"]).every(perp)

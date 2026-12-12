@@ -31,14 +31,28 @@ function leaderSub(w: AtLeader): string {
  *  умение, ход, ROI, худшая позиция, коротких, итог — прошёл бы отбор или какие правила нет. */
 export function keptCardText(c: AtTraderCard | undefined): string {
   if (!c) return "отбор по его сделкам с Hyperliquid — служба считает раз в сутки, после отбора кандидатов";
-  return [`отбор за 180 дней по Hyperliquid: ${c.entries ?? 0} позиций`,
+  return [`отбор по Hyperliquid ${cardWindow(c)}: ${c.entries ?? 0} позиций`,
           `умение ${c.dsr !== undefined ? pct(c.dsr, 0, false) : "не посчитано"}`,
           c.edge !== undefined ? `ход в его пользу ${pct(c.edge, 2)} за позицию` : null,
-          c.roi !== undefined ? `ROI ${pct(c.roi, 1)}` : null,
+          `ROI ${c.roi !== undefined ? pct(c.roi, 1) : "— (капитала нет)"}`,
           c.worst !== undefined ? `худшая позиция −${pct(c.worst, 1, false)} капитала` : null,
           c.short !== undefined ? `коротких (до 20 минут) ${pct(c.short, 0, false)}` : null,
-          c.fails?.length ? `не прошёл бы: ${c.fails.join("; ")}` : "прошёл бы отбор",
-          c.capped ? "Hyperliquid отдал только последние 10 000 сделок — окно короче" : null].filter(Boolean).join(" · ");
+          cardVerdict(c)].filter(Boolean).join(" · ");
+}
+
+/** Окно карточки: все 180 дней или «за N дней из 180 (с даты)» — Hyperliquid хранит последние 10 000 сделок. */
+export function cardWindow(c: AtTraderCard): string {
+  if (!c.capped || c.from === undefined || c.day === undefined) return "за 180 дней";
+  const days = Math.max(0, Math.floor((c.day - c.from) / 86_400_000));
+  return `за ${days} ${days % 10 === 1 && days % 100 !== 11 ? "день" : days % 10 >= 2 && days % 10 <= 4 && (days % 100 < 10 || days % 100 >= 20) ? "дня" : "дней"} из 180 `
+    + `(Hyperliquid хранит последние 10 000 сделок — сделки с ${new Date(c.from).toLocaleDateString("ru-RU", { day: "numeric", month: "short" })})`;
+}
+
+/** Итог по правилам: «прошёл бы отбор» / «не прошёл бы: …»; чего по карточке не проверить — отдельно. */
+export function cardVerdict(c: AtTraderCard): string {
+  const unsure = c.unsure?.length ? `не проверить по этим данным: ${c.unsure.join("; ")}` : "";
+  const fails = c.fails?.length ? `не прошёл бы: ${c.fails.join("; ")}` : unsure ? "остальные правила прошёл бы" : "прошёл бы отбор";
+  return [fails, unsure].filter(Boolean).join(" · ");
 }
 
 /** Трейдеры для копирования: кошелёк, их позиции за полгода и итог; detail —

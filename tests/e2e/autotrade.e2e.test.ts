@@ -539,7 +539,9 @@ describe("закрытая вкладка «Автоторговля»", () => {
                     last: (T - 26 * 3600) * 1000, first: (T - 412 * 86_400 - 3600) * 1000,
                     perp: { closes: 1219, wr: 97.3, from: Date.UTC(2025, 6, 18, 12), roi: 116.1, pf: null, place: 1, loss: false },
                     card: { trades: 40, wins: 30, pnl: 120.5, entries: 40, dsr: 61.5, edge: 0.8, roi: 12.5, worst: 3.1, short: 70,
-                            fails: ["не скальпер: позиций короче 20 минут — меньше 50 %"], day: Date.UTC(2026, 11, 12), capped: true } }];
+                            fails: ["не скальпер: позиций короче 20 минут — меньше 50 %"],
+                            unsure: ["от 25 закрытых позиций за 180 дней", "торгует от 60 дней"],
+                            day: Date.UTC(2026, 11, 12), from: Date.UTC(2026, 11, 10), capped: true } }];
     const detail = { ok: true, wallet: w, card: kept[0]!.card, now: null, profile: null, kept: kept[0],
                      ours: { trades: 9, wins: 8, net: 42.5 }, trades: [] };
     const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, kept, trader: { [w]: detail } });
@@ -554,18 +556,20 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await row.getByText(/^фьючерсы за всё время \(с 18 июл\. 2025 г\.\): винрейт 97,3% \(1219 закрытий\) · ROI \+116% · профит-фактор ∞ · 9 сделок с нами/).isVisible(),
       "винрейт, ROI и профит-фактор по фьючерсам");
     assert.ok(await screen.getByText(/порядок — рейтинг по их фьючерсам на Hyperliquid за весь период/).isVisible());
-    assert.ok(await row.getByText("отбор за 180 дней по Hyperliquid: 40 позиций · умение 62% · ход в его пользу +0,80% за позицию · "
+    assert.ok(await row.getByText("отбор по Hyperliquid за 2 дня из 180 (Hyperliquid хранит последние 10 000 сделок — сделки с 10 дек.): "
+      + "40 позиций · умение 62% · ход в его пользу +0,80% за позицию · "
       + "ROI +12,5% · худшая позиция −3,1% капитала · коротких (до 20 минут) 70% · "
       + "не прошёл бы: не скальпер: позиций короче 20 минут — меньше 50 % · "
-      + "Hyperliquid отдал только последние 10 000 сделок — окно короче · "
+      + "не проверить по этим данным: от 25 закрытых позиций за 180 дней; торгует от 60 дней · "
       + "последняя его сделка — 1 д 2 ч назад · счёту 412 дней (от первой фьючерсной сделки)").isVisible(),
       "карточка отбора по Hyperliquid, последняя сделка трейдера и сколько дней счёту");
     await row.getByText("#1 · 0xaaaaaaaa…").click();
     const box = row.locator(".at-detail");
-    await box.getByText("Отбор: его позиции за 180 дней (по сделкам с Hyperliquid)").waitFor();
+    await box.getByText(/^Отбор: его позиции за 2 дня из 180 \(Hyperliquid хранит последние 10 000 сделок — сделки с 10 дек\.\), по сделкам с Hyperliquid$/).waitFor();
     assert.ok(await box.getByText(/позиций 40 .*умение 62%/).isVisible(), "в развороте — вся карточка");
     assert.ok(await box.getByText("Не прошёл бы отбор").isVisible());
-    assert.ok(await box.getByText(/^правила: не скальпер: позиций короче 20 минут — меньше 50 % · на сутки 12 дек\. 2026 г\. · Hyperliquid отдал только последние 10 000 его сделок/).isVisible());
+    assert.ok(await box.getByText("не прошёл бы: не скальпер: позиций короче 20 минут — меньше 50 % · не проверить по этим данным: "
+      + "от 25 закрытых позиций за 180 дней; торгует от 60 дней · на сутки 12 дек. 2026 г.").isVisible());
     await row.getByRole("button", { name: "Удалить" }).click();
     assert.ok(!asked.some((u) => u.startsWith("POST kept/remove")), "одно нажатие — не удаляет");
     await row.getByRole("button", { name: "Точно удалить?" }).click();

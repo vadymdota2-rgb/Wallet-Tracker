@@ -808,14 +808,21 @@ def kept(data_dir: str = DATA_DIR) -> list[dict[str, Any]]:
 def _kept_card(c: Any) -> dict[str, Any] | None:
     """Карточка отбора сохранённого (служба: kept_cards.json, раз в сутки — по
     его сделкам с Hyperliquid за 180 дней): числа, как у кандидата (_CARD),
-    какие правила отбора он не прошёл бы (fails, по порядку), на какие сутки
-    (day) и не всё ли окно отдал Hyperliquid (capped: он хранит последние
-    10 000 сделок). Нет суток или мусор — None."""
+    какие правила отбора он не прошёл бы (fails, по порядку) и каких по
+    карточке не проверить (unsure: окно неполное, капитала нет, умение не
+    посчитано), на какие сутки (day), с какой даты сделки сплошь до сегодня
+    (from) и не всё ли окно (capped: Hyperliquid хранит последние 10 000
+    сделок). Нет суток или мусор — None."""
     if not isinstance(c, dict) or _i(c.get("day")) <= 0:
         return None
-    fails = c.get("fails")
-    return {**_nums(c, _CARD), "fails": [x[:120] for x in fails[:16] if isinstance(x, str)] if isinstance(fails, list) else [],
-            "day": _i(c.get("day")), **({"capped": True} if c.get("capped") is True else {})}
+    first = _i(c.get("from"))
+    return {**_nums(c, _CARD), "fails": _names(c.get("fails")), "unsure": _names(c.get("unsure")), "day": _i(c.get("day")),
+            **({"from": first} if first > 0 else {}), **({"capped": True} if c.get("capped") is True else {})}
+
+
+def _names(v: Any) -> list[str]:
+    """Названия правил из файла службы: строки, не длиннее 120, не больше 16; мусор — пусто."""
+    return [x[:120] for x in v[:16] if isinstance(x, str)] if isinstance(v, list) else []
 
 
 def _perp_stats(p: Any, h: Any) -> dict[str, Any] | None:
