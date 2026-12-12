@@ -222,15 +222,25 @@ class ModuleFilesTest(unittest.TestCase):
         top = [{"wallet": "0xa", "trades": 30, "wins": 20, "pnl": 9.5, "hold_h": 2.0, "entries": 30, "dsr": 87.4, "edge": 0.84,
                 "roi": 41.2, "worst": 6.3, "twin": "0x" + "b" * 70, "short": 1.0},
                {"wallet": "0xc", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "dsr": "много", "edge": None, "twin": 5},
-               {"wallet": "0xd", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "twin": ""}]
+               {"wallet": "0xd", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "twin": "", "hl": "да"}]
+        top[0]["hl"], top[1]["hl"] = "ok", "wait"
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "top": top}}, f)
         self.assertEqual(at.live(self.data)["leaders"]["top"],
                          [{"wallet": "0xa", "trades": 30.0, "wins": 20.0, "pnl": 9.5, "hold_h": 2.0, "entries": 30.0, "dsr": 87.4,
-                           "edge": 0.84, "roi": 41.2, "worst": 6.3, "twin": "0x" + "b" * 64},
-                          {"wallet": "0xc", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0},
+                           "edge": 0.84, "roi": 41.2, "worst": 6.3, "twin": "0x" + "b" * 64, "hl": "ok"},
+                          {"wallet": "0xc", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0, "hl": "wait"},
                           {"wallet": "0xd", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0}],
-                         "кандидат: позиции, умение, ход, ROI, худшая позиция и «похож на» — числа и адрес; мусор — без них")
+                         "кандидат: позиции, умение, ход, ROI, худшая позиция, «похож на» и перепроверка — числа, адрес, ok/wait; мусор — без них")
+        self.assertNotIn("hl_out", at.live(self.data)["leaders"], "перепроверки нет — без неё")
+        out = [{"wallet": "0x" + "e" * 70, "fails": ["без ликвидаций", 5, "я" * 200]}, {"wallet": 5, "fails": []},
+               {"wallet": "0xf", "fails": "все"}, "мусор"]
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "top": [],
+                                                   "hl_ok": 1, "hl_wait": "x", "hl_out": out}}, f)
+        ld = at.live(self.data)["leaders"]
+        self.assertEqual((ld["hl_ok"], "hl_wait" in ld, ld["hl_out"]), (1, False, [{"wallet": "0x" + "e" * 64, "fails": ["без ликвидаций", "я" * 120]}]),
+                         "отсеянные по Hyperliquid: кошелёк и правила-строки; мусор — без них")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
         self.assertIsNone(at.live(self.data)["leaders"])
@@ -721,9 +731,17 @@ class ModuleFilesTest(unittest.TestCase):
             got = at.kept_ban({"wallet": w}, self.data)
             self.assertNotIn(w, top(got), "забанен — из кандидатов сразу")
             lead = got["live"]["leaders"]
-            self.assertEqual((lead["count"], lead["banned"]), (1, 2), "и в счётчиках: отобранных меньше, в бане больше")
+            self.assertEqual((lead["count"], lead["banned"], lead["hl_ok"], lead["hl_wait"]), (2, 2, 0, 1),
+                             "и в счётчиках: отобранных меньше, в бане больше, подтверждённых по Hyperliquid меньше")
             self.assertEqual({k: v for k, v in at.status(self.data)["live"]["leaders"].items() if k in ("count", "banned")},
-                             {"count": 1, "banned": 2}, "повторный ответ — те же счётчики")
+                             {"count": 2, "banned": 2}, "повторный ответ — те же счётчики")
+            state = os.path.join(self.data, "live", "state.json")
+            with open(state, encoding="utf-8") as f:
+                st = json.load(f)
+            del st["leaders"]["hl_ok"], st["leaders"]["hl_wait"]
+            with open(state, "w", encoding="utf-8") as f:
+                json.dump(st, f)
+            self.assertNotIn("hl_ok", at.status(self.data)["live"]["leaders"], "перепроверки нет — и её счётчиков нет")
             self.assertEqual(got["kept"], [], "был сохранён — удалён")
             time.sleep(0.002)
             got = at.kept_ban({"wallet": v}, self.data)

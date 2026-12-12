@@ -292,7 +292,7 @@ function Live({ l, on, saved, onSave, onBan }: {
         ) : null}
       </Card>
 
-      {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved)} из ${l.leaders.wallets}`}
+      {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved - (l.leaders.hl_out?.length ?? 0))} из ${l.leaders.wallets}`}
                             rows={cands} onSave={onSave} onBan={onBan}
                             {...(l.leaders.top.length ? { empty: "Новых кандидатов нет — все отобранные уже в сохранённых" } : {})}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
@@ -307,6 +307,17 @@ function Live({ l, on, saved, onSave, onBan }: {
             {l.leaders.funnel.without.map(([name, n]) => (
               <Row key={`без ${name}`} title={`Без правила «${name}»`} value={String(n)}
                    sub="столько было бы трейдеров, если снять только его" />
+            ))}
+            {l.leaders.hl_ok !== undefined ? (
+              <Row title="Перепроверка по полным сделкам Hyperliquid" value={String(l.leaders.hl_ok)} wrap
+                   sub={`в базе бота сделок трейдера бывает меньше, чем на самом деле: каждого отобранного служба проверяет теми же правилами `
+                     + `по всем его сделкам на Hyperliquid за 180 дней — подтверждены ${l.leaders.hl_ok}`
+                     + (l.leaders.hl_wait ? `, проверяются ${l.leaders.hl_wait}` : "")
+                     + `, отсеяны ${l.leaders.hl_out?.length ?? 0} — их нет в кандидатах`} />
+            ) : null}
+            {(l.leaders.hl_out ?? []).map((o) => (
+              <Row key={`hl:${o.wallet}`} title={`Отсеян: ${wal(o.wallet)}`} tone="dn" wrap
+                   sub={`по полным сделкам на Hyperliquid не прошёл бы: ${o.fails.join("; ")}`} />
             ))}
           </Card>
         </>

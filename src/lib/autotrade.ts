@@ -27,7 +27,8 @@ const step = (v: unknown): boolean => Array.isArray(v) && v.length === 2 && str(
 const funnel = (v: unknown): boolean => isObj(v) && arr(v["steps"], step) && arr(v["without"], step);
 
 const leader = (v: unknown): boolean => isObj(v) && str(v["wallet"]) && nums(v, ["trades", "wins", "pnl", "hold_h"])
-  && ["entries", "dsr", "edge", "roi", "worst"].every((k) => opt(v[k], num)) && opt(v["twin"], str);
+  && ["entries", "dsr", "edge", "roi", "worst"].every((k) => opt(v[k], num)) && opt(v["twin"], str)
+  && opt(v["hl"], (h) => h === "ok" || h === "wait");
 
 const liveOpen = (v: unknown): boolean =>
   isObj(v) && str(v["coin"]) && str(v["inst"]) && side(v["side"])
@@ -50,7 +51,8 @@ function live(v: unknown): boolean {
     && (v["equity"] === null || num(v["equity"]))
     && arr(v["opens"], liveOpen)
     && opt(v["leaders"], (x) => isObj(x) && nums(x, ["day", "count", "wallets"]) && arr(x["top"], leader) && opt(x["funnel"], funnel)
-      && opt(x["kept"], num) && opt(x["banned"], num))
+      && opt(x["kept"], num) && opt(x["banned"], num) && opt(x["hl_ok"], num) && opt(x["hl_wait"], num)
+      && opt(x["hl_out"], (o) => arr(o, (r) => isObj(r) && str(r["wallet"]) && arr(r["fails"], str))))
     && arr(v["positions"], (p) => isObj(p) && str(p["instId"]) && opt(p["upl"], str))
     && opt(skip, (k) => isObj(k) && str(k["coin"]) && side(k["side"]) && str(k["why"]) && num(k["at"]))
     && opt(blocked, (b) => arr(b, str))

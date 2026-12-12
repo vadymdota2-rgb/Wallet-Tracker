@@ -229,6 +229,16 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/^31 позиций за 180 дней · умение 87% · ход в его пользу \+0,84% за позицию · ROI \+41,2% · худшая позиция −6,3% капитала · в плюс 14 из 14 закрытий \(100%\) · самая долгая позиция 6.5 ч/).first().isVisible(),
       "кандидат: позиции за полгода, умение, ход, ROI, худшая позиция");
     assert.ok(await screen.getByText(/похож на 0xa1a2a3a4… — вместе один трейдер с двойным риском/).first().isVisible(), "близнец — с пометкой");
+    // Перепроверка по полным сделкам Hyperliquid (12.12.2026): подтверждён, проверяется, отсеян — не в кандидатах.
+    assert.ok(await screen.getByText(/самая долгая позиция 6.5 ч · подтверждён по его полным сделкам на Hyperliquid/).first().isVisible());
+    assert.ok(await screen.getByText(/ · проверяется по его полным сделкам на Hyperliquid/).first().isVisible());
+    assert.ok(await screen.getByText("Перепроверка по полным сделкам Hyperliquid").isVisible());
+    assert.ok(await screen.getByText("в базе бота сделок трейдера бывает меньше, чем на самом деле: каждого отобранного служба проверяет теми же правилами "
+      + "по всем его сделкам на Hyperliquid за 180 дней — подтверждены 1, проверяются 1, отсеяны 1 — их нет в кандидатах").isVisible());
+    assert.ok(await screen.getByText("Отсеян: 0x27a3144d…").isVisible());
+    assert.ok(await screen.getByText("по полным сделкам на Hyperliquid не прошёл бы: без ликвидаций; профит-фактор от 1,5").isVisible());
+    assert.equal(await screen.locator(".at-acc, .row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
+      "отсеянного нет в кандидатах — сохранить нечего");
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
     // Прежних правил (киты, тейк, стоп, 5 % на сделку, до 3 позиций) нет.

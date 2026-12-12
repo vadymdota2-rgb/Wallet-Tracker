@@ -98,7 +98,7 @@
  },
  "leaders": {
   "day": 1794960000000,
-  "count": 2,
+  "count": 3,
   "wallets": 840,
   "banned": 1,
   "top": [
@@ -113,7 +113,8 @@
     "edge": 0.84,
     "roi": 41.2,
     "worst": 6.3,
-    "last": 1794700000000
+    "last": 1794700000000,
+    "hl": "ok"
    },
    {
     "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
@@ -126,7 +127,8 @@
     "edge": 0.52,
     "roi": 18.5,
     "worst": 11.0,
-    "twin": "0xa1a2a3a4a5a6a7a8a9a0b1b2b3b4b5b6b7b8b9b0"
+    "twin": "0xa1a2a3a4a5a6a7a8a9a0b1b2b3b4b5b6b7b8b9b0",
+    "hl": "wait"
    }
   ],
   "funnel": {
@@ -210,7 +212,18 @@
      7
     ]
    ]
-  }
+  },
+  "hl_ok": 1,
+  "hl_wait": 1,
+  "hl_out": [
+   {
+    "wallet": "0x27a3144deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "fails": [
+     "без ликвидаций",
+     "профит-фактор от 1,5"
+    ]
+   }
+  ]
  },
  "scan": {
   "at": 1794999960000,

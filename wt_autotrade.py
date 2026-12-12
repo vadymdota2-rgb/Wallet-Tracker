@@ -189,13 +189,21 @@ def _leaders(v: Any) -> dict[str, Any] | None:
             # Отбор 11.12.2026: позиций, умение %, ход в его пользу %, ROI %, худшая позиция %, «похож на».
             extra = {k: x for k in _LEAD_EXTRA if (x := _f(w.get(k))) is not None}
             twin = w.get("twin")
+            hl = w.get("hl")   # перепроверка по полным сделкам Hyperliquid (12.12.2026): подтверждён или проверяется
             top.append({"wallet": w["wallet"][:66], **nums, **extra,
-                        **({"twin": twin[:66]} if isinstance(twin, str) and twin else {})})
+                        **({"twin": twin[:66]} if isinstance(twin, str) and twin else {}),
+                        **({"hl": hl} if hl in ("ok", "wait") else {})})
     funnel = _funnel(v.get("funnel"))   # какое правило сколько отсеяло
     kept = _f(v.get("kept"))   # сохранённых трейдеров
     ban = _f(v.get("banned"))   # отобранных сегодня, но забаненных владельцем (служба их вычеркнула)
+    # Отсеянные по полным сделкам Hyperliquid: кошелёк и правила, которые не прошёл бы (в базе бота сделок меньше).
+    out = [{"wallet": o["wallet"][:66], "fails": [x[:120] for x in o["fails"][:16] if isinstance(x, str)]}
+           for o in _list(v.get("hl_out"))[:TOP_MAX] if isinstance(o, dict) and isinstance(o.get("wallet"), str)
+           and isinstance(o.get("fails"), list)]
+    hl = {k: int(x) for k in ("hl_ok", "hl_wait") if (x := _f(v.get(k))) is not None}
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {}),
-            **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {})}
+            **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {}),
+            **hl, **({"hl_out": out} if isinstance(v.get("hl_out"), list) else {})}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:
@@ -347,9 +355,12 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
     if lead:   # забанен только что — служба вычеркнет его в течение минуты, во вкладке — сразу
         gone = {b["wallet"] for b in ban}
         top = [t for t in lead["top"] if t["wallet"] not in gone]
-        cut = len(lead["top"]) - len(top)
-        if cut:   # и в счётчиках — как у службы: отобранных меньше, в бане больше
-            lead.update(top=top, count=max(0, lead["count"] - cut), banned=lead.get("banned", 0) + cut)
+        cut = [t for t in lead["top"] if t["wallet"] in gone]
+        if cut:   # и в счётчиках — как у службы: отобранных меньше, в бане больше; и в перепроверке по Hyperliquid
+            lead.update(top=top, count=max(0, lead["count"] - len(cut)), banned=lead.get("banned", 0) + len(cut))
+            for k, mark in (("hl_ok", "ok"), ("hl_wait", "wait")):
+                if k in lead:
+                    lead[k] = max(0, lead[k] - sum(1 for t in cut if t.get("hl") == mark))
     return {"ok": True, "on": is_on(data_dir), "live": lv, "accounts": accounts(data_dir),
             "kept": kept(data_dir), "banned": ban}
 
