@@ -223,7 +223,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText("Без правила «не усредняет убытки: доливал в минус реже чем в каждой третьей позиции»").isVisible());
     assert.ok(await screen.getByText("копия входит примерно через минуту — короткие позиции мы не успеем повторить · осталось после этого правила и всех выше").isVisible(),
       "у строки воронки — что проверяет правило");
-    assert.ok(await screen.getByText("за 180 дней до начала суток").isVisible());
+    assert.ok(await screen.getByText("за 180 дней до начала суток; пороги — сита базы, мягче сверки с Hyperliquid (она — строгая)").isVisible());
     assert.ok(await screen.getByText("столько было бы трейдеров, если снять только его").first().isVisible());
     assert.ok(await screen.getByText("Отобрано фильтром на сутки", { exact: true }).isVisible(), "сколько отобрано — строкой у бота");
     assert.ok(await screen.getByText(/^полгода истории — от 25 закрытых позиций за 180 дней.*порядок — по умению — из 840 трейдеров с закрытиями; список — раз в сутки/).isVisible());

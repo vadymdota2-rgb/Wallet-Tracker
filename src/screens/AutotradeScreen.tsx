@@ -312,7 +312,8 @@ function Live({ l, on, saved, onSave, onBan }: {
           <Card pad={false}>
             {l.leaders.funnel.steps.map(([name, n], i) => (
               <Row key={name} title={name} value={String(n)} wrap
-                   sub={i === 0 ? "за 180 дней до начала суток" : `${ruleHint(name)}осталось после этого правила и всех выше`} />
+                   sub={i === 0 ? "за 180 дней до начала суток; пороги — сита базы, мягче сверки с Hyperliquid (она — строгая)"
+                     : `${ruleHint(name)}осталось после этого правила и всех выше`} />
             ))}
             {l.leaders.funnel.without.map(([name, n]) => (
               <Row key={`без ${name}`} title={`Без правила «${name}»`} value={String(n)}
