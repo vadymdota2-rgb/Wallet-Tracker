@@ -239,6 +239,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
       + "нельзя — нет в кандидатах. Пройдена у 1, идёт у 1, не пройдена у 1").isVisible());
     assert.ok(await screen.getByText("Сверка не пройдена: 0x27a3144d…").isVisible());
     assert.ok(await screen.getByText("по его сделкам на Hyperliquid: без ликвидаций; профит-фактор от 1,5 · нажмите — всё о нём").isVisible());
+    // Не прошедшие сверку — сразу под кандидатами, своим списком; пограничные — тоже, по одному (13.12.2026).
+    assert.ok(await screen.getByRole("heading", { name: "Не прошли сверку с Hyperliquid" }).isVisible());
+    assert.ok(await screen.getByText("Сверка не пройдена: 0x1a2b3c4d…").isVisible());
+    assert.ok(await screen.getByText("пограничный — по базе не прошёл «от 25 закрытых позиций за 180 дней»; по его сделкам на Hyperliquid: "
+      + "без ликвидаций; не проверить: торгует от 60 дней · нажмите — всё о нём").isVisible(), "пограничный, не прошедший сверку, — с причинами");
     assert.equal(await screen.locator(".at-acc, .row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
       "не прошедшего сверку нет в кандидатах — сохранить нечего");
     const waiting = screen.locator(".at-cand", { hasText: "сверка с Hyperliquid идёт" });
@@ -602,6 +607,20 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await row.getByRole("button", { name: "Точно удалить?" }).click();
     await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
     assert.ok(asked.includes(`POST kept/remove {"wallet":"${w}"}`), asked.join("\n"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("кандидатов нет — сказано почему: сколько в сохранённых и сколько не прошли сверку", async () => {
+    const top0 = LIVE.leaders!.top[0]!;
+    const kept = [{ wallet: top0.wallet, trades: 0, wins: 0, pnl: 0, accounts: 1, since: Date.UTC(2026, 11, 1), last: null, first: null, perp: null }];
+    const live = { ...LIVE, leaders: { ...LIVE.leaders!, top: [top0], near_out: [] } };
+    const { ctx, page, errors } = await open({ owner: true, live, kept });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByText(`Новых кандидатов нет: отобрано по базе ${LIVE.leaders!.count} — 1 уже в сохранённых, `
+      + "1 не прошли сверку с Hyperliquid — ниже, с причинами").waitFor();
+    assert.ok(await screen.getByText("Сверка не пройдена: 0x27a3144d…").isVisible());
     assert.deepEqual(errors, []);
     await ctx.close();
   });

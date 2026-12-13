@@ -295,8 +295,17 @@ function Live({ l, on, saved, onSave, onBan }: {
 
       {l.leaders ? <Leaders title={`Кандидаты — отобраны фильтром на сутки: ${Math.max(0, l.leaders.count - inSaved - (l.leaders.hl_out?.length ?? 0) + (l.leaders.hl_near ?? 0))} из ${l.leaders.wallets}`}
                             rows={cands} onSave={onSave} onBan={onBan}
-                            {...(l.leaders.top.length ? { empty: "Новых кандидатов нет — все отобранные уже в сохранённых" } : {})}
+                            {...(l.leaders.count ? { empty: candsEmpty(l.leaders.count, inSaved, l.leaders.hl_out?.length ?? 0) } : {})}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
+      {l.leaders?.hl_out?.length || l.leaders?.near_out?.length ? (
+        <>
+          <SectionTitle>Не прошли сверку с Hyperliquid</SectionTitle>
+          <Card pad={false}>
+            {(l.leaders.hl_out ?? []).map((o) => <HlOut key={`hl:${o.wallet}`} wallet={o.wallet} fails={o.fails} />)}
+            {(l.leaders.near_out ?? []).map((o) => <HlOut key={`near:${o.wallet}`} wallet={o.wallet} fails={o.fails} rule={o.rule} />)}
+          </Card>
+        </>
+      ) : null}
       {l.leaders?.funnel?.steps.length ? (
         <>
           <SectionTitle>Отбор трейдеров по шагам</SectionTitle>
@@ -323,7 +332,6 @@ function Live({ l, on, saved, onSave, onBan }: {
                      + `по полным сделкам: из ${l.leaders.near_total} прошли ${l.leaders.hl_near ?? 0} — они в кандидатах с пометкой`
                      + (l.leaders.near_wait ? `; ещё проверяются ${l.leaders.near_wait}` : "")} />
             ) : null}
-            {(l.leaders.hl_out ?? []).map((o) => <HlOut key={`hl:${o.wallet}`} wallet={o.wallet} fails={o.fails} />)}
           </Card>
         </>
       ) : null}
@@ -529,13 +537,21 @@ function Friends({ list, onReply }: { list: AtAccount[]; onReply: (r: AutotradeR
   );
 }
 
-/** Отсеянный по полным сделкам Hyperliquid: почему, по нажатию — всё о нём (карточка по полным сделкам). */
-function HlOut({ wallet, fails }: { wallet: string; fails: string[] }) {
+/** Почему кандидатов нет (13.12.2026: «все отобранные уже в сохранённых» писалось, и когда часть отсеяла сверка). */
+function candsEmpty(count: number, saved: number, out: number): string {
+  const why = [saved ? `${saved} уже в сохранённых` : "", out ? `${out} не прошли сверку с Hyperliquid — ниже, с причинами` : ""];
+  return `Новых кандидатов нет: отобрано по базе ${count}${why.some(Boolean) ? ` — ${why.filter(Boolean).join(", ")}` : ""}`;
+}
+
+/** Отсеянный по полным сделкам Hyperliquid (отобранный по базе или пограничный — rule: правило, которое он
+ *  не прошёл по базе): почему, по нажатию — всё о нём (карточка по полным сделкам). */
+function HlOut({ wallet, fails, rule }: { wallet: string; fails: string[]; rule?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Row title={`Сверка не пройдена: ${wal(wallet)}`} tone="dn" wrap onClick={() => setOpen((o) => !o)}
-           sub={`по его сделкам на Hyperliquid: ${fails.join("; ")}${open ? " · скрыть" : " · нажмите — всё о нём"}`} />
+           sub={`${rule ? `пограничный — по базе не прошёл «${rule}»; ` : ""}по его сделкам на Hyperliquid: ${fails.join("; ")}`
+             + (open ? " · скрыть" : " · нажмите — всё о нём")} />
       {open ? <TraderDetail wallet={wallet} /> : null}
     </>
   );

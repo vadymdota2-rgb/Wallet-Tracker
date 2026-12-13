@@ -233,11 +233,15 @@ class ModuleFilesTest(unittest.TestCase):
                           {"wallet": "0xd", "trades": 1.0, "wins": 1.0, "pnl": 1.0, "hold_h": 1.0}],
                          "кандидат: позиции, умение, ход, ROI, худшая позиция, «похож на» и перепроверка — числа, адрес, ok/wait; мусор — без них")
         self.assertNotIn("hl_out", at.live(self.data)["leaders"], "перепроверки нет — без неё")
+        self.assertNotIn("near_out", at.live(self.data)["leaders"])
         out = [{"wallet": "0x" + "e" * 70, "fails": ["без ликвидаций", 5, "я" * 200]}, {"wallet": 5, "fails": []},
                {"wallet": "0xf", "fails": "все"}, "мусор"]
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": 86_400_000, "count": 3, "wallets": 9, "hl_ok": 1, "hl_wait": "x", "hl_out": out,
                                                    "hl_near": 1, "near_total": 3, "near_wait": 2,
+                                                   "near_out": [{"wallet": "0x" + "a" * 70, "rule": "п" * 200, "fails": ["без ликвидаций", 5]},
+                                                                {"wallet": "0xb", "rule": 5, "fails": []}, {"wallet": "0xc", "rule": "п", "fails": "все"},
+                                                                {"wallet": 5, "rule": "п", "fails": []}, "мусор"],
                                                    "top": [{"wallet": "0xn", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0,
                                                             "near": "я" * 200},
                                                            {"wallet": "0xo", "trades": 1, "wins": 1, "pnl": 1.0, "hold_h": 1.0, "near": 5}]}}, f)
@@ -246,6 +250,8 @@ class ModuleFilesTest(unittest.TestCase):
                          "пограничные: правило — строка до 120; счётчики — числа")
         self.assertEqual((ld["hl_ok"], "hl_wait" in ld, ld["hl_out"]), (1, False, [{"wallet": "0x" + "e" * 64, "fails": ["без ликвидаций", "я" * 120]}]),
                          "отсеянные по Hyperliquid: кошелёк и правила-строки; мусор — без них")
+        self.assertEqual(ld["near_out"], [{"wallet": "0x" + "a" * 64, "rule": "п" * 120, "fails": ["без ликвидаций"]}],
+                         "пограничные, не прошедшие сверку: кошелёк, правило базы, причины; мусор — без них")
         with open(path, "w", encoding="utf-8") as f:
             json.dump({"heartbeat": 1, "leaders": {"day": "вчера"}}, f)
         self.assertIsNone(at.live(self.data)["leaders"])

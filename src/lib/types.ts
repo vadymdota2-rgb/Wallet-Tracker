@@ -1401,6 +1401,8 @@ export interface AtLive {
     hl_ok?: number; hl_wait?: number; hl_out?: { wallet: string; fails: string[] }[];
     /** Пограничные по базе (не прошли одно правило о количестве данных): найдено по полным сделкам, всего, ещё проверяем. */
     hl_near?: number; near_total?: number; near_wait?: number;
+    /** Пограничные, не прошедшие сверку (13.12.2026): кошелёк, правило, которое не прошёл по базе, причины сверки. */
+    near_out?: { wallet: string; rule: string; fails: string[] }[];
   } | null;
   /** Позиции счёта (ручные владельца — все, кроме позиций бота). */
   positions: { instId: string; upl?: string }[];

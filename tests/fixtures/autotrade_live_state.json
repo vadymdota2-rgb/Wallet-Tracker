@@ -240,7 +240,17 @@
   ],
   "hl_near": 1,
   "near_total": 3,
-  "near_wait": 1
+  "near_wait": 1,
+  "near_out": [
+   {
+    "wallet": "0x1a2b3c4deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "rule": "от 25 закрытых позиций за 180 дней",
+    "fails": [
+     "без ликвидаций",
+     "не проверить: торгует от 60 дней"
+    ]
+   }
+  ]
  },
  "scan": {
   "at": 1794999960000,

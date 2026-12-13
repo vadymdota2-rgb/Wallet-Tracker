@@ -202,10 +202,15 @@ def _leaders(v: Any) -> dict[str, Any] | None:
     out = [{"wallet": o["wallet"][:66], "fails": [x[:120] for x in o["fails"][:16] if isinstance(x, str)]}
            for o in _list(v.get("hl_out"))[:TOP_MAX] if isinstance(o, dict) and isinstance(o.get("wallet"), str)
            and isinstance(o.get("fails"), list)]
+    # Пограничные по базе, не прошедшие сверку (ревизия 13.12.2026): кошелёк, правило базы, причины сверки.
+    near_out = [{"wallet": o["wallet"][:66], "rule": o["rule"][:120], "fails": [x[:120] for x in o["fails"][:16] if isinstance(x, str)]}
+                for o in _list(v.get("near_out"))[:TOP_MAX] if isinstance(o, dict) and isinstance(o.get("wallet"), str)
+                and isinstance(o.get("rule"), str) and isinstance(o.get("fails"), list)]
     hl = {k: int(x) for k in ("hl_ok", "hl_wait", "hl_near", "near_total", "near_wait") if (x := _f(v.get(k))) is not None}
     return {**{k: int(x or 0) for k, x in head.items()}, "top": top, **({"funnel": funnel} if funnel is not None else {}),
             **({"kept": int(kept)} if kept is not None else {}), **({"banned": int(ban)} if ban is not None else {}),
-            **hl, **({"hl_out": out} if isinstance(v.get("hl_out"), list) else {})}
+            **hl, **({"hl_out": out} if isinstance(v.get("hl_out"), list) else {}),
+            **({"near_out": near_out} if isinstance(v.get("near_out"), list) else {})}
 
 
 def _trade(v: Any) -> dict[str, Any] | None:
