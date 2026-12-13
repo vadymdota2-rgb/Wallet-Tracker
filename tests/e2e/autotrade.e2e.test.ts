@@ -230,25 +230,27 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText(/^31 позиций за 180 дней · умение 87% · ход в его пользу \+0,84% за позицию · ROI \+41,2% · худшая позиция −6,3% капитала · в плюс 14 из 14 закрытий \(100%\) · самая долгая позиция 6.5 ч/).first().isVisible(),
       "кандидат: позиции за полгода, умение, ход, ROI, худшая позиция");
     assert.ok(await screen.getByText(/похож на 0xa1a2a3a4… — вместе один трейдер с двойным риском/).first().isVisible(), "близнец — с пометкой");
-    // Перепроверка по полным сделкам Hyperliquid (12.12.2026): подтверждён, проверяется, отсеян — не в кандидатах.
-    assert.ok(await screen.getByText(/самая долгая позиция 6.5 ч · подтверждён по его полным сделкам на Hyperliquid/).first().isVisible());
-    assert.ok(await screen.getByText(/ · проверяется по его полным сделкам на Hyperliquid/).first().isVisible());
-    assert.ok(await screen.getByText("Перепроверка по полным сделкам Hyperliquid").isVisible());
-    assert.ok(await screen.getByText("в базе бота сделок трейдера бывает меньше, чем на самом деле: каждого отобранного служба проверяет теми же правилами "
-      + "по всем его сделкам на Hyperliquid за 180 дней — подтверждены 1, проверяются 1, отсеяны 1 — их нет в кандидатах").isVisible());
-    assert.ok(await screen.getByText("Отсеян: 0x27a3144d…").isVisible());
-    assert.ok(await screen.getByText("по полным сделкам на Hyperliquid не прошёл бы: без ликвидаций; профит-фактор от 1,5").isVisible());
+    // Сверка с Hyperliquid — главная перед сохранением (13.12.2026): пройдена, идёт, не пройдена — не в кандидатах.
+    assert.ok(await screen.getByText(/самая долгая позиция 6.5 ч · сверка с Hyperliquid пройдена: все правила по всем его сделкам — цифры оттуда/).first().isVisible());
+    assert.ok(await screen.getByText(/ · сверка с Hyperliquid идёт — пока цифры базы бота, сохранить — после сверки/).first().isVisible());
+    assert.ok(await screen.getByText("Сверка с Hyperliquid — главная перед сохранением").isVisible());
+    assert.ok(await screen.getByText("база бота — сито (её пороги можно ослабить), сверка — все правила по всем его сделкам и пополнениям счёта на "
+      + "Hyperliquid за 180 дней, строго, ничего не ослабляется: пройдена — всё проверено и всё прошёл; не прошёл или проверить "
+      + "нельзя — нет в кандидатах. Пройдена у 1, идёт у 1, не пройдена у 1").isVisible());
+    assert.ok(await screen.getByText("Сверка не пройдена: 0x27a3144d…").isVisible());
+    assert.ok(await screen.getByText("по его сделкам на Hyperliquid: без ликвидаций; профит-фактор от 1,5 · нажмите — всё о нём").isVisible());
     assert.equal(await screen.locator(".at-acc, .row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
-      "отсеянного нет в кандидатах — сохранить нечего");
-    assert.ok(await screen.getByText(/ · найден по его полным сделкам на Hyperliquid — в базе бота данных мало, не прошёл «от 25 закрытых позиций за 180 дней»/).isVisible(),
+      "не прошедшего сверку нет в кандидатах — сохранить нечего");
+    const waiting = screen.locator(".at-cand", { hasText: "сверка с Hyperliquid идёт" });
+    assert.equal(await waiting.getByRole("button", { name: "В сохранённые", exact: true }).count(), 0, "сверка идёт — сохранить нельзя");
+    assert.ok(await waiting.getByRole("button", { name: "Сохранить — после сверки", exact: true }).isDisabled());
+    assert.ok(await screen.getByText(/ · сверка с Hyperliquid пройдена — найден среди пограничных: в базе бота данных мало, не прошёл «от 25 закрытых позиций за 180 дней»/).isVisible(),
       "найденный среди пограничных — с пометкой");
-    assert.ok(await screen.getByText(/подтверждён по его полным сделкам на Hyperliquid — цифры оттуда/).first().isVisible());
-    assert.ok(await screen.getByText(/проверяется по его полным сделкам на Hyperliquid — пока цифры базы бота/).first().isVisible());
     assert.ok(await screen.getByText("Пограничные — найдены по полным сделкам Hyperliquid").isVisible());
     assert.ok(await screen.getByText("не прошли по базе одно правило о количестве данных (позиций, возраст, активность) — проверены всеми правилами "
       + "по полным сделкам: из 3 прошли 1 — они в кандидатах с пометкой; ещё проверяются 1").isVisible());
-    await screen.getByText("Отсеян: 0x27a3144d…").click();
-    await screen.getByText(/не прошёл бы: без ликвидаций; профит-фактор от 1,5 · скрыть/).waitFor();
+    await screen.getByText("Сверка не пройдена: 0x27a3144d…").click();
+    await screen.getByText(/по его сделкам на Hyperliquid: без ликвидаций; профит-фактор от 1,5 · скрыть/).waitFor();
     assert.ok(await screen.getByText("О трейдере пока ничего нет").first().isVisible(), "отсеянный — по нажатию его разворот");
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
@@ -559,7 +561,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const kept = [{ wallet: w, trades: 9, wins: 8, pnl: 42.5, accounts: 2, since: (T - 5 * 86_400) * 1000,
                     last: (T - 26 * 3600) * 1000, first: (T - 412 * 86_400 - 3600) * 1000,
                     perp: { closes: 1219, wr: 97.3, from: Date.UTC(2025, 6, 18, 12), roi: 116.1, pf: null, place: 1, loss: false },
-                    card: { trades: 40, wins: 30, pnl: 120.5, entries: 40, dsr: 61.5, edge: 0.8, roi: 12.5, worst: 3.1, short: 70,
+                    card: { trades: 40, wins: 30, pnl: 120.5, entries: 40, dsr: 61.5, edge: 0.8, roi: 12.5, worst: 3.1, short: 70, deposits: 2,
                             fails: ["не скальпер: позиций короче 20 минут — меньше 50 %"],
                             unsure: ["от 25 закрытых позиций за 180 дней", "торгует от 60 дней"],
                             day: Date.UTC(2026, 11, 12), from: Date.UTC(2026, 11, 10), capped: true } }];
@@ -588,6 +590,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const box = row.locator(".at-detail");
     await box.getByText(/^Отбор: его позиции за 2 дня из 180 \(Hyperliquid хранит последние 10 000 сделок — сделки с 10 дек\.\), по сделкам с Hyperliquid$/).waitFor();
     assert.ok(await box.getByText(/позиций 40 .*умение 62%/).isVisible(), "в развороте — вся карточка");
+    assert.ok(await box.getByText(/пополнений счёта за окно 2 \(по истории счёта Hyperliquid\)/).isVisible(), "пополнения — по истории счёта");
     assert.ok(await box.getByText("Не прошёл бы отбор").isVisible());
     assert.ok(await box.getByText("не прошёл бы: не скальпер: позиций короче 20 минут — меньше 50 % · не проверить по этим данным: "
       + "от 25 закрытых позиций за 180 дней; торгует от 60 дней · на сутки 12 дек. 2026 г.").isVisible());
@@ -617,11 +620,11 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.equal(await screen.locator(".at-cand").count(), 2);
     assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 2 из 840").isVisible());
     assert.ok(await screen.getByText(/из отобранных уже в сохранённых 1 — они в своём списке/).isVisible());
-    await screen.getByRole("button", { name: "В сохранённые" }).first().click();
+    await screen.getByRole("button", { name: "В сохранённые" }).click();   // у прошедшего сверку — одна кнопка
     await screen.getByText("Сохранено: 2").waitFor();
-    await screen.getByRole("button", { name: "В сохранённые" }).click();
-    await screen.getByText("Новых кандидатов нет — все отобранные уже в сохранённых").waitFor();
-    assert.equal(await screen.getByText("Сохранено: 3").count(), 1);
+    assert.equal(await screen.locator(".at-cand").count(), 1, "остался тот, у кого сверка идёт");
+    assert.equal(await screen.getByRole("button", { name: "В сохранённые", exact: true }).count(), 0, "сверка идёт — сохранить нельзя");
+    assert.ok(await screen.getByRole("button", { name: "Сохранить — после сверки", exact: true }).isDisabled());
     const row = screen.locator(".at-acc", { hasText: "0xb1c2d3e4…" });
     await row.getByText(/сделок с нами пока нет · сохранён с/).click();
     await row.getByText(/Отбор: его позиции за 180 дней/).waitFor();

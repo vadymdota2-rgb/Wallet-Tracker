@@ -100,6 +100,7 @@ function TraderDetail({ wallet }: { wallet: string }) {
                + `профит-фактор ${c.minus ? ((c.plus ?? 0) / c.minus).toFixed(2) : "∞"} `
                + `(плюсы ${n2(c.plus, (x) => usd(x))}, минусы ${n2(c.minus, (x) => usd(x))}); `
                + `худшая позиция ${n2(c.worst, (x) => `−${pct(x, 1, false)} капитала`)}; коротких (до 20 минут) ${n2(c.short, (x) => pct(x, 0, false))}; `
+               + (c.deposits !== undefined ? `пополнений счёта за окно ${n2(c.deposits)} (по истории счёта Hyperliquid); ` : "")
                + `доливал в минус в ${n2(c.down)} позициях; оборот ${n2(c.turn)} капитала в сутки; самая долгая позиция ${n2(c.hold_h)} ч; `
                + `ликвидаций ${n2(c.liq)}; пополнял счёт в убытке ${n2(c.deps)} раз; капитал на начале окна ${n2(c.acct, (x) => usd(x))}; `
                + `первая сделка окна ${n2(c.first, when)}; последняя ${n2(c.last, when)}`} />
@@ -309,11 +310,12 @@ function Live({ l, on, saved, onSave, onBan }: {
                    sub="столько было бы трейдеров, если снять только его" />
             ))}
             {l.leaders.hl_ok !== undefined ? (
-              <Row title="Перепроверка по полным сделкам Hyperliquid" value={String(l.leaders.hl_ok)} wrap
-                   sub={`в базе бота сделок трейдера бывает меньше, чем на самом деле: каждого отобранного служба проверяет теми же правилами `
-                     + `по всем его сделкам на Hyperliquid за 180 дней — подтверждены ${l.leaders.hl_ok}`
-                     + (l.leaders.hl_wait ? `, проверяются ${l.leaders.hl_wait}` : "")
-                     + `, отсеяны ${l.leaders.hl_out?.length ?? 0} — их нет в кандидатах`} />
+              <Row title="Сверка с Hyperliquid — главная перед сохранением" value={String(l.leaders.hl_ok)} wrap
+                   sub={`база бота — сито (её пороги можно ослабить), сверка — все правила по всем его сделкам и пополнениям счёта на `
+                     + `Hyperliquid за 180 дней, строго, ничего не ослабляется: пройдена — всё проверено и всё прошёл; не прошёл `
+                     + `или проверить нельзя — нет в кандидатах. Пройдена у ${l.leaders.hl_ok}`
+                     + (l.leaders.hl_wait ? `, идёт у ${l.leaders.hl_wait}` : "")
+                     + `, не пройдена у ${l.leaders.hl_out?.length ?? 0}`} />
             ) : null}
             {l.leaders.near_total ? (
               <Row title="Пограничные — найдены по полным сделкам Hyperliquid" value={String(l.leaders.hl_near ?? 0)} wrap
@@ -532,8 +534,8 @@ function HlOut({ wallet, fails }: { wallet: string; fails: string[] }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Row title={`Отсеян: ${wal(wallet)}`} tone="dn" wrap onClick={() => setOpen((o) => !o)}
-           sub={`по полным сделкам на Hyperliquid не прошёл бы: ${fails.join("; ")}${open ? " · скрыть" : " · нажмите — всё о нём"}`} />
+      <Row title={`Сверка не пройдена: ${wal(wallet)}`} tone="dn" wrap onClick={() => setOpen((o) => !o)}
+           sub={`по его сделкам на Hyperliquid: ${fails.join("; ")}${open ? " · скрыть" : " · нажмите — всё о нём"}`} />
       {open ? <TraderDetail wallet={wallet} /> : null}
     </>
   );

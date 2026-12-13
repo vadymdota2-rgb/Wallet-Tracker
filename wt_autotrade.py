@@ -668,7 +668,7 @@ def account_switch_all(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
 # ── трейдер целиком ─────────────────────────────────────────────────────────
 
 _CARD = ("trades", "wins", "pnl", "hold_h", "first", "days", "entries", "liq", "plus", "minus", "deps", "acct", "roi",
-         "last", "short", "edge", "worst", "down", "turn", "sr", "dsr")
+         "last", "short", "edge", "worst", "down", "turn", "sr", "dsr", "deposits")
 _PERIOD = re.compile(r"[A-Za-z]{1,20}")
 
 

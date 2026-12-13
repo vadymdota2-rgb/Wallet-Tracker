@@ -25,9 +25,9 @@ function leaderSub(w: AtLeader): string {
           `в плюс ${w.wins} из ${w.trades} закрытий (${pct(100 * w.wins / Math.max(1, w.trades), 0, false)})`,
           `самая долгая позиция ${w.hold_h} ч`,
           w.twin ? `похож на ${wal(w.twin)} — вместе один трейдер с двойным риском` : null,
-          w.near ? `найден по его полным сделкам на Hyperliquid — в базе бота данных мало, не прошёл «${w.near}»`
-            : w.hl === "ok" ? "подтверждён по его полным сделкам на Hyperliquid — цифры оттуда"
-            : w.hl === "wait" ? "проверяется по его полным сделкам на Hyperliquid — пока цифры базы бота" : null].filter(Boolean).join(" · ");
+          w.near ? `сверка с Hyperliquid пройдена — найден среди пограничных: в базе бота данных мало, не прошёл «${w.near}»`
+            : w.hl === "ok" ? "сверка с Hyperliquid пройдена: все правила по всем его сделкам — цифры оттуда"
+            : w.hl === "wait" ? "сверка с Hyperliquid идёт — пока цифры базы бота, сохранить — после сверки" : null].filter(Boolean).join(" · ");
 }
 
 /** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,
@@ -97,7 +97,10 @@ export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
                  {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />
             {onSave || onBan ? (
               <div className="at-acts">
-                {onSave ? <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action> : null}
+                {/* Сверка с Hyperliquid — главная перед сохранением (правило владельца 13.12.2026): идёт — сохранить нельзя. */}
+                {onSave ? (w.hl === "wait"
+                  ? <Action kind="ghost" disabled>Сохранить — после сверки</Action>
+                  : <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action>) : null}
                 {onBan ? (
                   <Action kind={arm === w.wallet ? "danger" : "ghost"} onClick={() => ban(w.wallet)}>
                     {arm === w.wallet ? "Точно в бан?" : "В бан"}
