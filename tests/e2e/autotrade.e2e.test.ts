@@ -251,6 +251,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       + "по полным сделкам: из 3 прошли 1 — они в кандидатах с пометкой; ещё проверяются 1").isVisible());
     await screen.getByText("Сверка не пройдена: 0x27a3144d…").click();
     await screen.getByText(/по его сделкам на Hyperliquid: без ликвидаций; профит-фактор от 1,5 · скрыть/).waitFor();
+    await screen.getByText("О трейдере пока ничего нет").first().waitFor();   // разворот грузится с сервера — ждём, не гонка (CI 13.12.2026)
     assert.ok(await screen.getByText("О трейдере пока ничего нет").first().isVisible(), "отсеянный — по нажатию его разворот");
     assert.equal(await screen.getByText("Закрываем по рынку", { exact: true }).count(), 0);
     assert.equal(await screen.getByText("Выход", { exact: true }).count(), 1, "у позиции — свой выход");
