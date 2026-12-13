@@ -612,13 +612,14 @@ describe("закрытая вкладка «Автоторговля»", () => {
   });
 
   test("кандидатов нет — сказано почему: сколько в сохранённых и сколько не прошли сверку", async () => {
-    const top0 = LIVE.leaders!.top[0]!;
+    const leaders = LIVE["leaders"] as { top: { wallet: string }[]; count: number };
+    const top0 = leaders.top[0]!;
     const kept = [{ wallet: top0.wallet, trades: 0, wins: 0, pnl: 0, accounts: 1, since: Date.UTC(2026, 11, 1), last: null, first: null, perp: null }];
-    const live = { ...LIVE, leaders: { ...LIVE.leaders!, top: [top0], near_out: [] } };
+    const live = { ...LIVE, leaders: { ...leaders, top: [top0], near_out: [] } };
     const { ctx, page, errors } = await open({ owner: true, live, kept });
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
-    await screen.getByText(`Новых кандидатов нет: отобрано по базе ${LIVE.leaders!.count} — 1 уже в сохранённых, `
+    await screen.getByText(`Новых кандидатов нет: отобрано по базе ${leaders.count} — 1 уже в сохранённых, `
       + "1 не прошли сверку с Hyperliquid — ниже, с причинами").waitFor();
     assert.ok(await screen.getByText("Сверка не пройдена: 0x27a3144d…").isVisible());
     assert.deepEqual(errors, []);
