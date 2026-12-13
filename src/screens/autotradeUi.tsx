@@ -33,7 +33,7 @@ function leaderSub(w: AtLeader): string {
 /** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,
  *  умение, ход, ROI, худшая позиция, коротких, итог — прошёл бы отбор или какие правила нет. */
 export function keptCardText(c: AtTraderCard | undefined): string {
-  if (!c) return "отбор по его сделкам с Hyperliquid — служба считает раз в сутки, после отбора кандидатов";
+  if (!c) return "сверка с Hyperliquid ещё не сделана — служба сверяет после отбора кандидатов, дальше раз в неделю";
   return [`отбор по Hyperliquid ${cardWindow(c)}: ${c.entries ?? 0} позиций`,
           `умение ${c.dsr !== undefined ? pct(c.dsr, 0, false) : "не посчитано"}`,
           c.edge !== undefined ? `ход в его пользу ${pct(c.edge, 2)} за позицию` : null,
@@ -41,6 +41,21 @@ export function keptCardText(c: AtTraderCard | undefined): string {
           c.worst !== undefined ? `худшая позиция −${pct(c.worst, 1, false)} капитала` : null,
           c.short !== undefined ? `коротких (до 20 минут) ${pct(c.short, 0, false)}` : null,
           cardVerdict(c)].filter(Boolean).join(" · ");
+}
+
+/** Сверка сохранённого с Hyperliquid пройдена: карточка по его сделкам (есть сутки сверки),
+ *  ни одного непройденного правила и всё проверено — у такого в списке галочка ✓. */
+export function keptPassed(c: AtTraderCard | undefined): boolean {
+  return c?.day !== undefined && c.fails?.length === 0 && !c.unsure?.length;
+}
+
+/** Когда была сверка сохранённого, прошёл ли и когда следующая: сохранённых служба сверяет раз в неделю,
+ *  кандидатов и пограничных — каждые сутки (правило владельца 13.12.2026). Сверки не было — пусто. */
+export function keptCheckText(c: AtTraderCard | undefined): string {
+  if (c?.day === undefined) return "";
+  const d = (ms: number) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  return `${keptPassed(c) ? "✓ сверка с Hyperliquid пройдена" : "сверка с Hyperliquid не пройдена"} ${d(c.day)}`
+    + ` — следующая через неделю, ${d(c.day + 7 * 86_400_000)}`;
 }
 
 /** Окно карточки: все 180 дней или «за N дней из 180 (с даты)» — Hyperliquid хранит последние 10 000 сделок. */

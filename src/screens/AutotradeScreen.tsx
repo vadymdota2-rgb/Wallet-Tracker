@@ -21,7 +21,7 @@ import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AtTraderDetail, AutotradeReply } from "../lib/types";
-import { Leaders, LoadFailed, LostRow, cardVerdict, cardWindow, deals, keptCardText, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
+import { Leaders, LoadFailed, LostRow, cardVerdict, cardWindow, deals, keptCardText, keptCheckText, keptPassed, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -618,7 +618,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
         )}
         {list.map((k) => (
           <div key={k.wallet} className="at-acc">
-            <Row title={`${k.perp ? `#${k.perp.place} · ` : ""}${wal(k.wallet)}`} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
+            <Row title={`${keptPassed(k.card) ? "✓ " : ""}${k.perp ? `#${k.perp.place} · ` : ""}${wal(k.wallet)}`} value={usd(k.pnl, true)} tone={k.pnl >= 0 ? "up" : "dn"} wrap
                  onClick={() => setOpen((o) => (o === k.wallet ? "" : k.wallet))}
                  sub={(k.perp ? `фьючерсы за всё время${k.perp.from ? ` (с ${dayYear(k.perp.from)})` : ""}: `
                    + `винрейт ${pct(k.perp.wr, 1, false)} (${k.perp.closes} закрытий) · ROI ${k.perp.roi === null ? "—" : pct(k.perp.roi, 1)}`
@@ -628,7 +628,7 @@ function Kept({ list, onReply }: { list: AtKept[]; onReply: (r: AutotradeReply) 
                    + ` · ${k.accounts > 1 ? `на ${k.accounts} счетах` : "на одном счёте"}` : "сделок с нами пока нет")
                    + ` · сохранён с ${when(k.since)}`
                    + (open === k.wallet ? " · скрыть" : " · нажмите — всё о нём")}
-                 sub2={`${keptCardText(k.card)} · последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`
+                 sub2={`${[keptCheckText(k.card), keptCardText(k.card)].filter(Boolean).join(" · ")} · последняя его сделка — ${k.last ? agoText(k.last, Date.now()) : "нет данных"}`
                    + ` · ${k.first ? `${ageText(k.first, Date.now())} (от первой фьючерсной сделки)` : "возраст счёта — после профиля (служба снимает раз в сутки)"}`} />
             {open === k.wallet ? <TraderDetail wallet={k.wallet} /> : null}
             <Action kind={arm === k.wallet ? "danger" : "ghost"} disabled={busy} onClick={() => remove(k.wallet)}>
