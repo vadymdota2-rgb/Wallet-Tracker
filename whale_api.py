@@ -17541,6 +17541,10 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, autotrade.start_cmd() if path.endswith("/start")
                                else autotrade.stop_cmd())
                 return
+            if path in ("/api/owner/autotrade/bitget/start", "/api/owner/autotrade/bitget/stop"):
+                if _owner_or_404(self, chat, path):   # свой счёт Bitget (14.12.2026) — свой «Старт»/«Стоп»
+                    self._json(200, autotrade.bitget_cmd(path.endswith("/start")))
+                return
             # Счета друзей (владелец): ключ OKX друга — только во входящий файл
             # службы (wt_autotrade.account_add); в журнал и в ответ — не попадает.
             acct_cmd = {"/api/owner/autotrade/accounts/add": lambda b: autotrade.account_add(b),

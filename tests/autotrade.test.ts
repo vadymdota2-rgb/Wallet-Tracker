@@ -12,6 +12,8 @@ test("образец — годный ответ; бэктеста в ответ
   assert.ok(validAutotrade(GOOD));
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, opens: [] } }), "позиций бота нет — годен");
   assert.ok(validAutotrade({ ...GOOD, live: null }));
+  assert.ok(validAutotrade({ ...GOOD, bitget: { on: true, live: LIVE } }), "свой счёт Bitget — как свой OKX");
+  assert.ok(validAutotrade({ ...GOOD, bitget: { on: false, live: null } }), "Bitget подключали, состояния ещё нет");
 });
 
 test("счета друзей: годные — да; id не из 8 hex, поля не того типа — отказ", () => {
@@ -95,6 +97,7 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, near_out: [{ wallet: "0xa", rule: "п", fails: [5] }] } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, near_out: [{ wallet: 1, rule: "п", fails: [] }] } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, near_out: {} } } },
+    { ...GOOD, bitget: { on: "да", live: null } }, { ...GOOD, bitget: { on: true, live: { ...LIVE, opens: 5 } } }, { ...GOOD, bitget: 5 },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", "840"]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [[1, 840]], without: [] } } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, funnel: { steps: [["все", 840, 1]], without: [] } } } },

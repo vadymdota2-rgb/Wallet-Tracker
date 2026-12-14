@@ -50,7 +50,8 @@ after(async () => {
 interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: boolean; live?: Record<string, unknown>;
   accounts?: Record<string, unknown>[];
   timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>>;
-  trader?: Record<string, Record<string, unknown>>; banned?: { wallet: string; at: number }[] }
+  trader?: Record<string, Record<string, unknown>>; banned?: { wallet: string; at: number }[];
+  bitget?: { on: boolean; live: Record<string, unknown> | null } }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -74,7 +75,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   let on = o.on ?? true;
   const reply = () => JSON.stringify({
     ok: true, on, live: o.live ?? null, ...(o.accounts ? { accounts: o.accounts } : {}),
-    ...(o.kept ? { kept: o.kept } : {}), ...(o.banned ? { banned: o.banned } : {}),
+    ...(o.kept ? { kept: o.kept } : {}), ...(o.banned ? { banned: o.banned } : {}), ...(o.bitget ? { bitget: o.bitget } : {}),
     ...(o.live && o.banned ? { live: { ...o.live, leaders: { ...(o.live["leaders"] as Record<string, unknown>),
       top: ((o.live["leaders"] as Record<string, unknown>)["top"] as { wallet: string }[])
         .filter((t) => !o.banned?.some((b) => b.wallet === t.wallet)) } } } : {}) });
@@ -86,6 +87,14 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
       asked.push(`POST ${path}`);
       on = value;
       return r.fulfill({ contentType: "application/json", body: reply() });
+    });
+  }
+  // Свой счёт Bitget (wt_autotrade.bitget_cmd): свой «Старт»/«Стоп».
+  for (const [path, value] of [["start", true], ["stop", false]] as const) {
+    await ctx.route(`${base}/api/owner/autotrade/bitget/${path}`, (r) => {
+      asked.push(`POST bitget/${path}`);
+      if (o.bitget) o.bitget.on = value;
+      return r.fulfill({ contentType: "application/json", body: o.bitget ? reply() : '{"ok":false,"error":"no_bitget"}' });
     });
   }
   // Разворот трейдера (wt_autotrade.trader_detail): всё о нём по кошельку; нет — not_found.
@@ -609,6 +618,32 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(asked.includes(`POST kept/remove {"wallet":"${w}"}`), asked.join("\n"));
     assert.deepEqual(errors, []);
     await ctx.close();
+  });
+
+  test("свой счёт Bitget: демо, капитал, позиции, свой «Старт»/«Стоп» — отдельно от OKX", async () => {
+    const bg = { ...LIVE, simulated: true, equity: 1234.5, error: "", alive: true };
+    const bitget = { on: false, live: bg };
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, bitget });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByRole("heading", { name: "Bitget — ваш счёт (демо-счёт)" }).waitFor();
+    assert.ok(await screen.getByText("Капитал счёта Bitget").isVisible());
+    assert.ok(await screen.getByText(/^\$1[.,]2K$/).first().isVisible(), "капитал Bitget");
+    assert.ok(await screen.getByText(/«Старт Bitget» — чтобы входил в сделки/).isVisible());
+    await screen.getByRole("button", { name: "Старт Bitget" }).click();
+    await screen.getByRole("button", { name: "Стоп Bitget" }).and(page.locator(":not([disabled])")).waitFor();
+    assert.ok(asked.includes("POST bitget/start"), asked.join("\n"));
+    assert.ok(!asked.includes("POST start"), "свой OKX — не тронут");
+    await screen.getByRole("button", { name: "Стоп Bitget" }).click();
+    await screen.getByRole("button", { name: "Старт Bitget" }).and(page.locator(":not([disabled])")).waitFor();
+    assert.ok(asked.includes("POST bitget/stop"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    const none = await open({ owner: true, live: LIVE });
+    await none.page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    await none.page.locator(".sheet .screen").getByText("Сохранённые трейдеры — торгуем только с ними").first().waitFor();
+    assert.equal(await none.page.getByText(/Bitget — ваш счёт/).count(), 0, "Bitget не подключали — блока нет");
+    await none.ctx.close();
   });
 
   test("кандидатов нет — сказано почему: сколько в сохранённых и сколько не прошли сверку", async () => {

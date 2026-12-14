@@ -14,6 +14,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EQUIV: set[str] = set()
 
 TS = [
+    ('    && opt(v["bitget"], (b) => isObj(b) && bool(b["on"]) && (b["live"] === null || live(b["live"])));', '    ;', 'договор: Bitget — по договору'),
+    ('(b) => isObj(b) && bool(b["on"]) && (b["live"] === null || live(b["live"])));', '(b) => isObj(b) && (b["live"] === null || live(b["live"])));', 'договор: Bitget — «Старт» флагом'),
+    ('(b) => isObj(b) && bool(b["on"]) && (b["live"] === null || live(b["live"])));', '(b) => isObj(b) && bool(b["on"]));', 'договор: Bitget — его состояние по договору'),
     (' && opt(v["last"], num)\n', '\n', "сохранённые: последняя сделка — число"),
     ('  && opt(v["first"], num)\n', '\n', "сохранённые: первая фьючерсная сделка — число"),
     ('  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "wr", "from", "place"])', '  && opt(v["perp"], (p) => isObj(p) && nums(p, ["closes", "from", "place"])', "рейтинг: винрейт — число"),
@@ -87,6 +90,13 @@ TS = [
     ('  && opt(v["card"], card);', ';', 'сохранённый: карточка отбора — по договору'),
 ]
 PY = [
+    ('    if not os.path.isdir(home):\n        return None\n    return {"on": is_on(home), "live": live(home, now)}', '    return {"on": is_on(home), "live": live(home, now)}', 'Bitget: не подключали — нет'),
+    ('    return {"on": is_on(home), "live": live(home, now)}', '    return {"on": is_on(data_dir), "live": live(home, now)}', 'Bitget: свой «Старт» — отдельно от OKX'),
+    ('    if bitget(data_dir) is None:\n        return {"ok": False, "error": "no_bitget"}', '    if False:\n        return {"ok": False, "error": "no_bitget"}', 'Bitget: кнопка без Bitget — no_bitget'),
+    ('    why = _try_set(on, os.path.join(data_dir, BITGET_DIR))', '    why = _try_set(on, data_dir)', 'Bitget: кнопка — в его каталог'),
+    ('    why = _try_set(on, os.path.join(data_dir, BITGET_DIR))\n    if why:\n        return why', '    why = _try_set(on, os.path.join(data_dir, BITGET_DIR))\n    if False:\n        return why', 'Bitget: не записать — no_write'),
+    ('"kept": kept(data_dir), "banned": ban, **({"bitget": bg} if bg is not None else {})}', '"kept": kept(data_dir), "banned": ban}', 'Bitget: во вкладку'),
+    ('**({"bitget": bg} if bg is not None else {})}', '"bitget": bg}', 'Bitget: не подключали — в ответе нет'),
     ('**({"near": near[:120]} if isinstance(near, str) and near else {})})', '**({"near": near} if isinstance(near, str) and near else {})})', 'пограничный: правило — не длиннее 120'),
     ('**({"near": near[:120]} if isinstance(near, str) and near else {})})', '**({"near": near[:120]} if near else {})})', 'пограничный: правило — строка'),
     ('**({"near": near[:120]} if isinstance(near, str) and near else {})})', '})', 'пограничный: пометка — во вкладку'),

@@ -75,6 +75,16 @@ class OwnerOnlyTest(unittest.TestCase):
         code, body, _ = request("POST", "/api/owner/autotrade/stop", OWNER)
         self.assertEqual((code, body["on"], request.switched), (200, False, (0, 1)))  # type: ignore[attr-defined]
 
+    def test_bitget_start_stop_only_for_owner(self):
+        """Свой счёт Bitget (14.12.2026): «Старт»/«Стоп» — только владельцу (чужим — 404 без вызова)."""
+        for op in ("start", "stop"):
+            with mock.patch.object(api.autotrade, "bitget_cmd", return_value={"ok": True, "on": op == "start"}) as call:
+                code, body, log = request("POST", f"/api/owner/autotrade/bitget/{op}", "123")
+                self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+                self.assertIn("[AUTO] чужой запрос", log)
+                code, body, _log = request("POST", f"/api/owner/autotrade/bitget/{op}", OWNER)
+                self.assertEqual((code, body, call.call_args.args), (200, {"ok": True, "on": op == "start"}, (op == "start",)))
+
     def test_friend_accounts_only_for_owner_and_key_never_logged(self):
         """Счета друзей — только владельцу (чужим — 404 без вызова); ключ из
         тела — в функцию модуля, но не в журнал и не в ответ."""
@@ -708,6 +718,29 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertEqual(at.trader_detail(v, self.data, now=10)["card"],
                          {"entries": 71, "dsr": 61.1, "fails": ["без ликвидаций"], "unsure": [], "day": 1_765_497_600_000},
                          "сверка — один раз (14.12.2026): и вчерашняя карточка Hyperliquid — первой")
+
+    def test_bitget_own_account(self):
+        """Свой счёт Bitget: служба не подключала — в ответе его нет, кнопка —
+        no_bitget; подключала — состояние как у своего OKX и свой «Старт»/«Стоп»
+        (отдельно от OKX); не записать — no_write."""
+        self.assertIsNone(at.bitget(self.data))
+        self.assertNotIn("bitget", at.status(self.data))
+        self.assertEqual(at.bitget_cmd(True, self.data), {"ok": False, "error": "no_bitget"})
+        home = os.path.join(self.data, at.BITGET_DIR)
+        os.makedirs(os.path.join(home, "live"))
+        self.assertEqual(at.bitget(self.data), {"on": False, "live": None}, "состояния ещё нет")
+        with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 5, "simulated": True, "equity": 1000.0, "venue": "Bitget"}, f)
+        with mock.patch("sys.stdout", io.StringIO()) as out:
+            got = at.bitget_cmd(True, self.data)
+        self.assertIn("[AUTO] Bitget старт (владелец)", out.getvalue())
+        self.assertEqual((got["bitget"]["on"], got["on"], got["bitget"]["live"]["simulated"], got["bitget"]["live"]["equity"]),
+                         (True, at.is_on(self.data), True, 1000.0), "свой «Старт» Bitget — отдельно от OKX")
+        self.assertEqual(oct(os.stat(os.path.join(home, "switch.json")).st_mode & 0o777), "0o600")
+        with mock.patch("sys.stdout", io.StringIO()):
+            self.assertFalse(at.bitget_cmd(False, self.data)["bitget"]["on"])
+            with mock.patch.object(at, "_set_on", side_effect=OSError("нет записи")):
+                self.assertEqual(at.bitget_cmd(True, self.data)["error"], "no_write")
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный

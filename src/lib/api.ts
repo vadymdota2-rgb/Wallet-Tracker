@@ -277,6 +277,9 @@ export const autotradeStart = () =>
   call<AutotradeReply>("/api/owner/autotrade/start", { method: "POST", body: {} }).then(checkAutotrade);
 export const autotradeStop = () =>
   call<AutotradeReply>("/api/owner/autotrade/stop", { method: "POST", body: {} }).then(checkAutotrade);
+// Свой счёт Bitget (14.12.2026): свой «Старт»/«Стоп», отдельно от OKX.
+export const autotradeBitget = (on: boolean) =>
+  call<AutotradeReply>(`/api/owner/autotrade/bitget/${on ? "start" : "stop"}`, { method: "POST", body: {} }).then(checkAutotrade);
 /** Счета друзей (владелец): ключ OKX уходит только на сервер, назад не приходит. */
 export const autotradeAccount = (op: "add" | "key" | "start" | "stop" | "remove" | "start_all" | "stop_all",
                                  body: Record<string, string>) =>

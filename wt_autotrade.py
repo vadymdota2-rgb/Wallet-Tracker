@@ -368,8 +368,34 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
             for k, mark in (("hl_ok", "ok"), ("hl_wait", "wait")):
                 if k in lead:
                     lead[k] = max(0, lead[k] - sum(1 for t in cut if t.get("hl") == mark))
+    bg = bitget(data_dir)
     return {"ok": True, "on": is_on(data_dir), "live": lv, "accounts": accounts(data_dir),
-            "kept": kept(data_dir), "banned": ban}
+            "kept": kept(data_dir), "banned": ban, **({"bitget": bg} if bg is not None else {})}
+
+
+BITGET_DIR = "bitget"   # свой счёт Bitget (служба: autotrade_live.BITGET_DIR) — свои live/ и switch.json
+
+
+def bitget(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] | None:
+    """Свой счёт Bitget (правило владельца 14.12.2026: параллельно со своим
+    OKX, сначала демо): включён ли его «Старт», состояние и сделки — как у
+    своего OKX (live). Служба его не подключала (ключа Bitget нет) — None."""
+    home = os.path.join(data_dir, BITGET_DIR)
+    if not os.path.isdir(home):
+        return None
+    return {"on": is_on(home), "live": live(home, now)}
+
+
+def bitget_cmd(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
+    """«Старт»/«Стоп» своего счёта Bitget — свой выбор, отдельно от OKX.
+    Служба Bitget не подключала — no_bitget (ключ — в /etc/whale-autotrade.env)."""
+    if bitget(data_dir) is None:
+        return {"ok": False, "error": "no_bitget"}
+    why = _try_set(on, os.path.join(data_dir, BITGET_DIR))
+    if why:
+        return why
+    print(f"[AUTO] Bitget {'старт' if on else 'стоп'} (владелец)", flush=True)
+    return status(data_dir)
 
 
 def start_cmd(data_dir: str = DATA_DIR) -> dict[str, Any]:

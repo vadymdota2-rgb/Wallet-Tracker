@@ -15,7 +15,7 @@ import { useEffect, useState } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
 import { TrendChart } from "../components/Chart";
-import { autotradeAccount, autotradeKeptAdd, autotradeKeptBan, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
+import { autotradeAccount, autotradeBitget, autotradeKeptAdd, autotradeKeptBan, autotradeKeptRemove, autotradeStart, autotradeStop, fetchAutotradeAccount, fetchAutotradeTrader } from "../lib/api";
 import { RULES_TEXT, ageText, agoText, lapText, ruleHint, shortInst, skipsLine } from "../lib/autotrade";
 import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
@@ -544,6 +544,49 @@ function candsEmpty(count: number, saved: number, out: number): string {
   return `Новых кандидатов нет: отобрано по базе ${count}${why.some(Boolean) ? ` — ${why.filter(Boolean).join(", ")}` : ""}`;
 }
 
+/** Свой счёт Bitget (правило владельца 14.12.2026: параллельно со своим OKX, сначала демо): свой
+ *  «Старт»/«Стоп», бот, капитал, позиции и итог; те же сохранённые и правила, что на OKX. */
+function BitgetCard({ b, onReply }: { b: { on: boolean; live: AtLive | null }; onReply: (r: AutotradeReply) => void }) {
+  const [busy, setBusy] = useState(false);
+  const l = b.live;
+  const flip = (on: boolean) => {
+    setBusy(true);
+    void autotradeBitget(on).then((r) => {
+      setBusy(false);
+      if (!r?.ok) {
+        const why = (r as { error?: string } | null)?.error;
+        toast(why === "no_bitget" ? "Bitget не подключён: ключ — в /etc/whale-autotrade.env на сервере"
+          : why === "no_write" ? "Сервер не может сохранить выбор: нет записи в каталог модуля" : "Нет связи с сервером", "err");
+        return;
+      }
+      onReply(r);
+      toast(on ? "Bitget: включено" : "Bitget: остановлено");
+    });
+  };
+  return (
+    <>
+      <SectionTitle>{l?.simulated ? "Bitget — ваш счёт (демо-счёт)" : "Bitget — ваш счёт, реальная торговля"}</SectionTitle>
+      <Card pad={false}>
+        <Row title="Бот на Bitget" wrap value={!l?.alive ? "не отвечает" : b.on ? "торгует" : "остановлен"}
+             tone={l?.alive && b.on ? "up" : "dn"}
+             sub={!l ? "служба ещё не записала состояние счёта Bitget"
+               : l.alive ? `на связи ${when(l.heartbeat)} · те же сохранённые и правила, что на OKX; свой «Старт»/«Стоп»`
+                 + (b.on ? "" : " · «Старт Bitget» — чтобы входил в сделки")
+                 : `последний сигнал жизни ${when(l.heartbeat)}`} />
+        {l?.error ? <Row title="Ошибка" sub={l.error} tone="dn" wrap /> : null}
+        {l ? <Row title="Капитал счёта Bitget" value={l.equity != null ? usd(l.equity) : "—"} /> : null}
+        {l ? <Row title={`Позиции бота на Bitget: ${l.opens.length}`} /> : null}
+        {l?.opens.map((op) => <OpenRow key={op.inst} op={op} />)}
+        {l ? <LiveStatsRows s={l.stats} /> : null}
+        <div className="at-switch">
+          <Action kind="primary" disabled={busy || b.on} onClick={() => flip(true)}>Старт Bitget</Action>
+          <Action kind="danger" disabled={busy || !b.on} onClick={() => flip(false)}>Стоп Bitget</Action>
+        </div>
+      </Card>
+    </>
+  );
+}
+
 /** Отсеянный по полным сделкам Hyperliquid (отобранный по базе или пограничный — rule: правило, которое он
  *  не прошёл по базе): почему, по нажатию — всё о нём (карточка по полным сделкам). */
 function HlOut({ wallet, fails, rule }: { wallet: string; fails: string[]; rule?: string }) {
@@ -751,6 +794,8 @@ export function AutotradeScreen() {
                sub="На сервере: sudo bash /home/vadymdota2/WhaleScanner/tools/autotrade-install.sh, затем ключ OKX в /etc/whale-autotrade.env" />
         )}
       </Card>
+
+      {st.bitget ? <BitgetCard b={st.bitget} onReply={setSt} /> : null}
 
       {st.live ? <Friends list={st.accounts ?? []} onReply={setSt} /> : null}
 
