@@ -586,7 +586,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
       "винрейт, ROI и профит-фактор по фьючерсам");
     assert.ok(await screen.getByText(/порядок — рейтинг по их фьючерсам на Hyperliquid за весь период/).isVisible());
     assert.equal(await row.getByText("✓ #1 · 0xaaaaaaaa…").count(), 0, "сверку не прошёл — без галочки");
-    assert.ok(await row.getByText("сверка с Hyperliquid не пройдена 12 дек. — следующая через неделю, 19 дек. · "
+    assert.ok(await row.getByText("сверка с Hyperliquid не пройдена 12 дек. · "
       + "отбор по Hyperliquid за 2 дня из 180 (Hyperliquid хранит последние 10 000 сделок — сделки с 10 дек.): "
       + "40 позиций · умение 62% · ход в его пользу +0,80% за позицию · "
       + "ROI +12,5% · худшая позиция −3,1% капитала · коротких (до 20 минут) 70% · "
@@ -626,7 +626,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await ctx.close();
   });
 
-  test("сохранённые: прошёл сверку с Hyperliquid — галочка и дата следующей (раз в неделю); не сверен — так и сказано", async () => {
+  test("сохранённые: прошёл сверку с Hyperliquid — галочка и дата сверки (один раз); не сверен — так и сказано", async () => {
     const T = Date.UTC(2026, 11, 12);
     const ok = `0x${"b".repeat(40)}`, fresh = `0x${"d".repeat(40)}`;
     const kept = [{ wallet: ok, trades: 0, wins: 0, pnl: 0, accounts: 1, since: T - 86_400_000, last: null, first: null, perp: null,
@@ -638,12 +638,12 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await screen.getByText("Сохранено: 2").waitFor();
     const good = screen.locator(".at-acc", { hasText: "0xbbbbbbbb…" });
     assert.ok(await good.getByText("✓ 0xbbbbbbbb…", { exact: true }).isVisible(), "прошёл сверку — галочка");
-    assert.ok(await good.getByText(/^✓ сверка с Hyperliquid пройдена 12 дек\. — следующая через неделю, 19 дек\. · отбор по Hyperliquid за 180 дней: 40 позиций/).isVisible(),
+    assert.ok(await good.getByText(/^✓ сверка с Hyperliquid пройдена 12 дек\. · отбор по Hyperliquid за 180 дней: 40 позиций/).isVisible(),
       "когда сверен и когда следующая");
     assert.ok(await good.getByText(/· прошёл бы отбор · последняя его сделка — нет данных/).isVisible());
     const none = screen.locator(".at-acc", { hasText: "0xdddddddd…" });
     assert.ok(await none.getByText("0xdddddddd…", { exact: true }).isVisible(), "не сверен — без галочки");
-    assert.ok(await none.getByText(/^сверка с Hyperliquid ещё не сделана — служба сверяет после отбора кандидатов, дальше раз в неделю · последняя/).isVisible());
+    assert.ok(await none.getByText(/^сверка с Hyperliquid ещё не сделана — служба сверяет один раз, после отбора кандидатов · последняя/).isVisible());
     assert.deepEqual(errors, []);
     await ctx.close();
   });

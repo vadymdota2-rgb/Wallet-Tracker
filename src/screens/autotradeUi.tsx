@@ -33,7 +33,7 @@ function leaderSub(w: AtLeader): string {
 /** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,
  *  умение, ход, ROI, худшая позиция, коротких, итог — прошёл бы отбор или какие правила нет. */
 export function keptCardText(c: AtTraderCard | undefined): string {
-  if (!c) return "сверка с Hyperliquid ещё не сделана — служба сверяет после отбора кандидатов, дальше раз в неделю";
+  if (!c) return "сверка с Hyperliquid ещё не сделана — служба сверяет один раз, после отбора кандидатов";
   return [`отбор по Hyperliquid ${cardWindow(c)}: ${c.entries ?? 0} позиций`,
           `умение ${c.dsr !== undefined ? pct(c.dsr, 0, false) : "не посчитано"}`,
           c.edge !== undefined ? `ход в его пользу ${pct(c.edge, 2)} за позицию` : null,
@@ -49,13 +49,12 @@ export function keptPassed(c: AtTraderCard | undefined): boolean {
   return c?.day !== undefined && c.fails?.length === 0 && !c.unsure?.length;
 }
 
-/** Когда была сверка сохранённого, прошёл ли и когда следующая: сохранённых служба сверяет раз в неделю,
- *  кандидатов и пограничных — каждые сутки (правило владельца 13.12.2026). Сверки не было — пусто. */
+/** Когда была сверка сохранённого и прошёл ли: сверка — один раз (правило владельца 14.12.2026: «этого
+ *  достаточно, чтобы понять, нужен он или нет»). Сверки не было — пусто. */
 export function keptCheckText(c: AtTraderCard | undefined): string {
   if (c?.day === undefined) return "";
-  const d = (ms: number) => new Date(ms).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
-  return `${keptPassed(c) ? "✓ сверка с Hyperliquid пройдена" : "сверка с Hyperliquid не пройдена"} ${d(c.day)}`
-    + ` — следующая через неделю, ${d(c.day + 7 * 86_400_000)}`;
+  const d = new Date(c.day).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
+  return `${keptPassed(c) ? "✓ сверка с Hyperliquid пройдена" : "сверка с Hyperliquid не пройдена"} ${d}`;
 }
 
 /** Окно карточки: все 180 дней или «за N дней из 180 (с даты)» — Hyperliquid хранит последние 10 000 сделок. */

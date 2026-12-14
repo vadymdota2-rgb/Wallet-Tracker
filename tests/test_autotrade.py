@@ -705,8 +705,9 @@ class ModuleFilesTest(unittest.TestCase):
                          "карточка по полным сделкам с Hyperliquid на сутки отбора — первой (база — сито, Hyperliquid — правда)")
         with open(os.path.join(self.data, "live", "state.json"), "w", encoding="utf-8") as f:
             json.dump({"leaders": {"day": 1_765_584_000_000, "top": [{"wallet": v, "trades": 3, "wins": 2, "pnl": 9.0}]}}, f)
-        self.assertEqual(at.trader_detail(v, self.data, now=10)["card"], {"trades": 3, "wins": 2, "pnl": 9.0},
-                         "карточка Hyperliquid вчерашняя — сегодняшний отбор по базе")
+        self.assertEqual(at.trader_detail(v, self.data, now=10)["card"],
+                         {"entries": 71, "dsr": 61.1, "fails": ["без ликвидаций"], "unsure": [], "day": 1_765_497_600_000},
+                         "сверка — один раз (14.12.2026): и вчерашняя карточка Hyperliquid — первой")
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный

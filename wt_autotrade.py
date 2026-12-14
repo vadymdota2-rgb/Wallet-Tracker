@@ -746,10 +746,11 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     lead = st.get("leaders") if isinstance(st.get("leaders"), dict) else {}
     top = next((t for t in _list(lead.get("top")) if isinstance(t, dict) and t.get("wallet") == wallet), None)
     card: dict[str, Any] | None = _nums(top, _CARD) if top is not None else None
-    # Карточка по его полным сделкам с Hyperliquid на сутки отбора (служба: kept_cards.json — у сохранённых,
-    # кандидатов и пограничных; правило владельца 12.12.2026: база бота — сито, Hyperliquid — правда) — первой.
+    # Карточка по его полным сделкам с Hyperliquid (служба: kept_cards.json — у сохранённых, кандидатов и
+    # пограничных; правило владельца 12.12.2026: база бота — сито, Hyperliquid — правда) — первой; сверка —
+    # один раз (14.12.2026): и прошлых суток. Нет её — цифры отбора по базе.
     hl = _kept_card(_traders(data_dir, "kept_cards.json").get(wallet))
-    if hl is not None and hl["day"] == _i(lead.get("day")):
+    if hl is not None:
         card = hl
     sn = (st.get("hl_snap") or {}).get(wallet) if isinstance(st.get("hl_snap"), dict) else None
     snap = {"at": _i(sn.get("at")), "acct": _f(sn.get("acct")) or 0.0, "pos": _rows(sn.get("pos"), "snnnnbnnn")} \
@@ -758,8 +759,6 @@ def trader_detail(wallet: Any, data_dir: str = DATA_DIR, now: float | None = Non
     trades, _stats, _curve = _history(d, int((now if now is not None else time.time()) * 1000))
     ours = [t for t in trades if t.get("wallet") == wallet]
     saved = next((k for k in kept(data_dir) if k["wallet"] == wallet), None)
-    if card is None:
-        card = hl   # не в отборе сегодня — его последняя карточка по сделкам с Hyperliquid, если есть
     if card is None and snap is None and profile is None and saved is None and not ours:
         return {"ok": False, "error": "not_found"}
     return {"ok": True, "wallet": wallet, "card": card, "now": snap, "profile": profile, "kept": saved,
