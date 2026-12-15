@@ -546,48 +546,43 @@ function candsEmpty(count: number, saved: number, out: number): string {
 
 /** Свой счёт Bitget (правило владельца 14.12.2026: параллельно со своим OKX, сначала демо): свой
  *  «Старт»/«Стоп», бот, капитал, позиции и итог; те же сохранённые и правила, что на OKX. */
-/** Свой счёт Bitget (14.12.2026) или портфель элитного трейдера Bitget (elite, 15.12.2026: подписчики Bitget
- *  повторяют сделки бота; только кросс): свой «Старт»/«Стоп», состояние — как у своего OKX. */
-function BitgetCard({ b, onReply, elite = false }: { b: { on: boolean; live: AtLive | null }; onReply: (r: AutotradeReply) => void;
-  elite?: boolean }) {
+/** Портфель элитного трейдера Bitget (14–15.12.2026: параллельно со своим OKX; на Bitget — только копи-трейдинг,
+ *  подписчики повторяют сделки бота; только кросс): свой «Старт»/«Стоп», состояние — как у своего OKX. */
+function BitgetCard({ b, onReply }: { b: { on: boolean; live: AtLive | null }; onReply: (r: AutotradeReply) => void }) {
   const [busy, setBusy] = useState(false);
   const l = b.live;
-  const name = elite ? "портфеля" : "Bitget";
   const flip = (on: boolean) => {
     setBusy(true);
-    void autotradeBitget(on, elite).then((r) => {
+    void autotradeBitget(on).then((r) => {
       setBusy(false);
       if (!r?.ok) {
         const why = (r as { error?: string } | null)?.error;
-        toast(why === "no_bitget" ? `${elite ? "Портфель элитного трейдера" : "Bitget"} не подключён: ключ — в /etc/whale-autotrade.env на сервере`
+        toast(why === "no_bitget" ? "Портфель Bitget не подключён: ключ — в /etc/whale-autotrade.env на сервере"
           : why === "no_write" ? "Сервер не может сохранить выбор: нет записи в каталог модуля" : "Нет связи с сервером", "err");
         return;
       }
       onReply(r);
-      toast(`${elite ? "Портфель элитного трейдера" : "Bitget"}: ${on ? "включено" : "остановлено"}`);
+      toast(on ? "Портфель Bitget: включено" : "Портфель Bitget: остановлено");
     });
   };
   return (
     <>
-      <SectionTitle>{elite ? "Bitget — элитный трейдер (подписчики повторяют сделки)"
-        : l?.simulated ? "Bitget — ваш счёт (демо-счёт)" : "Bitget — ваш счёт, реальная торговля"}</SectionTitle>
+      <SectionTitle>Bitget — элитный трейдер (подписчики повторяют сделки)</SectionTitle>
       <Card pad={false}>
-        <Row title={elite ? "Бот в портфеле элитного трейдера" : "Бот на Bitget"} wrap
-             value={!l?.alive ? "не отвечает" : b.on ? "торгует" : "остановлен"}
+        <Row title="Бот в портфеле элитного трейдера" wrap value={!l?.alive ? "не отвечает" : b.on ? "торгует" : "остановлен"}
              tone={l?.alive && b.on ? "up" : "dn"}
-             sub={!l ? `служба ещё не записала состояние ${elite ? "портфеля" : "счёта Bitget"}`
-               : l.alive ? `на связи ${when(l.heartbeat)} · те же сохранённые и правила, что на OKX`
-                 + (elite ? "; только кросс-маржа и элитные бумаги Bitget" : "") + "; свой «Старт»/«Стоп»"
-                 + (b.on ? "" : ` · «Старт ${name}» — чтобы входил в сделки`)
+             sub={!l ? "служба ещё не записала состояние портфеля"
+               : l.alive ? `на связи ${when(l.heartbeat)} · те же сохранённые и правила, что на OKX; только кросс-маржа и элитные `
+                 + "бумаги Bitget; свой «Старт»/«Стоп»" + (b.on ? "" : " · «Старт портфеля» — чтобы входил в сделки")
                  : `последний сигнал жизни ${when(l.heartbeat)}`} />
         {l?.error ? <Row title="Ошибка" sub={l.error} tone="dn" wrap /> : null}
-        {l ? <Row title={elite ? "Капитал портфеля" : "Капитал счёта Bitget"} value={l.equity != null ? usd(l.equity) : "—"} /> : null}
-        {l ? <Row title={`Позиции бота ${elite ? "в портфеле" : "на Bitget"}: ${l.opens.length}`} /> : null}
+        {l ? <Row title="Капитал портфеля" value={l.equity != null ? usd(l.equity) : "—"} /> : null}
+        {l ? <Row title={`Позиции бота в портфеле: ${l.opens.length}`} /> : null}
         {l?.opens.map((op) => <OpenRow key={op.inst} op={op} />)}
         {l ? <LiveStatsRows s={l.stats} /> : null}
         <div className="at-switch">
-          <Action kind="primary" disabled={busy || b.on} onClick={() => flip(true)}>Старт {name}</Action>
-          <Action kind="danger" disabled={busy || !b.on} onClick={() => flip(false)}>Стоп {name}</Action>
+          <Action kind="primary" disabled={busy || b.on} onClick={() => flip(true)}>Старт портфеля</Action>
+          <Action kind="danger" disabled={busy || !b.on} onClick={() => flip(false)}>Стоп портфеля</Action>
         </div>
       </Card>
     </>
@@ -803,7 +798,6 @@ export function AutotradeScreen() {
       </Card>
 
       {st.bitget ? <BitgetCard b={st.bitget} onReply={setSt} /> : null}
-      {st.bitget_elite ? <BitgetCard b={st.bitget_elite} onReply={setSt} elite /> : null}
 
       {st.live ? <Friends list={st.accounts ?? []} onReply={setSt} /> : null}
 
