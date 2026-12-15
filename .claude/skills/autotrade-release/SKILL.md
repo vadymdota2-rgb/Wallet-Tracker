@@ -19,6 +19,8 @@ description: Выпуск изменений автоторговли в Wallet-
 - Чтобы проверить мутанта, **не править код**: подмена внутри процесса теста
   допустима. Весь `tools/mutate-autotrade.py` локально **не запускать** — это CI.
 - Тестовый файл Python запускается и как скрипт: `unittest.main()` — последним.
+- Код вкладки не содержит сетевых слов (`WebSocket`, `fetch(`, `XMLHttpRequest`… — правило
+  `tests/test_autotrade_policy.py`), даже в тексте для человека: пишем «сокет».
 - `html/` — собранная вкладка, она в репозитории: после правки `src/` пересобрать
   и закоммитить вместе с кодом (старые `html/assets/index-*.js` удаляются сборкой).
 - История не переписывается; пулл-реквесты не создавать; модель ассистента не упоминать.
@@ -56,7 +58,7 @@ uv tool run --python 3.12 --from coverage==7.6.1 coverage report -m --fail-under
 
 # Типы TypeScript, тесты расчёта и сервера
 npm run -s typecheck && npm run -s typecheck:tests && npm run -s typecheck:autotrade
-npm test
+npm test; echo "npm test: код $?"   # 0 — да; внутри и JS-тесты, и ВСЕ Python-тесты сервера (их провал — не «# fail»)
 
 # Сборка вкладки и проверка в браузере (230+ тестов, ~4 минуты — в фоне)
 npm run -s build

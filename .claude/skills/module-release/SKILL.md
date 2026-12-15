@@ -49,7 +49,7 @@ uv tool run mypy==1.11.2 --strict --python-version 3.11 wt_autotrade.py wt_hl_bu
 # Приложение: типы (общие, тесты и строгие модульные), тесты расчёта и сервера
 npm run -s typecheck && npm run -s typecheck:tests
 for m in halving etf dom fng liqmap markets screen autotrade; do npm run -s typecheck:$m || echo "ПРОВАЛ: $m"; done
-npm test
+npm test; echo "npm test: код $?"   # 0 — да; внутри и JS-тесты, и ВСЕ Python-тесты сервера (их провал — не «# fail»)
 
 # Сборка и браузер (≈4 минуты — в фоне)
 npm run -s build

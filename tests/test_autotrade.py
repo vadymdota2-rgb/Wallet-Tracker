@@ -1038,9 +1038,6 @@ class ModuleFilesTest(unittest.TestCase):
         self.assertIn("/WalletTracker", rw)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TraderDetailTest(unittest.TestCase):
     """Разворот трейдера: из отбора, снимок опроса, профиль Hyperliquid раз в сутки,
@@ -1113,3 +1110,24 @@ class TraderDetailTest(unittest.TestCase):
         self.put("kept.json", {"at": 1, "kept": [{"wallet": self.W, "trades": 4, "wins": 4, "pnl": 9.0, "accounts": 1, "since": 1}]})
         self.put("profiles.json", "[")
         self.assertEqual(at.trader_detail(self.W, self.data)["kept"]["trades"], 4, "сохранённый — уже есть что показать")
+
+
+class KeptOrderContractTest(unittest.TestCase):
+    """Номер сохранённого (#1, #2…) — ровно как у службы: она слушает по
+    WebSocket первых 10 по этому номеру (правило владельца 15.12.2026).
+    Общие случаи — тот же файл, что у WhaleScanner (kept_order в службе)."""
+
+    def test_order_matches_service(self):
+        with open(os.path.join(ROOT, "tests", "fixtures", "kept_order_cases.json"), encoding="utf-8") as f:
+            cases = json.load(f)
+        self.assertGreaterEqual(len(cases), 5)
+        for c in cases:
+            rows = []
+            for r in sorted(c["rows"], key=lambda r: -r["pnl"]):
+                st = at._perp_stats(c["profiles"].get(r["wallet"]), c["hist"].get(r["wallet"]))
+                rows.append({"wallet": r["wallet"], **({"perp": st} if st is not None else {})})
+            self.assertEqual([r["wallet"] for r in at._rate(rows)], c["order"], c["name"])
+
+
+if __name__ == "__main__":
+    unittest.main()
