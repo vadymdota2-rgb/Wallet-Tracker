@@ -33,7 +33,7 @@ function leaderSub(w: AtLeader): string {
 /** Карточка отбора сохранённого (по его сделкам с Hyperliquid за 180 дней) одной строкой: позиции,
  *  умение, ход, ROI, худшая позиция, коротких, итог — прошёл бы отбор или какие правила нет. */
 export function keptCardText(c: AtTraderCard | undefined): string {
-  if (!c) return "сверка с Hyperliquid ещё не сделана — служба сверяет один раз, после отбора кандидатов";
+  if (!c) return "сверка с Hyperliquid ещё не сделана — служба сверяет сама, один раз: обычно через несколько минут после сохранения";
   return [`отбор по Hyperliquid ${cardWindow(c)}: ${c.entries ?? 0} позиций`,
           `умение ${c.dsr !== undefined ? pct(c.dsr, 0, false) : "не посчитано"}`,
           c.edge !== undefined ? `ход в его пользу ${pct(c.edge, 2)} за позицию` : null,
@@ -84,21 +84,6 @@ export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
   onBan?: (wallet: string) => void;
 }) {
   const [open, setOpen] = useState("");
-  const [arm, setArm] = useState("");
-  useEffect(() => {
-    if (!arm) return;
-    const id = setTimeout(() => setArm(""), 5000);
-    return () => clearTimeout(id);
-  }, [arm]);
-  // Первое нажатие «В бан» — только «взвести» (window.confirm в части клиентов Telegram нет).
-  const ban = (w: string) => {
-    if (arm !== w) {
-      setArm(w);
-      return;
-    }
-    setArm("");
-    onBan?.(w);
-  };
   const shown = detail ? rows : rows.slice(0, 15);
   return (
     <>
@@ -109,24 +94,41 @@ export function Leaders({ title, rows, detail, empty, onSave, onBan }: {
             <Row title={wal(w.wallet)} sub={leaderSub(w) + `${detail ? (open === w.wallet ? " · скрыть" : " · нажмите — всё о нём") : ""}`}
                  value={usd(w.pnl, true)} tone={w.pnl >= 0 ? "up" : "dn"}
                  {...(detail ? { onClick: () => setOpen((o) => (o === w.wallet ? "" : w.wallet)) } : {})} />
-            {onSave || onBan ? (
-              <div className="at-acts">
-                {/* Сверка с Hyperliquid — главная перед сохранением (правило владельца 13.12.2026): идёт — сохранить нельзя. */}
-                {onSave ? (w.hl === "wait"
-                  ? <Action kind="ghost" disabled>Сохранить — после сверки</Action>
-                  : <Action kind="ghost" onClick={() => onSave(w.wallet)}>В сохранённые</Action>) : null}
-                {onBan ? (
-                  <Action kind={arm === w.wallet ? "danger" : "ghost"} onClick={() => ban(w.wallet)}>
-                    {arm === w.wallet ? "Точно в бан?" : "В бан"}
-                  </Action>
-                ) : null}
-              </div>
-            ) : null}
+            {/* Сверка с Hyperliquid — главная перед сохранением (правило владельца 13.12.2026): идёт — сохранить нельзя. */}
+            <CandActs wallet={w.wallet} wait={w.hl === "wait"} {...(onSave ? { onSave } : {})} {...(onBan ? { onBan } : {})} />
             {detail && open === w.wallet ? detail(w.wallet) : null}
           </div>
         )) : empty ? <Row title={empty} wrap /> : <Row title="Трейдеров нет" wrap sub={`никто не прошёл отбор (${RULES_TEXT})`} />}
       </Card>
     </>
+  );
+}
+
+/** Кнопки трейдера из отбора: «В сохранённые» и «В бан» — у кандидатов и у не прошедших сверку с
+ *  Hyperliquid (правило владельца 15.12.2026: «этих я тоже хочу добавлять или банить»). wait — сверка
+ *  идёт, сохранить нельзя. Первое нажатие «В бан» — только «взвести» на 5 с (window.confirm в части
+ *  клиентов Telegram нет). Ни одной кнопки — ничего. */
+export function CandActs({ wallet, wait = false, onSave, onBan }: {
+  wallet: string; wait?: boolean; onSave?: (wallet: string) => void; onBan?: (wallet: string) => void;
+}) {
+  const [arm, setArm] = useState(false);
+  useEffect(() => {
+    if (!arm) return;
+    const id = setTimeout(() => setArm(false), 5000);
+    return () => clearTimeout(id);
+  }, [arm]);
+  if (!onSave && !onBan) return null;
+  return (
+    <div className="at-acts">
+      {onSave ? (wait
+        ? <Action kind="ghost" disabled>Сохранить — после сверки</Action>
+        : <Action kind="ghost" onClick={() => onSave(wallet)}>В сохранённые</Action>) : null}
+      {onBan ? (
+        <Action kind={arm ? "danger" : "ghost"} onClick={() => { if (arm) onBan(wallet); setArm(!arm); }}>
+          {arm ? "Точно в бан?" : "В бан"}
+        </Action>
+      ) : null}
+    </div>
   );
 }
 

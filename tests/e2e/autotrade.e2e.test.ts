@@ -253,8 +253,8 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await screen.getByText("Сверка не пройдена: 0x1a2b3c4d…").isVisible());
     assert.ok(await screen.getByText("пограничный — по базе не прошёл «от 25 закрытых позиций за 180 дней»; по его сделкам на Hyperliquid: "
       + "без ликвидаций; не проверить: торгует от 60 дней · нажмите — всё о нём").isVisible(), "пограничный, не прошедший сверку, — с причинами");
-    assert.equal(await screen.locator(".at-acc, .row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
-      "не прошедшего сверку нет в кандидатах — сохранить нечего");
+    assert.equal(await screen.locator(".row", { hasText: "0x27a3144d…" }).filter({ hasText: "В сохранённые" }).count(), 0,
+      "не прошедшего сверку нет в кандидатах — его строка только под «Не прошли сверку»");
     const waiting = screen.locator(".at-cand", { hasText: "сверка с Hyperliquid идёт" });
     assert.equal(await waiting.getByRole("button", { name: "В сохранённые", exact: true }).count(), 0, "сверка идёт — сохранить нельзя");
     assert.ok(await waiting.getByRole("button", { name: "Сохранить — после сверки", exact: true }).isDisabled());
@@ -679,7 +679,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     assert.ok(await good.getByText(/· прошёл бы отбор · последняя его сделка — нет данных/).isVisible());
     const none = screen.locator(".at-acc", { hasText: "0xdddddddd…" });
     assert.ok(await none.getByText("0xdddddddd…", { exact: true }).isVisible(), "не сверен — без галочки");
-    assert.ok(await none.getByText(/^сверка с Hyperliquid ещё не сделана — служба сверяет один раз, после отбора кандидатов · последняя/).isVisible());
+    assert.ok(await none.getByText(/^сверка с Hyperliquid ещё не сделана — служба сверяет сама, один раз: обычно через несколько минут после сохранения · последняя/).isVisible());
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -692,24 +692,50 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
     const screen = page.locator(".sheet .screen");
     await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
-    await screen.getByRole("button", { name: "В сохранённые" }).first().click();
+    const cands = screen.locator(".at-cand:not(.at-out)");   // кандидаты; у не прошедших сверку — свои строки и кнопки
+    await cands.getByRole("button", { name: "В сохранённые" }).first().click();
     await screen.getByText(/^фьючерсы: рейтинг — после истории сделок \(служба собирает её с Hyperliquid\) · сделок с нами пока нет · сохранён с/).waitFor();
     assert.ok(await screen.getByText("последняя его сделка — нет данных · возраст счёта — после профиля (служба снимает раз в сутки)").isVisible(),
       "нет данных — так и пишем");
     assert.ok(asked.includes(`POST kept/add {"wallet":"${w}"}`), asked.join("\n"));
     assert.equal(await screen.locator(".at-cand", { hasText: "0xb1c2d3e4…" }).count(), 0, "сохранённый — не в кандидатах");
-    assert.equal(await screen.locator(".at-cand").count(), 2);
+    assert.equal(await cands.count(), 2, "у не прошедших сверку — свои строки, не кандидаты");
     assert.ok(await screen.getByText("Кандидаты — отобраны фильтром на сутки: 2 из 840").isVisible());
     assert.ok(await screen.getByText(/из отобранных уже в сохранённых 1 — они в своём списке/).isVisible());
-    await screen.getByRole("button", { name: "В сохранённые" }).click();   // у прошедшего сверку — одна кнопка
+    await cands.getByRole("button", { name: "В сохранённые" }).click();   // у прошедшего сверку — одна кнопка
     await screen.getByText("Сохранено: 2").waitFor();
-    assert.equal(await screen.locator(".at-cand").count(), 1, "остался тот, у кого сверка идёт");
-    assert.equal(await screen.getByRole("button", { name: "В сохранённые", exact: true }).count(), 0, "сверка идёт — сохранить нельзя");
+    assert.equal(await cands.count(), 1, "остался тот, у кого сверка идёт");
+    assert.equal(await cands.getByRole("button", { name: "В сохранённые", exact: true }).count(), 0, "сверка идёт — сохранить нельзя");
     assert.ok(await screen.getByRole("button", { name: "Сохранить — после сверки", exact: true }).isDisabled());
     const row = screen.locator(".at-acc", { hasText: "0xb1c2d3e4…" });
     await row.getByText(/сделок с нами пока нет · сохранён с/).click();
     await row.getByText(/Отбор: его позиции за 180 дней/).waitFor();
     assert.ok(await row.getByText("Профиль Hyperliquid ещё не снят").isVisible(), "разворот сохранённого — всё о нём");
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("не прошедших сверку — тоже сохранить или забанить (решает владелец); ушёл — из списка сразу", async () => {
+    const out = "0x27a3144deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", near = "0x1a2b3c4deeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    const rowOut = screen.locator(".at-cand", { hasText: "Сверка не пройдена: 0x27a3144d…" });
+    const rowNear = screen.locator(".at-cand", { hasText: "Сверка не пройдена: 0x1a2b3c4d…" });
+    await rowOut.waitFor();
+    assert.ok(await rowOut.getByRole("button", { name: "В сохранённые", exact: true }).isEnabled(), "сверка сделана — сохранить можно");
+    await rowOut.getByRole("button", { name: "В сохранённые", exact: true }).click();
+    await screen.getByText("Сохранено: 1").waitFor();
+    assert.ok(asked.includes(`POST kept/add {"wallet":"${out}"}`), asked.join("\n"));
+    assert.equal(await rowOut.count(), 0, "сохранённый — в своём списке, не под «Не прошли сверку»");
+    assert.ok(await screen.locator(".at-acc", { hasText: "0x27a3144d…" }).isVisible());
+    await rowNear.getByRole("button", { name: "В бан", exact: true }).click();
+    assert.ok(!asked.some((u) => u.startsWith("POST kept/ban")), "одно нажатие — не банит");
+    await rowNear.getByRole("button", { name: "Точно в бан?", exact: true }).click();
+    await screen.getByText("Забанено: 1").waitFor();
+    assert.ok(asked.includes(`POST kept/ban {"wallet":"${near}"}`), asked.join("\n"));
+    assert.equal(await rowNear.count(), 0, "забаненный — сразу нет, не ждём службу");
+    assert.equal(await screen.getByRole("heading", { name: "Не прошли сверку с Hyperliquid" }).count(), 0, "список пуст — и заголовка нет");
     assert.deepEqual(errors, []);
     await ctx.close();
   });

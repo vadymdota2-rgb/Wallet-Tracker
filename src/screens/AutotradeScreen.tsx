@@ -21,7 +21,7 @@ import { pct, usd } from "../lib/format";
 import { toast } from "../components/Toast";
 import type { AtAccount, AtAccountDetail, AtKept, AtLive, AtLiveOpen, AtLiveStats, AtLiveTrade,
   AtTraderDetail, AutotradeReply } from "../lib/types";
-import { Leaders, LoadFailed, LostRow, cardVerdict, cardWindow, deals, keptCardText, keptCheckText, keptPassed, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
+import { CandActs, Leaders, LoadFailed, LostRow, cardVerdict, cardWindow, deals, keptCardText, keptCheckText, keptPassed, liqText, pf, price, useAutotrade, wal, when } from "./autotradeUi";
 
 /** Статистика закрытых сделок счёта (свой и друга): итог, винрейт, PF, просадка. */
 function LiveStatsRows({ s }: { s: AtLiveStats }) {
@@ -208,8 +208,8 @@ function FriendDetail({ id, stamp }: { id: string; stamp: string }) {
   );
 }
 
-function Live({ l, on, saved, onSave, onBan }: {
-  l: AtLive; on: boolean; saved: ReadonlySet<string>; onSave: (w: string) => void; onBan: (w: string) => void;
+function Live({ l, on, saved, banned, onSave, onBan }: {
+  l: AtLive; on: boolean; saved: ReadonlySet<string>; banned: ReadonlySet<string>; onSave: (w: string) => void; onBan: (w: string) => void;
 }) {
   const s = l.stats;
   const opens = l.opens;
@@ -218,6 +218,11 @@ function Live({ l, on, saved, onSave, onBan }: {
   // Кандидаты и сохранённые — разные списки (правило владельца 06.12.2026): сохранённый — только в своём.
   const cands = l.leaders ? l.leaders.top.filter((t) => !saved.has(t.wallet)) : [];
   const inSaved = l.leaders ? l.leaders.top.length - cands.length : 0;
+  // Не прошедшие сверку — тоже можно сохранить или забанить (15.12.2026); сохранённый — в своём списке,
+  // забаненный — сразу нет (служба вычеркнет его в течение минуты).
+  const shown = (w: string) => !saved.has(w) && !banned.has(w);
+  const hlOut = (l.leaders?.hl_out ?? []).filter((o) => shown(o.wallet));
+  const nearOut = (l.leaders?.near_out ?? []).filter((o) => shown(o.wallet));
   return (
     <>
       <SectionTitle>{l.simulated ? "Торговля на OKX — демо-счёт" : "Реальная торговля на OKX"}</SectionTitle>
@@ -297,12 +302,12 @@ function Live({ l, on, saved, onSave, onBan }: {
                             rows={cands} onSave={onSave} onBan={onBan}
                             {...(l.leaders.count ? { empty: candsEmpty(l.leaders.count, inSaved, l.leaders.hl_out?.length ?? 0) } : {})}
                             detail={(w) => <TraderDetail wallet={w} />} /> : null}
-      {l.leaders?.hl_out?.length || l.leaders?.near_out?.length ? (
+      {hlOut.length || nearOut.length ? (
         <>
           <SectionTitle>Не прошли сверку с Hyperliquid</SectionTitle>
           <Card pad={false}>
-            {(l.leaders.hl_out ?? []).map((o) => <HlOut key={`hl:${o.wallet}`} wallet={o.wallet} fails={o.fails} />)}
-            {(l.leaders.near_out ?? []).map((o) => <HlOut key={`near:${o.wallet}`} wallet={o.wallet} fails={o.fails} rule={o.rule} />)}
+            {hlOut.map((o) => <HlOut key={`hl:${o.wallet}`} wallet={o.wallet} fails={o.fails} onSave={onSave} onBan={onBan} />)}
+            {nearOut.map((o) => <HlOut key={`near:${o.wallet}`} wallet={o.wallet} fails={o.fails} rule={o.rule} onSave={onSave} onBan={onBan} />)}
           </Card>
         </>
       ) : null}
@@ -590,16 +595,20 @@ function BitgetCard({ b, onReply }: { b: { on: boolean; live: AtLive | null }; o
 }
 
 /** Отсеянный по полным сделкам Hyperliquid (отобранный по базе или пограничный — rule: правило, которое он
- *  не прошёл по базе): почему, по нажатию — всё о нём (карточка по полным сделкам). */
-function HlOut({ wallet, fails, rule }: { wallet: string; fails: string[]; rule?: string }) {
+ *  не прошёл по базе): почему, по нажатию — всё о нём (карточка по полным сделкам); сохранить или
+ *  забанить — как кандидата (правило владельца 15.12.2026: решает владелец). */
+function HlOut({ wallet, fails, rule, onSave, onBan }: {
+  wallet: string; fails: string[]; rule?: string; onSave: (w: string) => void; onBan: (w: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   return (
-    <>
+    <div className="at-cand at-out">
       <Row title={`Сверка не пройдена: ${wal(wallet)}`} tone="dn" wrap onClick={() => setOpen((o) => !o)}
            sub={`${rule ? `пограничный — по базе не прошёл «${rule}»; ` : ""}по его сделкам на Hyperliquid: ${fails.join("; ")}`
              + (open ? " · скрыть" : " · нажмите — всё о нём")} />
+      <CandActs wallet={wallet} onSave={onSave} onBan={onBan} />
       {open ? <TraderDetail wallet={wallet} /> : null}
-    </>
+    </div>
   );
 }
 
@@ -803,7 +812,8 @@ export function AutotradeScreen() {
 
       {st.live ? <Kept list={st.kept ?? []} onReply={setSt} /> : null}
 
-      {st.live ? <Live l={st.live} on={st.on} saved={new Set((st.kept ?? []).map((k) => k.wallet))} onSave={save} onBan={ban} /> : null}
+      {st.live ? <Live l={st.live} on={st.on} saved={new Set((st.kept ?? []).map((k) => k.wallet))}
+                          banned={new Set((st.banned ?? []).map((b) => b.wallet))} onSave={save} onBan={ban} /> : null}
 
       {st.live ? <Banned list={st.banned ?? []} onReply={setSt} /> : null}
 
