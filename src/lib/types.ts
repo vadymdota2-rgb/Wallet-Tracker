@@ -1210,6 +1210,8 @@ export interface AutotradeReply {
   banned?: { wallet: string; at: number }[];
   /** Свой счёт Bitget (14.12.2026; параллельно со своим OKX): свой «Старт», состояние — как у OKX. Не подключали — нет. */
   bitget?: { on: boolean; live: AtLive | null };
+  /** Портфель элитного трейдера Bitget (15.12.2026; подписчики повторяют сделки бота): свой «Старт». Не подключали — нет. */
+  bitget_elite?: { on: boolean; live: AtLive | null };
 }
 
 /** Сохранённый трейдер и наша статистика с ним по всем счетам. */

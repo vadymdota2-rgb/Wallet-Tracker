@@ -51,7 +51,7 @@ interface Opts { owner: boolean; reply?: "ok" | "404"; width?: number; on?: bool
   accounts?: Record<string, unknown>[];
   timers?: boolean; kept?: Record<string, unknown>[]; detail?: Record<string, Record<string, unknown>>;
   trader?: Record<string, Record<string, unknown>>; banned?: { wallet: string; at: number }[];
-  bitget?: { on: boolean; live: Record<string, unknown> | null } }
+  bitget?: { on: boolean; live: Record<string, unknown> | null }; elite?: { on: boolean; live: Record<string, unknown> | null } }
 
 /** Реальная торговля — ответ сервера из образцов файлов службы (договор:
  *  tests/test_autotrade_contract.py сверяет его с wt_autotrade.live). */
@@ -76,6 +76,7 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
   const reply = () => JSON.stringify({
     ok: true, on, live: o.live ?? null, ...(o.accounts ? { accounts: o.accounts } : {}),
     ...(o.kept ? { kept: o.kept } : {}), ...(o.banned ? { banned: o.banned } : {}), ...(o.bitget ? { bitget: o.bitget } : {}),
+    ...(o.elite ? { bitget_elite: o.elite } : {}),
     ...(o.live && o.banned ? { live: { ...o.live, leaders: { ...(o.live["leaders"] as Record<string, unknown>),
       top: ((o.live["leaders"] as Record<string, unknown>)["top"] as { wallet: string }[])
         .filter((t) => !o.banned?.some((b) => b.wallet === t.wallet)) } } } : {}) });
@@ -95,6 +96,12 @@ async function open(o: Opts): Promise<{ ctx: BrowserContext; page: Page; errors:
       asked.push(`POST bitget/${path}`);
       if (o.bitget) o.bitget.on = value;
       return r.fulfill({ contentType: "application/json", body: o.bitget ? reply() : '{"ok":false,"error":"no_bitget"}' });
+    });
+    // Портфель элитного трейдера (15.12.2026) — свой «Старт»/«Стоп».
+    await ctx.route(`${base}/api/owner/autotrade/bitget_elite/${path}`, (r) => {
+      asked.push(`POST bitget_elite/${path}`);
+      if (o.elite) o.elite.on = value;
+      return r.fulfill({ contentType: "application/json", body: o.elite ? reply() : '{"ok":false,"error":"no_bitget"}' });
     });
   }
   // Разворот трейдера (wt_autotrade.trader_detail): всё о нём по кошельку; нет — not_found.
@@ -616,6 +623,29 @@ describe("закрытая вкладка «Автоторговля»", () => {
     await row.getByRole("button", { name: "Точно удалить?" }).click();
     await screen.getByText("Сохранённых пока нет — бот не входит").waitFor();
     assert.ok(asked.includes(`POST kept/remove {"wallet":"${w}"}`), asked.join("\n"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("портфель элитного трейдера Bitget: капитал, свой «Старт»/«Стоп» — отдельно от своего Bitget и OKX", async () => {
+    const elite = { on: false, live: { ...LIVE, simulated: false, equity: 2500, error: "", alive: true } };
+    const bitget = { on: false, live: { ...LIVE, simulated: true, equity: 10, error: "", alive: true } };
+    const { ctx, page, errors, asked } = await open({ owner: true, live: LIVE, bitget, elite });
+    await page.locator(".drawer-row", { hasText: "Автоторговля" }).click();
+    const screen = page.locator(".sheet .screen");
+    await screen.getByRole("heading", { name: "Bitget — элитный трейдер (подписчики повторяют сделки)" }).waitFor();
+    assert.ok(await screen.getByText("Капитал портфеля").isVisible());
+    assert.ok(await screen.getByText(/^\$2[.,]5K$/).first().isVisible(), "капитал портфеля");
+    assert.ok(await screen.getByText(/только кросс-маржа и элитные бумаги Bitget/).isVisible());
+    assert.ok(await screen.getByText(/«Старт портфеля» — чтобы входил в сделки/).isVisible());
+    await screen.getByRole("button", { name: "Старт портфеля" }).click();
+    await screen.getByRole("button", { name: "Стоп портфеля" }).and(page.locator(":not([disabled])")).waitFor();
+    assert.ok(asked.includes("POST bitget_elite/start"), asked.join("\n"));
+    assert.ok(!asked.includes("POST bitget/start") && !asked.includes("POST start"), "свой Bitget и OKX — не тронуты");
+    assert.ok(await screen.getByRole("button", { name: "Старт Bitget" }).isEnabled(), "свой Bitget — по-прежнему остановлен");
+    await screen.getByRole("button", { name: "Стоп портфеля" }).click();
+    await screen.getByRole("button", { name: "Старт портфеля" }).and(page.locator(":not([disabled])")).waitFor();
+    assert.ok(asked.includes("POST bitget_elite/stop"));
     assert.deepEqual(errors, []);
     await ctx.close();
   });

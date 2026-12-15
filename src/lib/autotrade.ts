@@ -118,13 +118,17 @@ const kept = (v: unknown): boolean =>
     && (p["pf"] === null || num(p["pf"])) && opt(p["loss"], bool))
   && opt(v["card"], card);
 
+/** Свой счёт Bitget и портфель элитного трейдера: свой «Старт» и состояние — как у своего OKX. */
+const venue = (b: unknown) => isObj(b) && bool(b["on"]) && (b["live"] === null || live(b["live"]));
+
 export function validAutotrade(v: unknown): v is AutotradeReply {
   return isObj(v) && v["ok"] === true
     && bool(v["on"])
     && opt(v["accounts"], (a) => arr(a, account)) && opt(v["kept"], (a) => arr(a, kept))
     && opt(v["banned"], (a) => arr(a, (b) => isObj(b) && str(b["wallet"]) && num(b["at"])))
     && (v["live"] === null || live(v["live"]))
-    && opt(v["bitget"], (b) => isObj(b) && bool(b["on"]) && (b["live"] === null || live(b["live"])));
+    && opt(v["bitget"], venue)
+    && opt(v["bitget_elite"], venue);
 }
 
 /** Ответ кнопки: годный — как есть; отказ с причиной (ok: false, error) —

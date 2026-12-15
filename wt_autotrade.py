@@ -368,33 +368,38 @@ def status(data_dir: str = DATA_DIR) -> dict[str, Any]:
             for k, mark in (("hl_ok", "ok"), ("hl_wait", "wait")):
                 if k in lead:
                     lead[k] = max(0, lead[k] - sum(1 for t in cut if t.get("hl") == mark))
-    bg = bitget(data_dir)
+    bg, el = bitget(data_dir), bitget(data_dir, elite=True)
     return {"ok": True, "on": is_on(data_dir), "live": lv, "accounts": accounts(data_dir),
-            "kept": kept(data_dir), "banned": ban, **({"bitget": bg} if bg is not None else {})}
+            "kept": kept(data_dir), "banned": ban, **({"bitget": bg} if bg is not None else {}),
+            **({"bitget_elite": el} if el is not None else {})}
 
 
 BITGET_DIR = "bitget"   # свой счёт Bitget (служба: autotrade_live.BITGET_DIR) — свои live/ и switch.json
+BITGET_ELITE_DIR = "bitget_elite"   # портфель элитного трейдера Bitget (служба: autotrade_live.BITGET_ELITE_DIR)
 
 
-def bitget(data_dir: str = DATA_DIR, now: float | None = None) -> dict[str, Any] | None:
+def bitget(data_dir: str = DATA_DIR, now: float | None = None, elite: bool = False) -> dict[str, Any] | None:
     """Свой счёт Bitget (правило владельца 14.12.2026: параллельно со своим
     OKX, сначала демо): включён ли его «Старт», состояние и сделки — как у
-    своего OKX (live). Служба его не подключала (ключа Bitget нет) — None."""
-    home = os.path.join(data_dir, BITGET_DIR)
+    своего OKX (live). elite — портфель элитного трейдера (правило владельца
+    15.12.2026: подписчики Bitget повторяют сделки бота). Служба его не
+    подключала (ключа нет) — None."""
+    home = os.path.join(data_dir, BITGET_ELITE_DIR if elite else BITGET_DIR)
     if not os.path.isdir(home):
         return None
     return {"on": is_on(home), "live": live(home, now)}
 
 
-def bitget_cmd(on: bool, data_dir: str = DATA_DIR) -> dict[str, Any]:
-    """«Старт»/«Стоп» своего счёта Bitget — свой выбор, отдельно от OKX.
-    Служба Bitget не подключала — no_bitget (ключ — в /etc/whale-autotrade.env)."""
-    if bitget(data_dir) is None:
+def bitget_cmd(on: bool, data_dir: str = DATA_DIR, elite: bool = False) -> dict[str, Any]:
+    """«Старт»/«Стоп» своего счёта Bitget (elite — портфеля элитного
+    трейдера) — свой выбор, отдельно от OKX. Служба его не подключала —
+    no_bitget (ключ — в /etc/whale-autotrade.env)."""
+    if bitget(data_dir, elite=elite) is None:
         return {"ok": False, "error": "no_bitget"}
-    why = _try_set(on, os.path.join(data_dir, BITGET_DIR))
+    why = _try_set(on, os.path.join(data_dir, BITGET_ELITE_DIR if elite else BITGET_DIR))
     if why:
         return why
-    print(f"[AUTO] Bitget {'старт' if on else 'стоп'} (владелец)", flush=True)
+    print(f"[AUTO] Bitget{' (элитный трейдер)' if elite else ''} {'старт' if on else 'стоп'} (владелец)", flush=True)
     return status(data_dir)
 
 

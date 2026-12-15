@@ -77,13 +77,15 @@ class OwnerOnlyTest(unittest.TestCase):
 
     def test_bitget_start_stop_only_for_owner(self):
         """Свой счёт Bitget (14.12.2026): «Старт»/«Стоп» — только владельцу (чужим — 404 без вызова)."""
-        for op in ("start", "stop"):
-            with mock.patch.object(api.autotrade, "bitget_cmd", return_value={"ok": True, "on": op == "start"}) as call:
-                code, body, log = request("POST", f"/api/owner/autotrade/bitget/{op}", "123")
-                self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
-                self.assertIn("[AUTO] чужой запрос", log)
-                code, body, _log = request("POST", f"/api/owner/autotrade/bitget/{op}", OWNER)
-                self.assertEqual((code, body, call.call_args.args), (200, {"ok": True, "on": op == "start"}, (op == "start",)))
+        for venue, elite in (("bitget", False), ("bitget_elite", True)):   # и портфель элитного трейдера (15.12.2026)
+            for op in ("start", "stop"):
+                with mock.patch.object(api.autotrade, "bitget_cmd", return_value={"ok": True, "on": op == "start"}) as call:
+                    code, body, log = request("POST", f"/api/owner/autotrade/{venue}/{op}", "123")
+                    self.assertEqual((code, body, call.call_count), (404, {"ok": False, "error": "not_found"}, 0))
+                    self.assertIn("[AUTO] чужой запрос", log)
+                    code, body, _log = request("POST", f"/api/owner/autotrade/{venue}/{op}", OWNER)
+                    self.assertEqual((code, body, call.call_args.args, call.call_args.kwargs),
+                                     (200, {"ok": True, "on": op == "start"}, (op == "start",), {"elite": elite}))
 
     def test_friend_accounts_only_for_owner_and_key_never_logged(self):
         """Счета друзей — только владельцу (чужим — 404 без вызова); ключ из
@@ -741,6 +743,26 @@ class ModuleFilesTest(unittest.TestCase):
             self.assertFalse(at.bitget_cmd(False, self.data)["bitget"]["on"])
             with mock.patch.object(at, "_set_on", side_effect=OSError("нет записи")):
                 self.assertEqual(at.bitget_cmd(True, self.data)["error"], "no_write")
+        self.assertNotIn("bitget_elite", at.status(self.data), "портфель элитного трейдера — свой, его не подключали")
+
+    def test_bitget_elite_portfolio(self):
+        """Портфель элитного трейдера Bitget (15.12.2026): свой каталог, своё
+        состояние и свой «Старт»/«Стоп» — отдельно от своего Bitget и OKX."""
+        self.assertIsNone(at.bitget(self.data, elite=True))
+        self.assertEqual(at.bitget_cmd(True, self.data, elite=True), {"ok": False, "error": "no_bitget"})
+        os.makedirs(os.path.join(self.data, at.BITGET_DIR, "live"))
+        self.assertEqual(at.bitget_cmd(True, self.data, elite=True), {"ok": False, "error": "no_bitget"}, "свой Bitget — не портфель")
+        home = os.path.join(self.data, at.BITGET_ELITE_DIR)
+        os.makedirs(os.path.join(home, "live"))
+        with open(os.path.join(home, "live", "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"heartbeat": 5, "simulated": False, "equity": 700.0, "venue": "Bitget"}, f)
+        with mock.patch("sys.stdout", io.StringIO()) as out:
+            got = at.bitget_cmd(True, self.data, elite=True)
+        self.assertIn("[AUTO] Bitget (элитный трейдер) старт (владелец)", out.getvalue())
+        self.assertEqual((got["bitget_elite"]["on"], got["bitget_elite"]["live"]["equity"], got["bitget"]["on"]), (True, 700.0, False),
+                         "«Старт» портфеля — только ему")
+        self.assertTrue(os.path.exists(os.path.join(home, "switch.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.data, at.BITGET_DIR, "switch.json")))
 
     def test_kept_add_from_picked(self):
         """Сохранить из отобранных (торгуем только с сохранёнными): только годный
