@@ -1,0 +1,54 @@
+---
+name: server-check
+description: Проверка Wallet-Tracker на боевом сервере — только чтение: выкат дошёл ли (автовыкат), служба whale-api и nginx, карта ликвидаций по docs/check-liqmap-server.md, журнал API; разбор отчёта сервера в сессии разработки. Автоторговля — по docs/check-autotrade-server.md в WhaleScanner. Использовать, когда владелец просит «проверь на сервере» или присылает отчёт сервера.
+---
+
+# Проверка на сервере — только чтение
+
+Сервер — `~/WalletTracker` (приложение и API) и `~/WhaleScanner` (бот и
+автоторговля). На нём ключи и данные людей.
+
+## Документы проверки
+
+| Что | Документ |
+|---|---|
+| Карта ликвидаций | `docs/check-liqmap-server.md` (здесь) |
+| Автоторговля (служба, вкладка, ключи, Bitget) | `docs/check-autotrade-server.md` в WhaleScanner и его навык `server-check` |
+| Выкат, служба API, nginx | раздел ниже |
+
+## Выкат, API, nginx
+
+```bash
+git -C ~/WalletTracker log --oneline -1; git -C ~/WhaleScanner log --oneline -1
+systemctl is-active whale-api nginx wt-autodeploy.timer
+systemctl show whale-api -p ActiveEnterTimestamp -p MemoryCurrent -p NRestarts
+journalctl -u wt-autodeploy --since -1h --no-pager | tail -n 30     # что выкатилось и откатилось
+journalctl -u whale-api --since -1h --no-pager | grep -E 'Traceback|Error|error' | tail -n 30
+```
+
+Версия старее последнего коммита — ничего не тянуть руками: доложить и
+ждать автовыкат (он же откатывает сломанное — тогда в его журнале строка отката).
+
+## Запрещено
+
+- `sudo`, правка файлов, перезапуск служб, `git pull`/`checkout`/`reset`,
+  `nginx -s`, установка пакетов.
+- Открывать или печатать `/etc/whale-api.env`, `/etc/whale-autotrade.env`,
+  значения переменных окружения служб, токены, ключи, подписи.
+- Писать в боевые базы: SQLite только `mode=ro` (`sqlite3 "file:<путь>?mode=ro"`).
+- Python — с `-B`, скрипты и копии модулей — только в `T=$(mktemp -d)`, в
+  конце `rm -rf "$T"`. Тяжёлое — `nice -n 19`.
+
+## Отчёт
+
+- Номера чатов, IP-адреса и кошельки людей не выводить; кошелёк — первые 10 знаков.
+- Строки журнала — дословно, с временем.
+- Что не так — отдельным списком; что не проверено и почему — тоже.
+
+## В сессии разработки
+
+Доступа к серверу нет: проверку делает Claude на сервере по документу.
+Поменялось поведение, видимое на сервере, — поправь документ проверки в том
+же коммите. Отчёт сервера: сначала — дошёл ли выкат, потом каждую строку
+«что не так» найти в коде и объяснить владельцу; ошибку кода — исправить по
+навыку `module-release`.
