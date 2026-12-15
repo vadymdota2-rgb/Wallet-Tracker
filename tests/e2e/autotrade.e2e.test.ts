@@ -653,6 +653,7 @@ describe("закрытая вкладка «Автоторговля»", () => {
     const scan = LIVE["scan"] as Record<string, unknown>;
     for (const [ws, text, extra] of [[{ on: false, users: 0, event: 0 }, /^Сокет Hyperliquid: нет связи — по кругу все; прямо с Hyperliquid/, {}],
                                      [{ on: true, users: 3, event: 0 }, /^Сокет Hyperliquid на связи: сделки первых 3 по номеру видны сразу; по кругу — только остальные, прямо/, {}],
+                                     [{ on: true, users: 0, event: 0 }, /^Сокет Hyperliquid на связи, подтверждённых подписок пока нет — по кругу все; прямо/, {}],
                                      [{ on: true, users: 9, event: 0 }, /в круге никого — все сохранённые на сокете или с открытыми копиями/, { wallet: "", wallets: 0 }],
                                      [undefined, /^прямо с Hyperliquid по кругу/, {}]] as const) {
       const live = { ...LIVE, scan: { ...scan, ...extra, ...(ws ? { ws } : { ws: undefined }) } };

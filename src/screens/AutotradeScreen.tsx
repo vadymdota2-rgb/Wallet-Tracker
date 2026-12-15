@@ -598,6 +598,7 @@ function BitgetCard({ b, onReply }: { b: { on: boolean; live: AtLive | null }; o
  *  сразу, по кругу — только остальные; нет связи — по кругу все; служба старее — ничего. */
 function wsText(ws: { on: boolean; users: number; event: number } | undefined): string {
   if (!ws) return "";
+  if (ws.on && !ws.users) return "Сокет Hyperliquid на связи, подтверждённых подписок пока нет — по кругу все; ";
   return ws.on
     ? `Сокет Hyperliquid на связи: сделки первых ${ws.users} по номеру видны сразу${ws.event ? ` (последняя — ${when(ws.event)})` : ""}; по кругу — только остальные, `
     : "Сокет Hyperliquid: нет связи — по кругу все; ";
