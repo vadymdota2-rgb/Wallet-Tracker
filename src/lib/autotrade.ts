@@ -60,7 +60,8 @@ function live(v: unknown): boolean {
     && opt(blocked, (b) => arr(b, str))
     && opt(v["key_problem"], str) && opt(v["skips_24h"], (k) => isObj(k) && Object.values(k).every(num))
     && opt(v["pending"], (k) => isObj(k) && str(k["inst"]) && side(k["side"]) && nums(k, ["px", "at"]))
-    && opt(v["scan"], (k) => isObj(k) && typeof k["wallet"] === "string" && nums(k, ["at", "wallets", "hot"]) && bool(k["ok"]))
+    && opt(v["scan"], (k) => isObj(k) && typeof k["wallet"] === "string" && nums(k, ["at", "wallets", "hot"]) && bool(k["ok"])
+      && opt(k["ws"], (w) => isObj(w) && bool(w["on"]) && nums(w, ["users", "event"])))
     && arr(v["events"], str)
     && liveStats(v["stats"])
     && arr(v["equity_curve"], pair) && arr(v["trades"], liveTrade);

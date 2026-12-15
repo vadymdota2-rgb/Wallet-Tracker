@@ -1419,7 +1419,8 @@ export interface AtLive {
   /** Опрос сохранённых на Hyperliquid по кругу (5 кошельков в минуту): последний — кто, когда, удачно ли; сколько в круге. */
   /** Опрос сохранённых: последний в круге (wallet; пусто — все с копиями), сколько в круге (wallets) и
    *  с открытыми копиями — мимо круга, каждые 30 с (hot). */
-  scan?: { at: number; wallet: string; wallets: number; hot: number; ok: boolean } | null;
+  /** ws — WebSocket Hyperliquid (15.12.2026): на связи ли, на скольких трейдеров подписан, последняя его сделка (мс, 0 — не было). */
+  scan?: { at: number; wallet: string; wallets: number; hot: number; ok: boolean; ws?: { on: boolean; users: number; event: number } } | null;
   /** Пропуски сигналов за сутки по причинам: код → сколько (см. SKIP_LABELS). */
   skips_24h?: Record<string, number>;
   events: string[];

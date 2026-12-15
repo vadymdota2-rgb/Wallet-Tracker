@@ -209,7 +209,12 @@
   "wallet": "0xc9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0",
   "wallets": 14,
   "hot": 2,
-  "ok": true
+  "ok": true,
+  "ws": {
+   "on": true,
+   "users": 7,
+   "event": 1794999950000
+  }
  },
  "skips_24h": {
   "own_open": 4,

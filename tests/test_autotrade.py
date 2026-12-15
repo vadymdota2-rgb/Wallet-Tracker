@@ -371,7 +371,18 @@ class ModuleFilesTest(unittest.TestCase):
                           ({**sc, "ok": "да"}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": False}),
                           ({**sc, "hot": -3}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 0, "ok": True}),
                           ({**sc, "hot": "x", "wallet": ""}, {"at": 1_800_000, "wallet": "", "wallets": 14, "hot": 0, "ok": True}),
-                          ({**sc, "wallet": 5}, None), ({**sc, "at": "x"}, None), ("мусор", None), (None, None)):
+                          ({**sc, "wallet": 5}, None), ({**sc, "at": "x"}, None), ("мусор", None), (None, None),
+                          # WebSocket Hyperliquid (15.12.2026): на связи ли, сколько подписок (не больше 10), последняя сделка.
+                          ({**sc, "ws": {"on": True, "users": 7, "since": 5, "event": 1_799_000, "err": ""}},
+                           {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": True,
+                            "ws": {"on": True, "users": 7, "event": 1_799_000}}),
+                          ({**sc, "ws": {"on": "да", "users": 99, "event": "x"}},
+                           {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": True,
+                            "ws": {"on": False, "users": 10, "event": 0}}),
+                          ({**sc, "ws": {"users": -2, "event": -5}},
+                           {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": True,
+                            "ws": {"on": False, "users": 0, "event": 0}}),
+                          ({**sc, "ws": "мусор"}, {"at": 1_800_000, "wallet": "0x" + "b" * 64, "wallets": 14, "hot": 2, "ok": True})):
             with open(os.path.join(d, "state.json"), "w") as f:
                 json.dump({"heartbeat": 1, **({"scan": raw} if raw is not None else {})}, f)
             self.assertEqual(at.live(self.data, now=1)["scan"], want, raw)

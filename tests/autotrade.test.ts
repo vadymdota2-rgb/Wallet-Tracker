@@ -81,6 +81,10 @@ test("любое рисуемое поле не того типа — отказ
     { ...GOOD, live: { ...LIVE, opens: [{ ...open, td: 1 }] } }, { ...GOOD, live: { ...LIVE, opens: [{ ...open, liq: "32.5" }] } },
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), hot: "2" } } },
     { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), wallet: 5 } } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), ws: { on: "да", users: 1, event: 0 } } } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), ws: { on: true, users: "7", event: 0 } } } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), ws: { on: true, users: 7 } } } },
+    { ...GOOD, live: { ...LIVE, scan: { ...(LIVE["scan"] as Record<string, unknown>), ws: 5 } } },
     { ...GOOD, live: { ...LIVE, leaders: { ...leaders, count: "2" } } }, { ...GOOD, live: { ...LIVE, leaders: { ...leaders, top: [{}] } } },
     ...(["entries", "dsr", "edge", "roi", "worst"] as const).map((k) => ({ ...GOOD, live: { ...LIVE, leaders: { ...leaders,
       top: [{ ...(leaders["top"] as Record<string, unknown>[])[0]!, [k]: "1" }] } } })),
@@ -145,6 +149,8 @@ test("запас до ликвидации: от нынешней цены (не
 
 test("опрос: все отобранные с копиями — круга нет (кошелёк пустой) — годный ответ", () => {
   assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: "", wallets: 0, hot: 3, ok: true } } }));
+  assert.ok(validAutotrade({ ...GOOD, live: { ...LIVE, scan: { at: 1, wallet: "", wallets: 0, hot: 3, ok: true,
+                                                                ws: { on: false, users: 0, event: 0 } } } }), "WebSocket — по договору");
 });
 
 test("круг опроса: пять трейдеров в минуту (12 с на кошелёк)", () => {
