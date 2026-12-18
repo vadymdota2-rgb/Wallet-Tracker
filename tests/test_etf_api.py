@@ -468,8 +468,27 @@ class EtfTest(unittest.TestCase):
         # Все фонды настоящего набора — в списке фондов SEC (DEFI — Hashdex).
         with open(os.path.join(ROOT, "tests", "fixtures", "etf.json"), encoding="utf-8") as f:
             real = json.load(f)
-        known = {t for t, _, _ in etf.wt_treasury.ETFS}
+        known = {t for t, _, _ in etf.wt_treasury.ETFS} | set(etf.wt_treasury.RENAMED)   # снимок — и до смены тикера
         self.assertEqual([f["t"] for f in real["coins"]["btc"]["funds"] if f["t"] not in known], [])
+
+    def test_renamed_fund_is_one_fund(self):
+        # ARKB стал TBIT (21Shares, тот же CIK в SEC): в наборе TFTC — ARKB до смены тикера,
+        # TBIT после. Это один фонд: история ARKB — под TBIT, о «новом фонде» — ни слова.
+        self.assertEqual(etf.wt_treasury.RENAMED, {"ARKB": "TBIT"})
+        self.assertIn(("TBIT", "21Shares Bitcoin ETF", 1869699), etf.wt_treasury.ETFS)
+        self.assertNotIn("ARKB", {t for t, _, _ in etf.wt_treasury.ETFS})
+        tftc = json.loads(json.dumps(TFTC))
+        tftc["days"][0]["perEtfUsd"] = {**(tftc["days"][0]["perEtfUsd"] or {}), "ARKB": 4e6}
+        tftc["days"][-1]["perEtfUsd"]["TBIT"] = 3e6
+        tftc["days"][-2]["perEtfUsd"] = {**tftc["days"][-2]["perEtfUsd"], "ARKB": 1e6, "TBIT": 2e6}   # оба в один день — сумма
+        told = []
+        etf.set_new_fund_hook(told.append)
+        self.addCleanup(etf.set_new_fund_hook, None)
+        btc = self.build(Net(**{"tftc.io/bitcoin-etf-flows/data.json": tftc}))["coins"]["btc"]
+        funds = {f["t"]: f for f in btc["funds"]}
+        self.assertNotIn("ARKB", funds, "старого тикера на экране нет")
+        self.assertEqual(funds["TBIT"]["cum"], 10_000_000, "4 + 1 + 2 + 3 млн — одна история")
+        self.assertEqual(told, [], "переименованный фонд — не новый")
 
     def test_implausible_latest_report_falls_back_to_the_previous_quarter(self):
         # Последний отчёт IBIT — 9 млн BTC (такого запаса нет): запас — от

@@ -48,7 +48,7 @@ const RANGE_KEY = "wt-etf-range";
 
 /** Управляющие компании по тикеру — короче полного имени фонда и узнаваемее. */
 const ISSUER: Record<string, string> = {
-  IBIT: "BlackRock", FBTC: "Fidelity", GBTC: "Grayscale", BITB: "Bitwise", ARKB: "ARK 21Shares",
+  IBIT: "BlackRock", FBTC: "Fidelity", GBTC: "Grayscale", BITB: "Bitwise", TBIT: "21Shares",
   HODL: "VanEck", EZBC: "Franklin", BTCO: "Invesco Galaxy", BTCW: "WisdomTree", BRRR: "CoinShares",
   MSBT: "Morgan Stanley", DEFI: "Hashdex",
 };

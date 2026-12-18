@@ -21,7 +21,7 @@ CleanSpark поле сдаёт, но цифры не сходятся с его 
 
 Фонды (ETF, список ETFS) сдают в SEC те же квартальные и годовые отчёты.
 Поля у фондов разные: число монет — CryptoAssetNumberOfUnits или
-InvestmentOwnedBalanceContracts (у IBIT, ARKB, GBTC, BTC, EZBC), у
+InvestmentOwnedBalanceContracts (у IBIT, TBIT — бывший ARKB, GBTC, BTC, EZBC), у
 остальных — только стоимость монет в долларах (CryptoAssetFairValue,
 InvestmentOwnedAtFairValue). fund_points отдаёт по фонду запас на конец
 каждого квартала как есть (монеты и/или доллары) и комиссию; в монеты
@@ -71,7 +71,9 @@ ETFS: tuple[tuple[str, str, int], ...] = (
     ("FBTC", "Fidelity Wise Origin Bitcoin Fund", 1852317),
     ("GBTC", "Grayscale Bitcoin Trust", 1588489),
     ("BTC", "Grayscale Bitcoin Mini Trust", 2015034),
-    ("ARKB", "ARK 21Shares Bitcoin ETF", 1869699),
+    # Бывший ARKB «Ark 21Shares Bitcoin ETF»: в ноябре 2026 г. — «21Shares Bitcoin ETF»,
+    # тикер TBIT (SEC: тот же CIK; в наборе TFTC — ARKB по 11.12.2026, TBIT с 14.12.2026).
+    ("TBIT", "21Shares Bitcoin ETF", 1869699),
     ("BITB", "Bitwise Bitcoin ETF", 1763415),
     ("HODL", "VanEck Bitcoin ETF", 1838028),
     ("BRRR", "CoinShares Bitcoin ETF", 1841175),
@@ -83,6 +85,9 @@ ETFS: tuple[tuple[str, str, int], ...] = (
     # отчётах только стоимость монет (CryptoAssetFairValue).
     ("DEFI", "Hashdex Bitcoin ETF", 1985840),
 )
+# Фонд сменил тикер (тот же фонд, тот же CIK): старый → нынешний. Потоки по
+# старому тикеру — история того же фонда (wt_etf), копия отчётов с диска — тоже.
+RENAMED: dict[str, str] = {"ARKB": "TBIT"}
 # Поля фонда: число монет (с единицами) и стоимость монет в долларах — по
 # порядку предпочтения; комиссия — доля в год.
 ETF_COUNT = (("CryptoAssetNumberOfUnits", frozenset({"Bitcoin", "bitcoin", "BTC", "pure"})),
@@ -456,8 +461,10 @@ def _funds_hit() -> tuple[float, dict[str, dict[str, Any]]] | None:
         if saved and isinstance(saved[1], dict):
             # В JSON ключи кварталов — строки: обратно в числа.
             funds = {}
-            for t, f in saved[1].items():
-                if t in _ETF and isinstance(f, dict) and isinstance(f.get("q"), dict):
+            # Нынешний тикер — первым: есть и он, и старый (копия до смены тикера) — берётся нынешний.
+            for t0, f in sorted(saved[1].items(), key=lambda kv: kv[0] in RENAMED):
+                t = RENAMED.get(t0, t0)   # копия до смены тикера — тот же фонд
+                if t in _ETF and t not in funds and isinstance(f, dict) and isinstance(f.get("q"), dict):
                     q = {int(k): v for k, v in f["q"].items() if STAMP.fullmatch(str(k)) and _point(v)}
                     fee = f.get("fee")
                     funds[t] = {"n": _ETF[t], "q": q, "fee": float(fee) if _num_ok(fee) and 0 < fee < FEE_MAX else None}

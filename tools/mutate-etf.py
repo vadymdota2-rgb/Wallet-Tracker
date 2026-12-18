@@ -149,8 +149,13 @@ PY = [
     ("except (TypeError, ValueError, OverflowError):", "except (TypeError, ValueError):", "огромное целое — не число"),
     ("if len({t for by, _ in days.values() for t in by}) > FUNDS_MAX:", "if False:", "тысячи тикеров по дням — набор не берём"),
     ("not in _st.told)[:NEW_MAX]", "not in _st.told)", "сообщений о новых фондах — не больше NEW_MAX"),
+    ("                t = wt_treasury.RENAMED.get(k, k)", "                t = k", "сменил тикер (ARKB → TBIT) — один фонд"),
+    ("                by[t] = by.get(t, 0.0) + _num(v)", "                by[t] = _num(v)", "старый и новый тикер в один день — сумма"),
 ]
 TR = [
+    ('RENAMED: dict[str, str] = {"ARKB": "TBIT"}', "RENAMED: dict[str, str] = {}", "SEC: копия до смены тикера — тот же фонд"),
+    ("for t0, f in sorted(saved[1].items(), key=lambda kv: kv[0] in RENAMED):", "for t0, f in saved[1].items():",
+     "SEC: копия — нынешний тикер первым"),
     ("    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n", "", "SEC: TLS не старше 1.2"),
     ("return QUARTER.fullmatch(s) is not None", 'return len(s) == 10 and s[5:] in ("03-31", "06-30", "09-30", "12-31")', "SEC: дата квартала — ASCII"),
     ("if STAMP.fullmatch(str(k)) and _point(v)}", "if STAMP.fullmatch(str(k)) and isinstance(v, list)}", "SEC: копия на диске проверяется"),

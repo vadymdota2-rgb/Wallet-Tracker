@@ -298,8 +298,12 @@ def _tftc() -> Tftc:
         except ValueError:
             continue
         per = r.get("perEtfUsd")
-        by = {str(k): _num(v) for k, v in per.items()
-              if v is not None and isinstance(k, str) and TICKER.fullmatch(k)} if isinstance(per, dict) else {}
+        by: dict[str, float] = {}
+        for k, v in per.items() if isinstance(per, dict) else ():
+            if v is not None and isinstance(k, str) and TICKER.fullmatch(k):
+                # Фонд сменил тикер (ARKB → TBIT) — его история под нынешним тикером, одним фондом.
+                t = wt_treasury.RENAMED.get(k, k)
+                by[t] = by.get(t, 0.0) + _num(v)
         total = sum(by.values()) if by else _num(r.get("netFlowUsd"))
         if not ETF_LAUNCH <= ts <= last or (not by and total == 0) or abs(total) > DAY_MAX \
                 or any(abs(v) > FUND_MAX for v in by.values()):

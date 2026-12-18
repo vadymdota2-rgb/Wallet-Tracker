@@ -204,6 +204,18 @@ class TreasuryTest(unittest.TestCase):
             self.assertEqual(tr.funds_cached(), {"IBIT": {"n": "iShares Bitcoin Trust", "q": {Q2: [734_261.0, None]}, "fee": None}})
             f.assert_not_called()
 
+    def test_disk_copy_before_ticker_change(self):
+        # Копия отчётов, сохранённая до смены тикера (ARKB), — отчёты того же фонда (TBIT), имя — нынешнее;
+        # есть и та и другая — берётся нынешняя.
+        with mock.patch.object(tr, "_fetch") as f, mock.patch.dict(os.environ, {"WT_SEC_UA": UA}):
+            tr._file_save("sec_funds.json", {"ARKB": {"n": "Ark 21Shares Bitcoin ETF", "q": {str(Q2): [40_000.0, None]}, "fee": 0.0021}})
+            self.assertEqual(tr.funds_cached(), {"TBIT": {"n": "21Shares Bitcoin ETF", "q": {Q2: [40_000.0, None]}, "fee": 0.0021}})
+            tr._fst.hit = None
+            tr._file_save("sec_funds.json", {"ARKB": {"n": "x", "q": {str(Q2): [40_000.0, None]}, "fee": None},
+                                             "TBIT": {"n": "x", "q": {str(Q2): [41_000.0, None]}, "fee": None}})
+            self.assertEqual(tr.funds_cached()["TBIT"]["q"], {Q2: [41_000.0, None]})
+            f.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
