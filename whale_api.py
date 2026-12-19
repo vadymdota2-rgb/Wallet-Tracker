@@ -47,6 +47,7 @@ import wt_hl_budget  # noqa: E402 — общий бюджет Hyperliquid сер
 import wt_okx_budget  # noqa: E402 — публичные запросы OKX сервера (автоторговля — в первую очередь)
 import wt_treasury as treasury
 import wt_digest_img as dgi
+import wt_load  # noqa: E402 — раз в час: нагрузка потоков и память в журнал
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 # Петля по умолчанию: наружу API выходит только через nginx. Раньше здесь
@@ -17688,6 +17689,9 @@ def main():
     threading.Thread(target=_bonus_loop, daemon=True).start()
     threading.Thread(target=pxa_loop, daemon=True).start()
     threading.Thread(target=etfd_loop, daemon=True).start()
+    # Какие функции едят процессор и сколько своей памяти у службы — строкой в
+    # журнал раз в час (проверка сервера 19.12.2026: память росла, виновника снаружи не видно).
+    wt_load.start()
     old_tables_drop()
     httpd = shield.ShieldServer((HOST, PORT), Handler)
     tls = shield.tls_wrap(httpd)
