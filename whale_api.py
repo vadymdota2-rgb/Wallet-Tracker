@@ -10259,6 +10259,7 @@ def warmup() -> None:
     threading.Thread(target=fund_refresher, daemon=True, name="funding").start()
     threading.Thread(target=rot_refresher, daemon=True, name="rotation").start()
     threading.Thread(target=exflow_warmer, daemon=True, name="exflow").start()
+    threading.Thread(target=bscx_warmer, daemon=True, name="exflow-bsc").start()
     threading.Thread(target=stake_live_refresher, daemon=True, name="staking").start()
     threading.Thread(target=reactions_refresher, daemon=True, name="reactions").start()
     threading.Thread(target=digest_refresher, daemon=True, name="digest").start()
@@ -12726,17 +12727,28 @@ def bscx_flow() -> dict:
     return cached_bg(_BSCX, "flow", BTC_TTL, _bscx_flow_build)
 
 
-def exflow_warmer() -> None:
-    """Потоки бирж BTC и BSC и рейтинг BTC собираются здесь, заранее и по
-    кругу: запрос из приложения берёт готовое и никогда не ждёт сборки."""
+def _warm_loop(jobs) -> None:
+    """Собирать jobs() заранее и по кругу: запрос из приложения берёт готовое
+    и никогда не ждёт сборки."""
     while True:
-        jobs = [*wt_btc.warm_jobs(), (_BSCX, "flow", BTC_TTL, _bscx_flow_build)]
-        for store, key, ttl, build in jobs:
+        for store, key, ttl, build in jobs():
             try:
                 cached_bg(store, key, ttl, build, wait=True)
             except Exception as e:
                 sys.stderr.write(f"[api] потоки бирж, прогрев {key}: {e}\n")
         time.sleep(20)
+
+
+def exflow_warmer() -> None:
+    """Доски BTC: потоки бирж, крупные ордера, рейтинг (wt_btc.warm_jobs)."""
+    _warm_loop(wt_btc.warm_jobs)
+
+
+def bscx_warmer() -> None:
+    """Потоки бирж BSC — своим потоком, а не в exflow: журнал нагрузки
+    (wt_load) показывает их время отдельно от досок BTC (проверка сервера
+    19.12.2026: exflow — 11 минут процессора в час, а чьих — не видно)."""
+    _warm_loop(lambda: [(_BSCX, "flow", BTC_TTL, _bscx_flow_build)])
 
 
 # --- Альтсезон и сила биткоина ----------------------------------------------

@@ -1240,7 +1240,7 @@ _ci = read(f"{APP}/.github/workflows/tests.yml")
 say("bitcoin: сервер — отдельный модуль wt_btc.py (общие база, кэш и время — через setup); whale_api только подключает его; модуль в строгих проверках CI (mypy, ruff)",
     "import wt_btc  # noqa: E402" in api and "wt_btc.setup(open_db=open_db" in api and "def _btc_flow_build(" not in api
     and "def _btc_rank_build(" not in api and "def setup(*, open_db:" in btcpy and "def warm_jobs()" in btcpy
-    and "jobs = [*wt_btc.warm_jobs(), (_BSCX" in api
+    and "_warm_loop(wt_btc.warm_jobs)" in api and '_warm_loop(lambda: [(_BSCX, "flow", BTC_TTL, _bscx_flow_build)])' in api
     and "wt_btc.py" in _ci.split("mypy==")[1].split("\n")[0] and "py_compile whale_api.py" in _ci and " wt_btc.py" in _ci.split("py_compile")[1].split("\n")[0])
 say("wt_btc, ревизия: цена Coinbase проверяется (не объект, NaN, вне разумного — 0) и спрашивается раз в минуту на весь модуль; средняя цена крупного ордера — только по движениям с ценой",
     "return cast(float, cached_small(_BTC, \"spot\", 60.0, _spot_fetch))" in btcpy
@@ -1670,6 +1670,7 @@ say("потоки бирж и рейтинг BTC кэшируются: серв�
     and "BTC_REBUILD_MAX = 600.0" in btcpy
     and "seen[0] == tip and mono() - seen[1] < BTC_REBUILD_MAX" in btcpy
     and 'threading.Thread(target=exflow_warmer, daemon=True, name="exflow").start()' in api
+    and 'threading.Thread(target=bscx_warmer, daemon=True, name="exflow-bsc").start()' in api
     and 'bad = isinstance(val, dict) and val.get("ok") is False' in pybody(api, "def cached_bg(")
     and 'export const fetchBtcRank = (win: string) => exGet<BtcRankReply>' in _apits
     and 'export const peekBtcRank = (win: string) => exPeek<BtcRankReply>' in _apits

@@ -273,5 +273,39 @@ class OnBlockTest(unittest.TestCase):
             self.assertEqual(n, len(jobs))
 
 
+
+class WarmersTest(unittest.TestCase):
+    """Прогрев: доски BTC — поток exflow, потоки бирж BSC — свой поток
+    exflow-bsc (журнал нагрузки показывает их отдельно)."""
+
+    def warm(self, fn):
+        got = []
+
+        def stop(_sec):
+            raise StopIteration
+
+        def fake(store, key, ttl, build, wait=False):
+            got.append(key)
+            if key == ("rank", 30):
+                raise RuntimeError("сбой одной сборки — прогрев идёт дальше")
+
+        with mock.patch.object(api, "cached_bg", fake), mock.patch.object(api.time, "sleep", stop), \
+                mock.patch.object(api.sys, "stderr", mock.Mock()):
+            with self.assertRaises(StopIteration):
+                fn()
+        return got
+
+    def test_btc_and_bsc_are_separate(self):
+        btc_keys = self.warm(api.exflow_warmer)
+        self.assertEqual(btc_keys, [k for _s, k, _t, _b in btc.warm_jobs()])
+        self.assertEqual(self.warm(api.bscx_warmer), ["flow"])
+
+    def test_threads_are_named(self):
+        with open(os.path.join(ROOT, "whale_api.py"), encoding="utf-8") as f:
+            src = f.read()
+        self.assertIn('threading.Thread(target=exflow_warmer, daemon=True, name="exflow").start()', src)
+        self.assertIn('threading.Thread(target=bscx_warmer, daemon=True, name="exflow-bsc").start()', src)
+
+
 if __name__ == "__main__":
     unittest.main()
