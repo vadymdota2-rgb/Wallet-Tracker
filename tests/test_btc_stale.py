@@ -290,9 +290,8 @@ class WarmersTest(unittest.TestCase):
                 raise RuntimeError("сбой одной сборки — прогрев идёт дальше")
 
         with mock.patch.object(api, "cached_bg", fake), mock.patch.object(api.time, "sleep", stop), \
-                mock.patch.object(api.sys, "stderr", mock.Mock()):
-            with self.assertRaises(StopIteration):
-                fn()
+                mock.patch.object(api.sys, "stderr", mock.Mock()), self.assertRaises(StopIteration):
+            fn()
         return got
 
     def test_btc_and_bsc_are_separate(self):
