@@ -1662,7 +1662,6 @@ export const tr: Dict = {
   wd_value: "Değer",
   wd_worst: "En kötü işlem",
   win_6h: "6sa",
-  wl_main_wallet: "ana",
   wl_not_ranked: "sıralamada yok",
   wl_perp_rank: "Vadeli",
   wl_spot_rank: "Spot",

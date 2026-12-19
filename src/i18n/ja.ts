@@ -1662,7 +1662,6 @@ export const ja: Dict = {
   wd_value: "評価額",
   wd_worst: "最悪の取引",
   win_6h: "6時間",
-  wl_main_wallet: "メイン",
   wl_not_ranked: "ランク外",
   wl_perp_rank: "先物",
   wl_spot_rank: "現物",

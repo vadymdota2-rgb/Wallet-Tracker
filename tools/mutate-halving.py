@@ -170,7 +170,15 @@ AP = [
     ("            self._quiet = False\n            # Тихо", "            # Тихо", "журнал: тихо — только один ответ"),
 ]
 a4 = run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_halving_route"], AP)
-alive = a1 + a2 + a3 + a4
-total = len(TS) + len(PY) + len(TICK) + len(AP) - len(EQUIV)
+# Кошельки в whale_api: «основного кошелька» нет (правило владельца 19.12.2026) —
+# вернуть маршрут /api/wallets/primary тест не даст.
+WL = [
+    ('                "/api/wallets/remove": "remove",\n',
+     '                "/api/wallets/remove": "remove",\n                "/api/wallets/primary": "primary",\n',
+     "кошельки: маршрута «сделать основным» нет"),
+]
+a5 = run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_wallet_primary_gone"], WL)
+alive = a1 + a2 + a3 + a4 + a5
+total = len(TS) + len(PY) + len(TICK) + len(AP) + len(WL) - len(EQUIV)
 print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")
 sys.exit(1 if alive else 0)

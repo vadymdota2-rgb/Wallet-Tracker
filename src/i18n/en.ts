@@ -1661,7 +1661,6 @@ export const en = {
   wd_value: "Value",
   wd_worst: "Worst trade",
   win_6h: "6h",
-  wl_main_wallet: "main",
   wl_not_ranked: "not in ranking",
   wl_perp_rank: "Futures",
   wl_spot_rank: "Spot",

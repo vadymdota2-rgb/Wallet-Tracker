@@ -1662,7 +1662,6 @@ export const zh: Dict = {
   wd_value: "市值",
   wd_worst: "最差交易",
   win_6h: "6时",
-  wl_main_wallet: "主",
   wl_not_ranked: "未入榜",
   wl_perp_rank: "合约",
   wl_spot_rank: "现货",

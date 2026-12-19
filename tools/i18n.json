@@ -16721,24 +16721,6 @@
     "vi": "6g",
     "zh": "6时"
   },
-  "wl_main_wallet": {
-    "ar": "رئيسية",
-    "de": "Haupt",
-    "en": "main",
-    "es": "principal",
-    "fr": "principal",
-    "hi": "मुख्य",
-    "id": "utama",
-    "ja": "メイン",
-    "ko": "기본",
-    "pl": "główny",
-    "pt": "principal",
-    "ru": "основной",
-    "tr": "ana",
-    "uk": "основний",
-    "vi": "chính",
-    "zh": "主"
-  },
   "wl_not_ranked": {
     "ar": "خارج الترتيب",
     "de": "nicht im Ranking",

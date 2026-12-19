@@ -1662,7 +1662,6 @@ export const fr: Dict = {
   wd_value: "Valeur",
   wd_worst: "Pire trade",
   win_6h: "6h",
-  wl_main_wallet: "principal",
   wl_not_ranked: "hors classement",
   wl_perp_rank: "Futures",
   wl_spot_rank: "Spot",

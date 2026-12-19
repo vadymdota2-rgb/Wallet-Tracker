@@ -1662,7 +1662,6 @@ export const ko: Dict = {
   wd_value: "평가액",
   wd_worst: "최악 거래",
   win_6h: "6시간",
-  wl_main_wallet: "기본",
   wl_not_ranked: "순위 없음",
   wl_perp_rank: "선물",
   wl_spot_rank: "현물",

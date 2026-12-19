@@ -1662,7 +1662,6 @@ export const ru: Dict = {
   wd_value: "Стоимость",
   wd_worst: "Худшая сделка",
   win_6h: "6ч",
-  wl_main_wallet: "основной",
   wl_not_ranked: "нет в рейтинге",
   wl_perp_rank: "Фьючерсы",
   wl_spot_rank: "Спот",

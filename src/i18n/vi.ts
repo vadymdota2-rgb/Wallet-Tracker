@@ -1662,7 +1662,6 @@ export const vi: Dict = {
   wd_value: "Giá trị",
   wd_worst: "Lệnh tệ nhất",
   win_6h: "6g",
-  wl_main_wallet: "chính",
   wl_not_ranked: "ngoài xếp hạng",
   wl_perp_rank: "Futures",
   wl_spot_rank: "Spot",

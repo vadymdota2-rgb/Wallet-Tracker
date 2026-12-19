@@ -1662,7 +1662,6 @@ export const hi: Dict = {
   wd_value: "मूल्य",
   wd_worst: "सबसे खराब ट्रेड",
   win_6h: "6घं",
-  wl_main_wallet: "मुख्य",
   wl_not_ranked: "रैंकिंग में नहीं",
   wl_perp_rank: "फ्यूचर्स",
   wl_spot_rank: "स्पॉट",

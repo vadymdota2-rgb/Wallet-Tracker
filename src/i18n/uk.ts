@@ -1662,7 +1662,6 @@ export const uk: Dict = {
   wd_value: "Вартість",
   wd_worst: "Найгірша угода",
   win_6h: "6г",
-  wl_main_wallet: "основний",
   wl_not_ranked: "немає в рейтингу",
   wl_perp_rank: "Фʼючерси",
   wl_spot_rank: "Спот",

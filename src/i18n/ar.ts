@@ -1662,7 +1662,6 @@ export const ar: Dict = {
   wd_value: "القيمة",
   wd_worst: "أسوأ صفقة",
   win_6h: "6س",
-  wl_main_wallet: "رئيسية",
   wl_not_ranked: "خارج الترتيب",
   wl_perp_rank: "عقود دائمة",
   wl_spot_rank: "سبوت",

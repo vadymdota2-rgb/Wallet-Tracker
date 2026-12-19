@@ -1662,7 +1662,6 @@ export const id: Dict = {
   wd_value: "Nilai",
   wd_worst: "Trade terburuk",
   win_6h: "6j",
-  wl_main_wallet: "utama",
   wl_not_ranked: "tidak di peringkat",
   wl_perp_rank: "Futures",
   wl_spot_rank: "Spot",

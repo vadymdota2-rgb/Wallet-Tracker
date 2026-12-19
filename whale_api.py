@@ -16713,16 +16713,6 @@ def mutate(chat: str, kind: str, body: dict) -> dict:
             if not row:
                 return {"ok": False, "error": "missing"}
             con.execute("DELETE FROM user_whales WHERE user_id=? AND whale_id=?", (chat, row[0]))
-        elif kind == "primary":
-            addr = wallet_key(body.get("addr") or "")[0]
-            row = con.execute("SELECT id FROM whale_addresses WHERE address=?", (addr,)).fetchone()
-            if not row:
-                return {"ok": False, "error": "missing"}
-            con.execute("UPDATE user_whales SET is_primary=0 WHERE user_id=?", (chat,))
-            con.execute(
-                "UPDATE user_whales SET is_primary=1 WHERE user_id=? AND whale_id=?",
-                (chat, row[0]),
-            )
         elif kind == "rename":
             addr = wallet_key(body.get("addr") or "")[0]
             name = (body.get("name") or "").strip()[:64]
@@ -17641,7 +17631,8 @@ class Handler(BaseHTTPRequestHandler):
             kind = {
                 "/api/wallets": "add",
                 "/api/wallets/remove": "remove",
-                "/api/wallets/primary": "primary",
+                # «Сделать основным» убрано — правило владельца 19.12.2026: «функция сделать
+                # основным давно не нужна», «убери и обработчик основного кошелька на сервере».
                 "/api/wallets/rename": "rename",
                 "/api/threshold": "threshold",
                 "/api/lang": "lang",

@@ -118,7 +118,6 @@ export function WalletsTab() {
               <Row
                 key={w.addr}
                 title={w.name}
-                badge={w.primary ? bare(t(lang, "wl_main_wallet")) : undefined}
                 sub={shortAddr(w.btc ?? w.addr)}
                 // Площадка — третьей строкой под адресом. В середине она
                 // вместе с местом не помещалась: имя резалось до «Silent …»,
