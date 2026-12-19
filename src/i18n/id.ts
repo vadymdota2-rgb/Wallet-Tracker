@@ -887,6 +887,7 @@ export const id: Dict = {
   fund_longs_pay: "long membayar",
   fund_oi: "OI",
   fund_shorts_pay: "short membayar",
+  fund_src: "Tarif adalah data terbuka bursa terdesentralisasi: Hyperliquid, dYdX, Paradex, Lighter. Tanpa koin bervolume kecil: tarifnya acak.",
   fund_title: "Tarif ekstrem",
   fund_vol: "vol",
   fund_wait: "Mengumpulkan funding rate dari bursa — biasanya beberapa detik.",

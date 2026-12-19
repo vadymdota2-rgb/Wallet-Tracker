@@ -19,7 +19,10 @@ import { CoinIcon } from "../components/CoinIcon";
 import { Card, Chips, Empty, Row, SectionTitle, Skeleton, VenueReel } from "../components/ui";
 import { fetchFund } from "../lib/api";
 import { syncNow } from "../lib/sync";
-import type { FundRow } from "../lib/types";
+import {
+  FUND_PAGE, FUND_VENUES, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validPage, validRows,
+  venueName, type FundRow,
+} from "../lib/fund";
 import { Frame } from "./Screen";
 
 export function FundingScreen() {
@@ -38,47 +41,11 @@ export function FundingScreen() {
 }
 
 /**
- * Биржи фандинга. Порядок и названия — здесь, а не на сервере: сервер
- * отдаёт только те доски, которые собрались, и приложение показывает кнопки
- * ровно для них. Биржа, до которой сервер не достучался, не появляется —
- * пустая вкладка с её именем выглядела бы как поломка у нас.
- *
- * Значок — монета самой биржи там, где она есть: HYPE у Hyperliquid, BNB у
- * Binance. Рисовать чужие логотипы по памяти хуже, чем честная буква в
- * кружке, которую CoinIcon и поставит.
- */
-const FUND_VENUES: { id: string; name: string; logo: string }[] = [
-  { id: "hl", name: "Hyperliquid", logo: "/cglogo/markets/images/1571/small/PFP.png" },
-  { id: "binance", name: "Binance", logo: "/cglogo/markets/images/52/small/binance.jpg" },
-  { id: "bybit", name: "Bybit", logo: "/cglogo/markets/images/698/small/bybit_spot.png" },
-  { id: "okx", name: "OKX", logo: "/cglogo/markets/images/96/small/WeChat_Image_20220117220452.png" },
-  { id: "bitget", name: "Bitget", logo: "/cglogo/markets/images/540/small/2023-07-25_21.47.43.jpg" },
-  { id: "bingx", name: "BingX", logo: "/cglogo/markets/images/812/small/YtFwQwJr_400x400.jpg" },
-  { id: "gate", name: "Gate", logo: "/cglogo/markets/images/60/small/Frame_1.png" },
-  { id: "mexc", name: "MEXC", logo: "/cglogo/markets/images/409/small/164286be-32a5-4b58-978c-d072eea00eb9.jpeg" },
-  { id: "kucoin", name: "KuCoin", logo: "/cglogo/markets/images/61/small/kucoin.png" },
-  { id: "kraken", name: "Kraken", logo: "/cglogo/markets/images/29/small/kraken.jpg" },
-  { id: "coinbase", name: "Coinbase", logo: "/cglogo/markets/images/23/small/Coinbase_Coin_Primary.png" },
-  { id: "aster", name: "Aster", logo: "/cglogo/markets/images/22084/small/aster-profile-200.png" },
-  { id: "htx", name: "HTX", logo: "/cglogo/markets/images/433/small/huobi-futures.png" },
-  { id: "deribit", name: "Deribit", logo: "/cglogo/markets/images/402/small/deribit-logo.jpg" },
-  { id: "dydx", name: "dYdX", logo: "/cglogo/markets/images/1451/small/dydx.png" },
-  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },
-  { id: "paradex", name: "Paradex", logo: "/cglogo/markets/images/1310/small/paradex.jpg" },
-  { id: "woo", name: "WOO X", logo: "/cglogo/markets/images/874/small/KcTZZnui_400x400.jpeg" },
-  { id: "backpack", name: "Backpack", logo: "/cglogo/markets/images/11822/small/backpack_copy.png" },
-  { id: "orderly", name: "Orderly", logo: "/cglogo/markets/images/1394/small/Orderly_Network_Coingecko_200*200.png" },
-  { id: "delta", name: "Delta Exchange", logo: "/cglogo/markets/images/480/small/Z31YpPwu_400x400.jpg" },
-];
-
-const venueName = (ex: string) => FUND_VENUES.find((v) => v.id === ex)?.name ?? ex;
-
-/**
  * Как часто биржа платит. Отдельной подписью для часа: «каждые 1 ч» — это не
  * по-русски, а раз в час платит Hyperliquid, то есть половина списка.
  */
 function everyLabel(lang: LangCode, per: number): string {
-  const hours = Math.round(24 / (per || 1));
+  const hours = everyHours(per);
   return hours <= 1
     ? t(lang, "fund_hourly")
     : t(lang, "fund_every", { h: String(hours) });
@@ -92,11 +59,10 @@ const payRate = (v: number) => pct(Math.abs(v), Math.abs(v) < 0.1 ? 4 : 2, false
  * минутами: секунды на третьем часу никому не нужны, а в последние минуты
  * именно они и нужны.
  */
-function leftTime(lang: LangCode, sec: number): string {
-  if (sec <= 0) return t(lang, "flow_now");
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const ss = sec % 60;
+function leftTime(lang: LangCode, next: number, now: number): string {
+  const left = leftParts(next, now);
+  if (!left || (left.h === 0 && left.m === 0 && left.s === 0)) return t(lang, "flow_now");
+  const { h, m, s: ss } = left;
   const body = h > 0
     ? `${h}${t(lang, "unit_hour")} ${String(m).padStart(2, "0")}${t(lang, "unit_min")}`
     : `${m}:${String(ss).padStart(2, "0")}`;
@@ -111,7 +77,7 @@ function leftTime(lang: LangCode, sec: number): string {
 function FundCountdown({ at }: { at: number }) {
   const lang = useApp((s) => s.lang);
   const now = useNow();
-  return <i className="nb fund-left">{leftTime(lang, at - now)}</i>;
+  return <i className="nb fund-left">{leftTime(lang, at, now)}</i>;
 }
 
 /**
@@ -120,18 +86,7 @@ function FundCountdown({ at }: { at: number }) {
  * сутки строкой ниже косая черта читается однозначно.
  */
 const everyShort = (lang: LangCode, per: number) =>
-  `/${Math.round(24 / (per || 1))}${t(lang, "unit_hour")}`;
-
-/**
- * Суточная ставка. Сервер прошлой версии присылал годовые — пока он не
- * перезапущен, суточные выводятся из них делением: строка с прочерком вместо
- * числа выглядела бы как сломанный раздел, хотя данные пришли.
- */
-const dayRate = (f: FundRow) =>
-  typeof f.day === "number" ? f.day : (f.apr ?? 0) / 365;
-
-/** Строк на странице доски. Столько же сервер кладёт в общую выгрузку. */
-const FUND_PAGE = 20;
+  `/${everyHours(per)}${t(lang, "unit_hour")}`;
 
 /** Быстрые суммы: столько, сколько обычно и заводят. */
 const CALC_STEPS = [100, 1000, 10_000, 100_000];
@@ -296,7 +251,9 @@ function FundBody() {
      а не с того, что человек внёс своего. */
   const amount = useApp((s) => s.fundAmount) * useApp((s) => s.fundLev);
 
-  const have = FUND_VENUES.filter((v) => (fund[v.id] ?? []).length > 0);
+  /* Строки от сервера проверяются (lib/fund.ts): сломанная строка не роняет
+     экран, чужая биржа не появляется. */
+  const have = FUND_VENUES.filter((v) => validRows(fund[v.id]).length > 0);
   /* Биржа не выбрана или её доска опустела — берём первую, что есть: пустой
      раздел с выбранной биржей выглядит поломкой, хотя выбор просто устарел. */
   const [want, setEx] = useState("");
@@ -326,16 +283,17 @@ function FundBody() {
     setPageErr(false);
     void fetchFund(ex, (page - 1) * FUND_PAGE, FUND_PAGE, ctrl.signal).then((r) => {
       if (ctrl.signal.aborted) return;
-      setMore(r?.ok ? r.rows ?? [] : []);
-      setPageErr(!r?.ok);
+      const got = validPage(r);
+      setMore(got ? got.rows : []);
+      setPageErr(!got);
       setBusy(false);
     });
     return () => ctrl.abort();
   }, [ex, page, again]);
 
-  const first = fund[ex] ?? [];
-  const total = counts[ex] ?? first.length;
-  const pages = Math.max(1, Math.ceil(total / FUND_PAGE));
+  const first = validRows(fund[ex]);
+  const total = boardTotal(counts, ex, first.length);
+  const pages = pageCount(total);
   const at = Math.min(page, pages);
   const rows = at === 1 ? first : more ?? [];
 
@@ -395,7 +353,7 @@ function FundBody() {
                 <i>{t(lang, fundingSideKey(f.rate))}</i>
                 <i className={amount > 0 ? "nb calc-pay" : "nb"}>
                   {amount > 0
-                    ? `${usd((amount * Math.abs(f.rate)) / 100)}${everyShort(lang, f.per)}`
+                    ? `${usd(payAmount(amount, f))}${everyShort(lang, f.per)}`
                     : `${payRate(f.rate)} ${everyLabel(lang, f.per)}`}
                 </i>
               </span>
@@ -410,7 +368,7 @@ function FundBody() {
                     оставалось меньше ста пикселей. */}
                 {amount > 0 ? (
                   <i className="nb calc-pay">
-                    {usd((amount * Math.abs(dayRate(f))) / 100)} {t(lang, "fund_daily")}
+                    {usd(dayAmount(amount, f))} {t(lang, "fund_daily")}
                   </i>
                 ) : null}
                 <i className="nb">
@@ -425,8 +383,8 @@ function FundBody() {
                 {f.next ? <FundCountdown at={f.next} /> : null}
               </span>
             }
-            value={pct(dayRate(f), 2)}
-            tone={dayRate(f) >= 0 ? "up" : "dn"}
+            value={pct(f.day, 2)}
+            tone={f.day >= 0 ? "up" : "dn"}
             valueSub={t(lang, "fund_daily")}
             onClick={() => open("coin", f.sym)}
           />
@@ -442,6 +400,9 @@ function FundBody() {
                   aria-label={t(lang, "ui_show_more")}>→</button>
         </nav>
       ) : null}
+      {/* Источник — под досками всегда: открытые данные децентрализованных
+          бирж (права — wt_fund.py). */}
+      <p className="note dim fund-src">{t(lang, "fund_src")}</p>
     </>
   );
 }

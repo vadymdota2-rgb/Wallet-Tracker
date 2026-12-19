@@ -845,9 +845,8 @@ say("карта ликвидаций: акции — одним именем н�
 say("карта ликвидаций: окно — позиции, открытые за этот период (учёт закрытий и ликвидаций — по всей истории), окна от 90 дней берут последние 30 дней 4-часовыми свечами; под картой — сколько цены в одной полосе и докуда «Накоплено»",
     "levs_upto(max_lev(ex, sym, caps)), since=ref[0][0]," in read(f"{APP}/wt_liqmap.py") and '"90d": ("4h", 180)' in read(f"{APP}/wt_liqmap.py")
     and 'className="lq-rows"' in _lq and '"lq_rows"' in _lq and "test_history_still_explains_the_fall_of_interest" in read(f"{APP}/tests/test_liqmap_pre.py"))
-say("интерес Bybit — с одной стороны (singleOpenInterest; openInterest у Bybit — обе стороны, вдвое больше): карта ликвидаций и доска фандинга",
-    "def _bybit_oi(r: dict, value: bool = False) -> float:" in api and "_bybit_oi(it, value=True)" in api
-    and os.path.isfile(f"{APP}/tests/test_fund_bybit.py") and 'usd[t] = _bybit_oi(r) * _fnum(k[4])' in api
+say("интерес Bybit — с одной стороны (singleOpenInterest; openInterest у Bybit — обе стороны, вдвое больше): карта ликвидаций",
+    "def _bybit_oi(r: dict) -> float:" in api and 'one = _fnum(r.get("singleOpenInterest"))' in api
     and '_jt(r.get("timestamp")) // 1000: _bybit_oi(r) for r in pages("inverse", f"{sym}USD")}' in api
     and "test_bybit_open_interest_is_one_side" in read(f"{APP}/tests/test_liqmap_pre.py"))
 say("карта ликвидаций: дневные ряды бирж копятся у себя (liq_day) — история Binance (30 дней у биржи) растёт на день в день; только при загрузке предыстории, пишет только служба (проверки и бэктесты базу только читают), идущий день не хранится, старше 1100 дней — вон",
@@ -873,8 +872,8 @@ say("фандинг не пропадает: собирается первым, 
     and "syncNow()" in _fs and '"fund_fail"' in _fs)
 
 _sy = read(f"{APP}/src/lib/sync.ts")
-say("фандинг после перезапуска: биржи опрашиваются разом, кэш пересобирается сразу, приложение переспрашивает по «fund:later»",
-    "pool.submit(fund_pull, ex)" in api and "wait(futs, timeout=25)" in api and "_fund_ready.set()" in api
+say("фандинг после перезапуска: биржи опрашиваются разом (wt_fund.pull_all, у каждой свой бюджет), кэш пересобирается сразу, приложение переспрашивает по «fund:later»",
+    "wt_fund.pull_all()" in api and "j.join(max(0.0, end - time.monotonic()))" in read(f"{APP}/wt_fund.py") and "_fund_ready.set()" in api
     and 'errors.append("fund:later")' in api and 'p === "fund:later"' in _sy)
 
 _un = read(f"{APP}/src/screens/UnlocksScreen.tsx")
@@ -2248,7 +2247,7 @@ say("масштаб: адрес человека — не узел Google, nginx
     and "upstream whale_api {" in _ngx and "keepalive 16;" in _ngx and _ngx.count("proxy_pass http://whale_api") == 4
     and _ngx.count('proxy_set_header Connection "";') == 4 and "disable_nagle_algorithm = True" in api
     and 'sed -i "s|server 127.0.0.1:8090;|server ${UP_HOST};|"' in read(f"{APP}/start.sh"))
-say("ликвидации с 11 бирж, фандинг-история с 22, интерес с 32, доска фандинга — 21 биржа",
+say("ликвидации с 11 бирж, фандинг-история с 22, интерес с 32",
     all(f"def _liqs_{x}(" in api for x in ("kraken", "bitfinex", "deribit", "dydx", "lighter", "paradex"))
     and 'LIQS_ALL = ("Binance", "Bybit", "OKX", "Kraken", "Gate", "HTX", "Bitfinex", "Deribit", "dYdX", "Lighter", "Paradex")' in api
     and '"srcs": list(LIQS_ALL)' in api and "_liqs_live[name] = time.time()" in pybody(api, "def _liqs_poll(")
@@ -2258,9 +2257,21 @@ say("ликвидации с 11 бирж, фандинг-история с 22, �
             ("Deribit", "Kraken", "dYdX", "MEXC", "KuCoin", "HTX", "BingX", "Aster", "WOO X", "Phemex", "Crypto.com",
              "Backpack", "Lighter", "BloFin", "XT", "Orderly"))
     and '("Bullish", _snap_bullish)' in api and '_snap_delta("api.india.delta.exchange")' in api
-    and all(f'"{v}": fund_{v},' in api and f'{{ id: "{v}"' in read(f"{APP}/src/screens/FundingScreen.tsx")
-            for v in ("htx", "deribit", "dydx", "lighter", "paradex", "woo", "backpack", "orderly", "delta"))
-    and 'return "BTC" if s == "XBT" else s' in pybody(api, "def fund_sym("))
+    )
+_wfund = read(f"{APP}/wt_fund.py")
+# Правило владельца 19.12.2026: перекосы фандинга — только децентрализованные
+# биржи (Hyperliquid, dYdX, Paradex, Lighter), отдельный модуль на уровне халвинга.
+say("перекосы фандинга на уровне халвинга: свой модуль wt_fund (только DEX: Hyperliquid, dYdX, Paradex, Lighter — без централизованных, Orderly, Aster и CoinGecko; права в начале модуля), проверка строк в приложении (lib/fund.ts без импортов), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», атаки, правила кода, браузер (16 языков), мутации и строгий TS — в CI; источник подписан на экране",
+    'VENUES = ("hl", "dydx", "paradex", "lighter")' in _wfund and "Права (проверено 19.12.2026" in _wfund
+    and "import wt_fund" in api and "def fund_binance(" not in api and "def fund_cg(" not in api and "FUND_FETCH" not in api
+    and all(os.path.isfile(f"{APP}/tests/{f}") for f in ("fund.test.ts", "fund.props.test.ts", "e2e/fund.e2e.test.ts",
+            "test_fund_api.py", "test_fund_fuzz.py", "test_fund_security.py", "test_fund_policy.py", "fixtures/fund.json"))
+    and not os.path.isfile(f"{APP}/tests/test_fund_bybit.py")
+    and "python tools/mutate-fund.py" in read(f"{APP}/.github/workflows/tests.yml")
+    and "npm run typecheck:fund" in read(f"{APP}/.github/workflows/tests.yml")
+    and '"typecheck:fund": "node tools/typecheck-fund.mjs"' in read(f"{APP}/package.json")
+    and not re.search(r"^\s*import\b", read(f"{APP}/src/lib/fund.ts"), re.M)
+    and 't(lang, "fund_src")' in _fscr and "validRows(fund[v.id])" in _fscr)
 say("календарь: макро Nasdaq на недели вперёд, опционы и в первой сборке после запуска",
     "def _cal_nasdaq_macro(" in api and "api.nasdaq.com/api/calendar/economicevents" in api
     and "time.gmtime(day + 86400)" in pybody(api, "def _cal_nasdaq_macro(")

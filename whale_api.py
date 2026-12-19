@@ -48,6 +48,7 @@ import wt_okx_budget  # noqa: E402 — публичные запросы OKX с�
 import wt_treasury as treasury
 import wt_digest_img as dgi
 import wt_load  # noqa: E402 — раз в час: нагрузка потоков и память в журнал
+import wt_fund  # noqa: E402 — перекосы фандинга: только децентрализованные биржи
 from urllib.parse import parse_qs, unquote, urlparse, urlsplit
 
 # Петля по умолчанию: наружу API выходит только через nginx. Раньше здесь
@@ -7475,37 +7476,9 @@ def load_feed_market(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> 
 
 
 # ——— Фандинг ————————————————————————————————————————————————————————————
-#
-# Ставка сама по себе ничего не говорит: Hyperliquid платит каждый час,
-# остальные — раз в четыре или восемь, и «-0,08%» у первого и у второго
-# отличаются в разы. Поэтому всё приводится к суточным: и сравнивать, и
-# сортировать можно только их.
-#
-# Именно к суточным, а не к годовым: в годовых те же числа превращаются в
-# «-1971%», и это не преувеличение, а бессмыслица — ставка держится часы, а
-# не год, и годовой пересчёт обещает то, чего никогда не случится.
-#
-
-# Пороги ликвидности. Без них в вершине списка стояли монеты, которых нет:
-# у мёртвого контракта ставка гуляет как угодно, потому что её некому
-# сбивать, и «перекос» там означает лишь, что торгов нет.
-FUND_MIN_VOL = 1_000_000.0
-FUND_MIN_OI = 250_000.0
-# Ставка больше пяти процентов за выплату — это не перекос, а сбой на той
-# стороне: биржи такие значения ограничивают своими же лимитами.
-FUND_MAX_RATE = 0.05
-FUND_TTL = 600.0
-
-# Биржи, с которых берём ставки. Порядок — тот же, что в приложении.
-FUND_VENUES = ("hl", "binance", "bybit", "okx", "bitget", "bingx",
-               "gate", "mexc", "kucoin", "kraken", "coinbase", "aster",
-               "htx", "deribit", "dydx", "lighter", "paradex", "woo", "backpack", "orderly", "delta")
-# Строк на биржу в общей выгрузке — ровно одна страница. Остальные доски
-# достаются по запросу: перекосов на крупной бирже под тысячу, и возить их
-# все каждому запуску незачем.
-FUND_PAGE = 20
-_FUND: dict[str, tuple[float, list]] = {}
-_fund_lock = threading.Lock()
+# Перекосы фандинга — отдельный модуль wt_fund.py (только децентрализованные
+# биржи: правило владельца 19.12.2026). Здесь — ставки Hyperliquid из базы
+# бота (fund_hl_rows), опрос бирж своим потоком (fund_refresher) и маршрут.
 
 
 # Binance и Bybit закрывают фьючерсные API для части стран — в том числе для
@@ -7575,104 +7548,15 @@ def _fnum(v) -> float:
     return f if f == f and abs(f) != float("inf") else 0.0
 
 
-# Обёртки BingX на чужие рынки: акции, товары, индексы и валютные пары.
-# Внутри имени — настоящий инструмент, снаружи — четыре буквы и валюта
-# расчёта. Перечислены поимённо: «NC» с двумя буквами встречается и у монет
-# (NCASH), и правило по маске съело бы их.
-FUND_WRAP = ("NCSK", "NCCO", "NCSI", "NCFX")
-
-
-def fund_sym(raw: str) -> str:
-    """Тикер биржи → тикер монеты: BTC-USDT, BTC_USDT, BTCUSDT → BTC.
-
-    Множители в имени (1000PEPE, 1MBABYDOGE) снимаются: ставка от размера
-    лота не зависит, а значок и название монеты находятся только по чистому
-    тикеру.
-
-    Обёртки BingX на акции и индексы приходят как NCSKSOXX2USD — под этим
-    именем ни человек, ни справочник значков ничего не найдут. Разворачиваем
-    так же, как это делает бот: снимаем приставку и хвост, остаётся SOXX.
-    """
-    s = str(raw or "").upper().strip()
-    s = s.split("-")[0].split("_")[0]
-    if s[:4] in FUND_WRAP and len(s) > 8:
-        kind, inner, cur = s[2:4], s[4:], ""
-        # Хвост — «2» и валюта расчёта: 2USD у американских бумаг, 2JPY у
-        # японских. Снимаем любую, иначе часть имён так и осталась бы
-        # нечитаемой.
-        if len(inner) > 4 and inner[-4] == "2" and inner[-3:].isalpha():
-            cur, inner = inner[-3:], inner[:-4]
-        else:
-            # Часть обёрток идёт без «2»: NCSKSITMUSDT — это SITM, а не
-            # SITMUSDT. Валюту расчёта снимаем и в этом случае.
-            for quote in ("USDT", "USDC", "USD"):
-                if inner.endswith(quote) and len(inner) > len(quote):
-                    inner = inner[: -len(quote)]
-                    break
-        # У валютных пар вторая валюта — половина смысла: NCFXEUR2JPY это
-        # EURJPY, а не EUR. У остальных обёрток это лишь валюта расчёта.
-        if kind == "FX" and cur:
-            inner += cur
-        if inner and len(inner) <= 12:
-            return inner
-    for quote in ("USDT", "USDC", "USD"):
-        if s.endswith(quote) and len(s) > len(quote):
-            s = s[: -len(quote)]
-            break
-    for mul in ("1000000", "100000", "10000", "1000", "1M", "1K"):
-        if s.startswith(mul) and len(s) > len(mul):
-            s = s[len(mul):]
-            break
-    # Биткоин у Kraken и BitMEX — XBT.
-    return "BTC" if s == "XBT" else s
-
-
-def fund_next(ts: float) -> int:
-    """Время следующей выплаты, если оно похоже на правду.
-
-    Биржи иногда отдают ноль или прошлогоднюю метку — показывать по ней
-    обратный отсчёт хуже, чем не показывать ничего: часы, идущие в минус,
-    выглядят как поломка.
-    """
-    n = int(ts or 0)
-    return n if now() - 60 <= n <= now() + 2 * 86400 else 0
-
-
-def fund_row(sym: str, rate: float, per: float, oi: float, vol: float, ex: str,
-             known: bool = True, nxt: float = 0) -> dict | None:
-    """Строка фандинга, если она проходит отбор.
-
-    rate — доля за одну выплату (0,0001 = 0,01%), per — выплат в сутки.
-    known говорит, знаем ли мы ликвидность вообще: если биржа не отдаёт ни
-    интереса, ни оборота, отбрасывать по ним нельзя — так отсеялись бы все.
-    """
-    if not sym or not (abs(rate) > 0) or abs(rate) > FUND_MAX_RATE or per <= 0:
-        return None
-    if known and vol < FUND_MIN_VOL and oi < FUND_MIN_OI:
-        return None
-    return {
-        "sym": sym,
-        "ex": ex,
-        "rate": rate * 100,
-        # Суточная ставка — то, чем биржи сравнимы между собой.
-        "day": rate * per * 100,
-        "per": per,
-        "oi": oi,
-        "vol": vol,
-        # Когда биржа спишет следующую выплату, в секундах эпохи.
-        "next": fund_next(nxt),
-    }
-
-
-def fund_hl(hl: sqlite3.Connection | None) -> list:
-    """Hyperliquid — из своей же базы: её наполняет бот, ходить некуда."""
+def fund_hl_rows(hl: sqlite3.Connection | None) -> list:
+    """Hyperliquid — из своей базы (её наполняет бот, ходить некуда): строки
+    доски wt_fund. Старая база без столбцов ликвидности её не знает — тогда
+    по ней не отсеиваем, иначе Hyperliquid исчез бы из раздела целиком."""
     if not hl or not table_exists(hl, "hl_funding_rate"):
         return []
     cset = cols(hl, "hl_funding_rate")
     oi_sel = "oi_nanos" if "oi_nanos" in cset else "0"
     vol_sel = "day_vlm_nanos" if "day_vlm_nanos" in cset else "0"
-    # Старая база без этих столбцов ликвидности не знает — тогда и отбирать по
-    # ней нельзя, иначе Hyperliquid исчезнет из раздела целиком.
     known = oi_sel != "0" or vol_sel != "0"
     try:
         rows = hl.execute(
@@ -7681,190 +7565,8 @@ def fund_hl(hl: sqlite3.Connection | None) -> list:
         ).fetchall()
     except sqlite3.Error:
         return []
-    # Hyperliquid списывает фандинг в начале каждого часа — своего времени
-    # выплаты у монеты нет, оно общее и считается от часов.
-    nxt = (now() // 3600 + 1) * 3600
-    out = []
-    for r in rows:
-        # Ставка Hyperliquid — часовая, поэтому выплат в сутки двадцать четыре.
-        row = fund_row(str(r["coin"] or "").upper(), usd(r["rate_nanos"]), 24.0,
-                       usd(r["oi"]), usd(r["vol"]), "hl", known, nxt)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_bingx() -> list:
-    """BingX: ставки одним запросом, оборот — вторым."""
-    prem = get_json("https://open-api.bingx.com/openApi/swap/v2/quote/premiumIndex")
-    data = (prem or {}).get("data")
-    if not isinstance(data, list):
-        return []
-    tick = get_json("https://open-api.bingx.com/openApi/swap/v2/quote/ticker")
-    vols: dict[str, float] = {}
-    for it in ((tick or {}).get("data") or []):
-        if isinstance(it, dict):
-            vols[str(it.get("symbol") or "")] = _fnum(it.get("quoteVolume"))
-    out = []
-    for it in data:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        hours = _fnum(it.get("fundingIntervalHours")) or 8.0
-        row = fund_row(fund_sym(raw), _fnum(it.get("lastFundingRate")), 24.0 / hours,
-                       0.0, vols.get(raw, 0.0), "bingx",
-                       nxt=_fnum(it.get("nextFundingTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-CG_DERIV = {"binance": "binance_futures", "bybit": "bybit"}
-# У бесплатного ключа CoinGecko счёт запросов месячный, а ставки там всё
-# равно восьмичасовые: обновлять их чаще, чем раз в двадцать минут, незачем.
-FUND_CG_TTL = 1200.0
-_FUND_CG: dict[str, tuple[float, list]] = {}
-
-
-def fund_cg(ex: str) -> list:
-    """Запасной источник ставок — доска деривативов CoinGecko.
-
-    Binance и Bybit отвечают на облачные адреса отказом по региону (451 и
-    403), и с наших машин их собственный API недоступен. Тогда берём ставки
-    у CoinGecko: там те же пары, открытый интерес и оборот в долларах.
-
-    Чего там нет — шага выплат и времени следующей. У обеих бирж шаг по
-    умолчанию восемь часов, отсчёт ведём до ближайшей границы 00/08/16 UTC.
-    Для пар с другим шагом (у Binance такие есть) это приблизительно —
-    точные значения приходят, только когда доступен API самой биржи.
-    """
-    slug = CG_DERIV.get(ex)
-    if not slug:
-        return []
-    was = _FUND_CG.get(ex)
-    if was and time.monotonic() - was[0] < FUND_CG_TTL:
-        return list(was[1])
-    data = get_json("https://api.coingecko.com/api/v3/derivatives/exchanges/"
-                    f"{slug}?include_tickers=unexpired", timeout=25.0)
-    rows_in = (data or {}).get("tickers")
-    if not isinstance(rows_in, list):
-        # Чаще всего это лимит запросов бесплатного ключа. Доска при этом не
-        # обнуляется: fund_pull оставляет прошлый ответ до следующего круга.
-        sys.stderr.write(f"[api] фандинг {ex}: CoinGecko не ответил\n")
-        return []
-    nxt = (int(time.time()) // 28800 + 1) * 28800
-    out = []
-    for it in rows_in:
-        if not isinstance(it, dict) or it.get("contract_type") != "perpetual":
-            continue
-        # funding_rate у CoinGecko — проценты за выплату, у нас доля.
-        vol = (it.get("converted_volume") or {}).get("usd")
-        row = fund_row(fund_sym(str(it.get("symbol") or "")),
-                       _fnum(it.get("funding_rate")) / 100.0, 3.0,
-                       _fnum(it.get("open_interest_usd")), _fnum(vol),
-                       ex, nxt=nxt)
-        if row:
-            out.append(row)
-    if out:
-        _FUND_CG[ex] = (time.monotonic(), out)
-        sys.stderr.write(f"[api] фандинг {ex}: биржа недоступна, взяли CoinGecko ({len(out)})\n")
-    return out
-
-
-# Тот же API Binance отдаёт и основной домен фьючерсов, и домен сайта.
-# Первый отказывает облачным адресам по региону (451), второй — не всегда,
-# и лишний домен в списке дешевле, чем приблизительные ставки с CoinGecko.
-BINANCE_HOSTS = ("https://fapi.binance.com", "https://www.binance.com")
-
-
-def fund_binance() -> list:
-    """Binance: ставки и обороты двумя запросами.
-
-    Шаг выплат в premiumIndex не приходит: у большинства пар он восемь часов,
-    у остальных его отдаёт fundingInfo — оттуда и берём исключения.
-
-    Если не ответил ни один домен, остаётся CoinGecko: там те же пары, но без
-    шага выплат и времени следующей.
-    """
-    host, prem = "", None
-    for h in BINANCE_HOSTS:
-        prem = get_json(f"{h}/fapi/v1/premiumIndex")
-        if isinstance(prem, list) and prem:
-            host = h
-            break
-    if not host:
-        return fund_cg("binance")
-    tick = get_json(f"{host}/fapi/v1/ticker/24hr")
-    vols: dict[str, float] = {}
-    for it in (tick if isinstance(tick, list) else []):
-        if isinstance(it, dict):
-            vols[str(it.get("symbol") or "")] = _fnum(it.get("quoteVolume"))
-    steps: dict[str, float] = {}
-    for it in (get_json(f"{host}/fapi/v1/fundingInfo") or []):
-        if isinstance(it, dict):
-            h = _fnum(it.get("fundingIntervalHours"))
-            if h > 0:
-                steps[str(it.get("symbol") or "")] = h
-    out = []
-    for it in prem:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        row = fund_row(fund_sym(raw), _fnum(it.get("lastFundingRate")),
-                       24.0 / steps.get(raw, 8.0), 0.0, vols.get(raw, 0.0), "binance",
-                       nxt=_fnum(it.get("nextFundingTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_gate() -> list:
-    """Gate: ставка, шаг и открытый интерес приходят одним списком контрактов.
-
-    Открытый интерес там в контрактах, а не в долларах: умножаем на размер
-    контракта и цену — иначе порог ликвидности сравнивал бы штуки с долларами.
-    """
-    data = get_json("https://api.gateio.ws/api/v4/futures/usdt/contracts")
-    if not isinstance(data, list):
-        return []
-    out = []
-    for it in data:
-        if not isinstance(it, dict) or it.get("in_delisting"):
-            continue
-        step = _fnum(it.get("funding_interval")) or 28800.0
-        mark = _fnum(it.get("mark_price"))
-        oi = _fnum(it.get("position_size")) * _fnum(it.get("quanto_multiplier")) * mark
-        row = fund_row(fund_sym(it.get("name")), _fnum(it.get("funding_rate")),
-                       86400.0 / step, oi, 0.0, "gate",
-                       nxt=_fnum(it.get("funding_next_apply")))
-        if row:
-            out.append(row)
-    return out
-
-
-
-
-def fund_pull(ex: str) -> None:
-    """Сходить на биржу и положить её ставки в кэш.
-
-    Биржа, до которой не достучались, просто не появляется в приложении:
-    пустая вкладка с её именем выглядела бы как поломка у нас, хотя отказали
-    там. Прошлый ответ при этом не затирается — ставки живут часами, и вчерашний
-    перекос ближе к правде, чем пустота.
-    """
-    fn = FUND_FETCH.get(ex)
-    if not fn:
-        return
-    try:
-        rows = fn()
-    except Exception as e:
-        sys.stderr.write(f"[api] фандинг {ex}: {e}\n")
-        return
-    if not rows:
-        sys.stderr.write(f"[api] фандинг {ex}: пусто, оставляем прошлый ответ\n")
-        return
-    with _fund_lock:
-        _FUND[ex] = (time.monotonic(), rows)
+    return wt_fund.hl_board(((r["coin"], usd(r["rate_nanos"]), usd(r["oi"]), usd(r["vol"])) for r in rows),
+                            now(), known)
 
 
 # Первый круг опроса бирж пройден. До этого в выгрузке есть только
@@ -7874,494 +7576,41 @@ _fund_ready = threading.Event()
 
 
 def fund_refresher() -> None:
-    """Опрос бирж своим потоком, а не внутри сборки общего кэша.
-
-    У сборки есть бюджет в двадцать пять секунд, и пять из них, потраченные
-    на три чужих сервера, отнимались бы у того, что считается после, — у
-    ротации и справочника монет. Здесь же ожидание никому не мешает: ставки
-    меняются раз в час-восемь, и десятиминутный круг их не упускает.
-
-    Биржи опрашиваются разом, а не по очереди: одна зависшая больше не держит
-    остальные, и первый круг после перезапуска занимает секунды, а не минуту.
-    После первого круга общий кэш пересобирается сразу — иначе первые три
-    минуты после перезапуска в приложении была бы одна биржа.
-    """
-    with ThreadPoolExecutor(max_workers=6, thread_name_prefix="fund") as pool:
-        while True:
-            futs = [pool.submit(fund_pull, ex) for ex in FUND_FETCH]
-            # Зависшая биржа не держит остальных дольше 25 секунд: обычный
-            # опрос занимает одну-три, её ставки придут следующим кругом.
-            wait(futs, timeout=25)
-            if not _fund_ready.is_set():
-                # Идущая сборка могла начаться до ставок — ждём её конца и
-                # собираем свою. Метку снимаем, только когда ставки уже в
-                # кэше: до этого приложение пусть переспрашивает.
-                with _fund_lock:
-                    want = len(_FUND)
-                builds = 0
-                for _ in range(90):
-                    with _pub_lock:
-                        busy = _building
-                        have = len(((_pub["data"] or {}).get("fund")) or {})
-                    if want == 0 or have >= want or builds >= 3:
+    """Опрос бирж своим потоком, а не внутри сборки общего кэша: у сборки свой
+    бюджет, и ожидание чужих серверов отнимало бы его у остальных разделов.
+    Биржи — разом (wt_fund.pull_all, у каждой свой бюджет). После первого
+    круга общий кэш пересобирается сразу — иначе первые минуты после
+    перезапуска в приложении был бы один Hyperliquid."""
+    while True:
+        try:
+            wt_fund.pull_all()
+        except Exception as e:  # noqa: BLE001 — поток опроса не должен умирать
+            sys.stderr.write(f"[api] фандинг: {type(e).__name__}\n")
+        if not _fund_ready.is_set():
+            # Идущая сборка могла начаться до ставок — ждём её конца и
+            # собираем свою. Метку снимаем, только когда ставки уже в кэше.
+            want = wt_fund.fetched() + 1
+            builds = 0
+            for _ in range(90):
+                with _pub_lock:
+                    busy = _building
+                    have = len(((_pub["data"] or {}).get("fund")) or {})
+                if want <= 1 or have >= want or builds >= 3:
+                    break
+                if not busy:
+                    builds += 1
+                    try:
+                        _bg_refresh()
+                    except Exception as e:  # noqa: BLE001
+                        sys.stderr.write(f"[api] фандинг, пересборка: {e}\n")
                         break
-                    if not busy:
-                        builds += 1
-                        try:
-                            _bg_refresh()
-                        except Exception as e:  # noqa: BLE001
-                            sys.stderr.write(f"[api] фандинг, пересборка: {e}\n")
-                            break
-                        continue
-                    time.sleep(1.0)
-                with _boot_lock:
-                    for k, (_, d) in list(_BOOT.items()):
-                        _BOOT[k] = (0.0, d)
-                _fund_ready.set()
-            time.sleep(FUND_TTL)
-
-
-def fund_bybit() -> list:
-    """Bybit: ставки и ликвидность одним запросом, шаг выплат — вторым."""
-    tick = get_json("https://api.bybit.com/v5/market/tickers?category=linear")
-    rows_in = (((tick or {}).get("result") or {}).get("list")) or []
-    if not rows_in:
-        return fund_cg("bybit")
-    steps: dict[str, float] = {}
-    info = get_json("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000")
-    for it in ((((info or {}).get("result") or {}).get("list")) or []):
-        if isinstance(it, dict):
-            # fundingInterval приходит в минутах
-            mins = _fnum(it.get("fundingInterval"))
-            if mins > 0:
-                steps[str(it.get("symbol") or "")] = mins / 60.0
-    out = []
-    for it in rows_in:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        row = fund_row(fund_sym(raw), _fnum(it.get("fundingRate")),
-                       24.0 / steps.get(raw, 8.0),
-                       _bybit_oi(it, value=True), _fnum(it.get("turnover24h")),
-                       "bybit", nxt=_fnum(it.get("nextFundingTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_okx() -> list:
-    """OKX: ставки всех бессрочных одним запросом — instId=ANY.
-
-    Шаг выплат у OKX разный (четыре часа и восемь), но в ответе есть время
-    прошлой и следующей: разница между ними и есть шаг.
-    """
-    prem = get_json("https://www.okx.com/api/v5/public/funding-rate?instId=ANY", timeout=20.0)
-    data = (prem or {}).get("data")
-    if not isinstance(data, list):
-        return []
-    # Оборот считаем по тикерам: объём там в монетах, переводим ценой.
-    vols: dict[str, float] = {}
-    tick = get_json("https://www.okx.com/api/v5/market/tickers?instType=SWAP", timeout=20.0)
-    for it in ((tick or {}).get("data") or []):
-        if isinstance(it, dict):
-            vols[str(it.get("instId") or "")] = _fnum(it.get("volCcy24h")) * _fnum(it.get("last"))
-    out = []
-    for it in data:
-        if not isinstance(it, dict):
-            continue
-        inst = str(it.get("instId") or "")
-        nxt = _fnum(it.get("nextFundingTime")) / 1000.0
-        prev = _fnum(it.get("fundingTime")) / 1000.0
-        step = (nxt - prev) / 3600.0
-        row = fund_row(fund_sym(inst.replace("-SWAP", "")), _fnum(it.get("fundingRate")),
-                       24.0 / step if 0.9 <= step <= 24.5 else 3.0,
-                       0.0, vols.get(inst, 0.0), "okx", nxt=nxt)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_kraken() -> list:
-    """Kraken Futures: всё одним запросом.
-
-    Ставка там абсолютная — столько долларов на контракт, — и сравнивать её
-    с процентами других бирж нельзя, пока не поделишь на цену.
-    """
-    data = (get_json("https://futures.kraken.com/derivatives/api/v3/tickers") or {}).get("tickers")
-    if not isinstance(data, list):
-        return []
-    out = []
-    for it in data:
-        if not isinstance(it, dict) or it.get("tag") != "perpetual" or it.get("suspended"):
-            continue
-        mark = _fnum(it.get("markPrice"))
-        if mark <= 0:
-            continue
-        sym = str(it.get("symbol") or "").upper()
-        if sym.startswith("PF_"):
-            sym = sym[3:]
-        # Kraken платит фандинг каждый час.
-        row = fund_row(fund_sym(sym), _fnum(it.get("fundingRate")) / mark, 24.0,
-                       _fnum(it.get("openInterest")) * mark, _fnum(it.get("volumeQuote")),
-                       "kraken", nxt=(now() // 3600 + 1) * 3600)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_coinbase() -> list:
-    """Coinbase International: ставка, шаг и ликвидность — в списке инструментов."""
-    data = get_json("https://api.international.coinbase.com/api/v1/instruments", timeout=20.0)
-    if not isinstance(data, list):
-        return []
-    out = []
-    for it in data:
-        if not isinstance(it, dict) or it.get("type") != "PERP":
-            continue
-        q = it.get("quote") or {}
-        mark = _fnum(q.get("mark_price"))
-        # Шаг выплат приходит в наносекундах.
-        step = _fnum(it.get("funding_interval")) / 3.6e12
-        row = fund_row(fund_sym(str(it.get("symbol") or "").replace("-PERP", "")),
-                       _fnum(q.get("predicted_funding")),
-                       24.0 / step if 0.9 <= step <= 24.5 else 24.0,
-                       _fnum(it.get("open_interest")) * mark, _fnum(it.get("notional_24hr")),
-                       "coinbase", nxt=(now() // 3600 + 1) * 3600)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_bitget() -> list:
-    """Bitget: ставки и шаг выплат одним запросом, ликвидность — вторым.
-
-    Шаг приходит прямо в часах, а время следующей выплаты — отдельным полем:
-    гадать, как у бирж без этих полей, не приходится. Открытый интерес там в
-    монетах, поэтому переводим его ценой.
-    """
-    data = get_json("https://api.bitget.com/api/v2/mix/market/"
-                    "current-fund-rate?productType=USDT-FUTURES", timeout=20.0)
-    rows_in = (data or {}).get("data")
-    if not isinstance(rows_in, list):
-        return []
-    tick = get_json("https://api.bitget.com/api/v2/mix/market/"
-                    "tickers?productType=USDT-FUTURES", timeout=20.0)
-    liq: dict[str, tuple[float, float]] = {}
-    for it in ((tick or {}).get("data") or []):
-        if isinstance(it, dict):
-            mark = _fnum(it.get("markPrice")) or _fnum(it.get("lastPr"))
-            liq[str(it.get("symbol") or "")] = (_fnum(it.get("holdingAmount")) * mark,
-                                                _fnum(it.get("usdtVolume")))
-    out = []
-    for it in rows_in:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        step = _fnum(it.get("fundingRateInterval"))
-        oi, vol = liq.get(raw, (0.0, 0.0))
-        row = fund_row(fund_sym(raw), _fnum(it.get("fundingRate")),
-                       24.0 / step if 0.9 <= step <= 24.5 else 3.0, oi, vol, "bitget",
-                       nxt=_fnum(it.get("nextUpdate")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-MEXC_SIZE_TTL = 21600.0
-_MEXC_SIZE: tuple[float, dict[str, float]] = (0.0, {})
-
-
-def mexc_sizes() -> dict[str, float]:
-    """Размер контракта по каждой паре MEXC.
-
-    Без него открытый интерес остаётся в контрактах и сравнивать его с
-    долларовым порогом нельзя. Выгрузка на два мегабайта и меняется редко —
-    держим её шесть часов, а не тянем каждый круг.
-    """
-    global _MEXC_SIZE
-    was = _MEXC_SIZE
-    if was[1] and time.monotonic() - was[0] < MEXC_SIZE_TTL:
-        return was[1]
-    data = get_json("https://api.mexc.com/api/v1/contract/detail", timeout=30.0)
-    out: dict[str, float] = {}
-    for it in ((data or {}).get("data") or []):
-        if isinstance(it, dict):
-            size = _fnum(it.get("contractSize"))
-            if size > 0:
-                out[str(it.get("symbol") or "")] = size
-    if not out:
-        return was[1]
-    _MEXC_SIZE = (time.monotonic(), out)
-    return out
-
-
-def fund_mexc() -> list:
-    """MEXC: ставка с шагом одним запросом, ликвидность — вторым.
-
-    Домен фьючерсов (contract.mexc.com) отказывает облачным адресам, тот же
-    API отдаёт api.mexc.com — по нему и ходим. Открытый интерес приходит в
-    контрактах: переводим его размером контракта и ценой.
-    """
-    data = get_json("https://api.mexc.com/api/v1/contract/funding_rate", timeout=25.0)
-    rows_in = (data or {}).get("data")
-    if not isinstance(rows_in, list):
-        return []
-    tick = get_json("https://api.mexc.com/api/v1/contract/ticker", timeout=25.0)
-    sizes = mexc_sizes()
-    liq: dict[str, tuple[float, float]] = {}
-    for it in ((tick or {}).get("data") or []):
-        if isinstance(it, dict):
-            raw = str(it.get("symbol") or "")
-            price = _fnum(it.get("fairPrice")) or _fnum(it.get("lastPrice"))
-            liq[raw] = (_fnum(it.get("holdVol")) * sizes.get(raw, 0.0) * price,
-                        _fnum(it.get("amount24")))
-    out = []
-    for it in rows_in:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        # collectCycle — шаг выплат в часах.
-        step = _fnum(it.get("collectCycle"))
-        oi, vol = liq.get(raw, (0.0, 0.0))
-        row = fund_row(fund_sym(raw), _fnum(it.get("fundingRate")),
-                       24.0 / step if 0.9 <= step <= 24.5 else 3.0,
-                       oi, vol, "mexc",
-                       nxt=_fnum(it.get("nextSettleTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_kucoin() -> list:
-    """KuCoin Futures: ставка, шаг, интерес и оборот — одним запросом.
-
-    Имена там свои: биткойн зовётся XBT, а к контракту добавлена M. Берём
-    базовую валюту из ответа, а не разбираем имя — так надёжнее.
-    """
-    data = get_json("https://api-futures.kucoin.com/api/v1/contracts/active", timeout=20.0)
-    rows_in = (data or {}).get("data")
-    if not isinstance(rows_in, list):
-        return []
-    out = []
-    for it in rows_in:
-        if not isinstance(it, dict) or it.get("status") != "Open" or it.get("expireDate"):
-            continue
-        if str(it.get("settleCurrency") or "").upper() != "USDT":
-            continue
-        base = str(it.get("baseCurrency") or "").upper()
-        if base == "XBT":
-            base = "BTC"
-        mark = _fnum(it.get("markPrice"))
-        # Шаг выплат приходит в миллисекундах.
-        step = _fnum(it.get("currentFundingRateGranularity")
-                     or it.get("fundingRateGranularity")) / 3.6e6
-        row = fund_row(fund_sym(base), _fnum(it.get("fundingFeeRate")),
-                       24.0 / step if 0.9 <= step <= 24.5 else 3.0,
-                       _fnum(it.get("openInterest")) * _fnum(it.get("multiplier")) * mark,
-                       _fnum(it.get("turnoverOf24h")), "kucoin",
-                       nxt=_fnum(it.get("nextFundingRateDateTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-# Последний ответ Aster ticker/24hr (время, строки): его берут рынки в меню
-# как запасной источник золота и нефти (wt_markets.ASTER) — без своих запросов.
-
-
-def fund_aster() -> list:
-    """Aster: порядок тот же, что у Binance, — её API построен по образцу."""
-    prem = get_json("https://fapi.asterdex.com/fapi/v1/premiumIndex", timeout=20.0)
-    if not isinstance(prem, list):
-        return []
-    tick = get_json("https://fapi.asterdex.com/fapi/v1/ticker/24hr", timeout=20.0)
-    vols: dict[str, float] = {}
-    for it in (tick if isinstance(tick, list) else []):
-        if isinstance(it, dict):
-            vols[str(it.get("symbol") or "")] = _fnum(it.get("quoteVolume"))
-    steps: dict[str, float] = {}
-    for it in (get_json("https://fapi.asterdex.com/fapi/v1/fundingInfo", timeout=20.0) or []):
-        if isinstance(it, dict):
-            h = _fnum(it.get("fundingIntervalHours"))
-            if h > 0:
-                steps[str(it.get("symbol") or "")] = h
-    out = []
-    for it in prem:
-        if not isinstance(it, dict):
-            continue
-        raw = str(it.get("symbol") or "")
-        row = fund_row(fund_sym(raw), _fnum(it.get("lastFundingRate")),
-                       24.0 / steps.get(raw, 8.0), 0.0, vols.get(raw, 0.0), "aster",
-                       nxt=_fnum(it.get("nextFundingTime")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def _fund_8h_next() -> float:
-    """Ближайшая из 00:00, 08:00, 16:00 UTC — у кого время выплаты не отдаётся."""
-    return float((now() // 28800 + 1) * 28800)
-
-
-def fund_dydx() -> list:
-    """dYdX: ставка часовая, интерес в монетах, оборот в долларах — одним запросом."""
-    mk = (get_json("https://indexer.dydx.trade/v4/perpetualMarkets", timeout=20.0) or {}).get("markets") or {}
-    out = []
-    for t, m in mk.items():
-        if not isinstance(m, dict) or m.get("status") != "ACTIVE":
-            continue
-        px = _fnum(m.get("oraclePrice"))
-        row = fund_row(fund_sym(t), _fnum(m.get("nextFundingRate")), 24.0, _fnum(m.get("openInterest")) * px,
-                       _fnum(m.get("volume24H")), "dydx", nxt=(now() // 3600 + 1) * 3600)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_paradex() -> list:
-    """Paradex: ставка за восемь часов, начисляется непрерывно."""
-    rows = (get_json("https://api.prod.paradex.trade/v1/markets/summary?market=ALL", timeout=30.0) or {}).get("results") or []
-    out = []
-    for r in rows:
-        m = str(r.get("symbol") or "")
-        if not m.endswith("-USD-PERP"):
-            continue
-        px = _fnum(r.get("mark_price"))
-        row = fund_row(fund_sym(m[:-9]), _fnum(r.get("funding_rate")), 3.0, _fnum(r.get("open_interest")) * px,
-                       _fnum(r.get("volume_24h")), "paradex")
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_orderly() -> list:
-    """Orderly: ожидаемая ставка ближайшей восьмичасовой выплаты."""
-    rows = ((get_json("https://api.orderly.org/v1/public/futures", timeout=20.0) or {}).get("data") or {}).get("rows") or []
-    out = []
-    for r in rows:
-        m = str(r.get("symbol") or "")
-        if not m.startswith("PERP_"):
-            continue
-        px = _fnum(r.get("mark_price"))
-        row = fund_row(fund_sym(m[5:]), _fnum(r.get("est_funding_rate")), 3.0, _fnum(r.get("open_interest")) * px,
-                       _fnum(r.get("24h_amount")), "orderly", nxt=_fnum(r.get("next_funding_time")) / 1000.0 or _fund_8h_next())
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_delta() -> list:
-    """Delta Exchange India: ставка — в процентах за восемь часов."""
-    rows = (get_json("https://api.india.delta.exchange/v2/tickers?contract_types=perpetual_futures", timeout=20.0)
-            or {}).get("result") or []
-    out = []
-    for r in rows:
-        row = fund_row(fund_sym(r.get("underlying_asset_symbol")), _fnum(r.get("funding_rate")) / 100, 3.0,
-                       _fnum(r.get("oi_value_usd")), _fnum(r.get("turnover_usd")), "delta", nxt=_fund_8h_next())
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_deribit() -> list:
-    """Deribit: funding_8h — ставка, приведённая к восьми часам. Обратные BTC и
-    ETH считают интерес в долларах, линейные USDC — в монетах."""
-    out = []
-    for cur in ("BTC", "ETH", "USDC"):
-        for r in (get_json("https://www.deribit.com/api/v2/public/get_book_summary_by_currency"
-                           f"?kind=future&currency={cur}", timeout=20.0) or {}).get("result") or []:
-            name = str(r.get("instrument_name") or "")
-            if not name.endswith("-PERPETUAL"):
-                continue
-            px = _fnum(r.get("mark_price"))
-            oi = _fnum(r.get("open_interest")) * (px if cur == "USDC" else 1.0)
-            row = fund_row(fund_sym(name.split("-")[0]), _fnum(r.get("funding_8h")), 3.0, oi,
-                           _fnum(r.get("volume_usd")) or _fnum(r.get("volume_notional")), "deribit", nxt=_fund_8h_next())
-            if row:
-                out.append(row)
-    return out
-
-
-def fund_htx() -> list:
-    """HTX: ставки, интерес и оборот — три общих запроса."""
-    rates = (get_json("https://api.hbdm.com/linear-swap-api/v1/swap_batch_funding_rate", timeout=20.0) or {}).get("data") or []
-    ois = {str(r.get("contract_code")): _fnum(r.get("value")) for r in
-           (get_json("https://api.hbdm.com/linear-swap-api/v1/swap_open_interest?business_type=swap", timeout=20.0)
-            or {}).get("data") or [] if isinstance(r, dict)}
-    vols = {str(r.get("contract_code")): _fnum(r.get("trade_turnover")) for r in
-            (get_json("https://api.hbdm.com/linear-swap-ex/market/detail/batch_merged?business_type=swap", timeout=20.0)
-             or {}).get("ticks") or [] if isinstance(r, dict)}
-    out = []
-    for r in rates:
-        code = str(r.get("contract_code") or "")
-        if not code.endswith("-USDT"):
-            continue
-        row = fund_row(fund_sym(code), _fnum(r.get("funding_rate")), 3.0, ois.get(code, 0.0), vols.get(code, 0.0),
-                       "htx", nxt=_fnum(r.get("funding_time")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_woo() -> list:
-    """WOO X: шаг выплаты у каждой монеты свой — его отдаёт сама биржа."""
-    rows = (get_json("https://api.woox.io/v1/public/futures", timeout=20.0) or {}).get("rows") or []
-    steps = {str(r.get("symbol")): _fnum(r.get("est_funding_rate_interval")) for r in
-             (get_json("https://api.woox.io/v1/public/funding_rates", timeout=20.0) or {}).get("rows") or [] if isinstance(r, dict)}
-    out = []
-    for r in rows:
-        m = str(r.get("symbol") or "")
-        if not m.startswith("PERP_"):
-            continue
-        px = _fnum(r.get("mark_price"))
-        row = fund_row(fund_sym(m[5:]), _fnum(r.get("est_funding_rate")), 24.0 / (steps.get(m) or 8.0),
-                       _fnum(r.get("open_interest")) * px, _fnum(r.get("24h_amount")), "woo",
-                       nxt=_fnum(r.get("next_funding_time")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_backpack() -> list:
-    """Backpack: ставка часовая; интерес — в монетах, отдельным запросом."""
-    marks = get_json("https://api.backpack.exchange/api/v1/markPrices", timeout=20.0)
-    ois = {str(r.get("symbol")): _fnum(r.get("openInterest")) for r in
-           (get_json("https://api.backpack.exchange/api/v1/openInterest", timeout=20.0) or []) if isinstance(r, dict)}
-    vols = {str(r.get("symbol")): _fnum(r.get("quoteVolume")) for r in
-            (get_json("https://api.backpack.exchange/api/v1/tickers", timeout=20.0) or []) if isinstance(r, dict)}
-    out = []
-    for r in marks if isinstance(marks, list) else []:
-        m = str(r.get("symbol") or "")
-        if not m.endswith("_PERP"):
-            continue
-        px = _fnum(r.get("markPrice"))
-        row = fund_row(fund_sym(m), _fnum(r.get("fundingRate")), 24.0, ois.get(m, 0.0) * px, vols.get(m, 0.0),
-                       "backpack", nxt=_fnum(r.get("nextFundingTimestamp")) / 1000.0)
-        if row:
-            out.append(row)
-    return out
-
-
-def fund_lighter() -> list:
-    """Lighter: свои ставки из общего списка, ликвидность — из списка рынков.
-    Список сравнивает Lighter с Binance и Bybit, поэтому ставки в нём приведены
-    к восьми часам (у Hyperliquid там — его часовая, умноженная на восемь)."""
-    rates = (get_json("https://mainnet.zklighter.elliot.ai/api/v1/funding-rates", timeout=20.0) or {}).get("funding_rates") or []
-    mk = {r.get("market_id"): r for r in
-          (get_json("https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails", timeout=25.0) or {}).get("order_book_details") or []
-          if isinstance(r, dict) and r.get("market_type") == "perp"}
-    out = []
-    for r in rates:
-        m = mk.get(r.get("market_id")) if r.get("exchange") == "lighter" else None
-        if not m:
-            continue
-        px = _fnum(m.get("mark_price")) or _fnum(m.get("last_trade_price"))
-        # Платит Lighter каждый час — восьмичасовую ставку делим на восемь.
-        row = fund_row(fund_sym(r.get("symbol")), _fnum(r.get("rate")) / 8, 24.0, _fnum(m.get("open_interest")) * px,
-                       _fnum(m.get("daily_quote_token_volume")), "lighter", nxt=(now() // 3600 + 1) * 3600)
-        if row:
-            out.append(row)
-    return out
+                    continue
+                time.sleep(1.0)
+            with _boot_lock:
+                for k, (_, d) in list(_BOOT.items()):
+                    _BOOT[k] = (0.0, d)
+            _fund_ready.set()
+        time.sleep(wt_fund.TTL)
 
 
 # --- Воронка продаж ------------------------------------------------------------
@@ -9722,75 +8971,16 @@ def pay_check(chat: str) -> dict:
         con.close()
 
 
-FUND_FETCH = {
-    "bingx": fund_bingx,
-    "bitget": fund_bitget,
-    "mexc": fund_mexc,
-    "kucoin": fund_kucoin,
-    "aster": fund_aster,
-    "binance": fund_binance,
-    "bybit": fund_bybit,
-    "okx": fund_okx,
-    "gate": fund_gate,
-    "kraken": fund_kraken,
-    "coinbase": fund_coinbase,
-    "htx": fund_htx,
-    "deribit": fund_deribit,
-    "dydx": fund_dydx,
-    "lighter": fund_lighter,
-    "paradex": fund_paradex,
-    "woo": fund_woo,
-    "backpack": fund_backpack,
-    "orderly": fund_orderly,
-    "delta": fund_delta,
-}
-
-
-def fund_venue(ex: str, hl: sqlite3.Connection | None) -> list:
-    """Строки одной биржи. Hyperliquid — из своей базы, прочие — из кэша."""
-    if ex == "hl":
-        return fund_hl(hl)
-    with _fund_lock:
-        hit = _FUND.get(ex)
-    return hit[1] if hit else []
-
-
-# Полные доски по биржам, из которых нарезаются страницы. Подменяются
-# целиком, как и столбцы ротации: читающий поток видит либо прошлый набор,
-# либо новый, но не половину нового.
-_FUND_ALL: dict[str, list] = {}
-
-
 def load_funding(hl: sqlite3.Connection | None) -> dict:
-    """Первые страницы досок по биржам. Полные лежат в _FUND_ALL.
-
-    Общей доски «со всех бирж» больше нет: одна и та же монета стояла в ней
-    несколько раз — по строке на биржу, — и список превращался в перечень
-    повторов, где биржа была единственным различием. Вопрос «где сейчас
-    платят» — это вопрос про конкретную биржу, ей и отвечаем.
-
-    Перекосы отдаём все, а не первые сорок: на крупной бирже их под тысячу, и
-    обрывать список там, где кончается витрина, значит прятать половину.
-    Возить их все каждому запуску незачем — остальные страницы достаются по
-    запросу, как страницы ротации.
-    """
-    global _FUND_ALL
-    out: dict[str, list] = {}
-    full: dict[str, list] = {}
-    for ex in FUND_VENUES:
-        rows = fund_venue(ex, hl)
-        if not rows:
-            continue
-        rows.sort(key=lambda r: -abs(r["day"]))
-        full[ex] = rows
-        out[ex] = rows[:FUND_PAGE]
-    _FUND_ALL = full
-    return out
+    """Первые страницы досок фандинга по биржам; полные доски — в wt_fund
+    (листание /api/fund и дайджест). Общей доски «со всех бирж» нет: одна
+    монета стояла бы в ней по строке на биржу."""
+    return wt_fund.boards(fund_hl_rows(hl))[0]
 
 
 def fund_counts() -> dict:
     """Сколько перекосов на каждой бирже: по ним рисуются страницы."""
-    return {ex: len(rows) for ex, rows in _FUND_ALL.items()}
+    return wt_fund.counts()
 
 
 # Окна ротации — те же пять, что у потока: раздел отвечает на тот же вопрос
@@ -11024,15 +10214,13 @@ def _liq_gate(sym: str, period: str, n: int) -> list | None:
 _LIQ_SEC = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 
 
-def _bybit_oi(r: dict, value: bool = False) -> float:
+def _bybit_oi(r: dict) -> float:
     """Открытый интерес Bybit с одной стороны, как у всех бирж. Поле
     openInterest у Bybit — сумма обеих сторон (ровно вдвое больше; сверено
     на сервере по USDT- и инверсным контрактам, сейчас и в истории); с июня
-    2026 рядом есть singleOpenInterest — берём его, а нет — половину.
-    value — то же в долларах (openInterestValue у тикеров)."""
-    key = "OpenInterestValue" if value else "OpenInterest"
-    one = _fnum(r.get(f"single{key}"))
-    return one if one > 0 else _fnum(r.get(key[0].lower() + key[1:])) / 2
+    2026 рядом есть singleOpenInterest — берём его, а нет — половину."""
+    one = _fnum(r.get("singleOpenInterest"))
+    return one if one > 0 else _fnum(r.get("openInterest")) / 2
 
 
 def _liq_bybit(sym: str, period: str, n: int) -> list | None:
@@ -16107,7 +15295,7 @@ def digest_build(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> dict
     # Фандинг — суточная ставка по всем биржам. Монеты без интереса и оборота
     # отсеяны: там любая ставка — случайность одной сделки.
     fr = []
-    for ex, rows in list(_FUND_ALL.items()):
+    for ex, rows in wt_fund.full().items():
         for r in rows or []:
             day = r.get("day")
             if day is None:
@@ -17149,25 +16337,10 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 return
             if path in ("/fund", "/api/fund"):
-                ex = (qs.get("ex", [""])[0] or "").strip()
-                if ex not in FUND_VENUES:
-                    self._json(400, {"ok": False, "error": "bad_venue"})
-                    return
-                try:
-                    offset = int(qs.get("offset", ["0"])[0])
-                except (TypeError, ValueError):
-                    offset = 0
-                try:
-                    limit = int(qs.get("limit", [str(FUND_PAGE)])[0])
-                except (TypeError, ValueError):
-                    limit = FUND_PAGE
-                limit = max(1, min(50, limit))
-                # Из готовых досок, а не с биржи: они обновляются своим
-                # потоком, и листание страниц не должно ходить наружу.
-                rows = _FUND_ALL.get(ex) or []
-                off = max(0, offset)
-                self._json(200, {"ok": True, "ex": ex, "total": len(rows),
-                                 "rows": rows[off:off + limit]})
+                # Из готовых досок (wt_fund), а не с биржи: листание наружу не ходит.
+                code, body = wt_fund.page((qs.get("ex", [""])[0] or "").strip(),
+                                          qs.get("offset", ["0"])[0], qs.get("limit", [""])[0])
+                self._json(code, body)
                 return
             if path in ("/rot", "/api/rot"):
                 win = (qs.get("win", ["24"])[0] or "24").strip()

@@ -1,0 +1,140 @@
+"""Мутационная проверка перекосов фандинга: python3 tools/mutate-fund.py
+
+Как у халвинга и страха и жадности: портим код по одному месту (граница,
+знак, константа, защита) и гоняем тесты. Убитая мутация — тесты заметили
+порчу; выжившая — дыра в тестах. Файл после каждой мутации возвращается как
+был. Эквивалентные мутации (не меняют ничего наблюдаемого) помечены и в счёт
+не идут.
+"""
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EQUIV: set[str] = set()
+TS = [
+    ('  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n];',
+     '  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n  { id: "okx", name: "OKX", logo: "" },\n];',
+     "приложение: только децентрализованные биржи"),
+    ("const SYM = /^[A-Z0-9]{1,20}$/;", "const SYM = /^.{1,40}$/;", "тикер — латиница и цифры"),
+    ("!known(ex)", 'typeof ex !== "string"', "чужая биржа — нет строки"),
+    ("rate === 0 || ", "", "нулевая ставка — нет строки"),
+    ("Math.abs(rate) > RATE_MAX", "Math.abs(rate) > 50", "ставка — до 5 % за выплату"),
+    ("per < 1 || per > 24", "per <= 0", "выплат в сутки — от 1 до 24"),
+    ("  if (Math.abs(day - rate * per) > 1e-6 * Math.max(1, Math.abs(day))) return null;\n", "", "суточная сходится со ставкой"),
+    ("oi < 0 || ", "", "интерес не отрицательный"),
+    (" || !Number.isInteger(next)", "", "время выплаты — целое"),
+    ("return { sym, ex, rate, day, per, oi, vol, next };", "return r as unknown as FundRow;", "на экран — только поля договора"),
+    ('r["ok"] !== true || ', "", "страница — только при ok"),
+    (' || !Number.isInteger(r["total"])', "", "всего строк — целое"),
+    ("Math.max(Math.floor(n), first)", "Math.floor(n)", "всего — не меньше первой страницы"),
+    ("Math.max(1, Math.ceil(Math.max(0, total) / size))", "Math.ceil(Math.max(0, total) / size)", "хотя бы одна страница"),
+    ("(size * Math.abs(f.rate)) / 100", "(size * f.rate) / 100", "деньги за выплату — по модулю ставки"),
+    ("(size * Math.abs(f.day)) / 100", "(size * Math.abs(f.rate)) / 100", "деньги в сутки — по суточной ставке"),
+    ("24 / (per || 1)", "24 / per", "нет выплат — не деление на ноль"),
+    ("  if (!next) return null;\n", "", "время выплаты неизвестно — нет отсчёта"),
+    ("Math.max(0, Math.floor(next - now))", "Math.floor(next - now)", "прошедшая выплата — нули, а не минус"),
+]
+PY = [
+    # Правило владельца 19.12.2026: только децентрализованные биржи.
+    ('VENUES = ("hl", "dydx", "paradex", "lighter")', 'VENUES = ("hl", "dydx", "paradex", "lighter", "okx")', "только DEX: биржи"),
+    ('HOSTS = frozenset({"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai"})',
+     'HOSTS = frozenset({"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai", "api.orderly.org"})',
+     "только DEX: адреса"),
+    ('&asset_kind=PERP"', '"', "Paradex: только бессрочные (без 10 МБ опционов)"),
+    # Сеть.
+    ("    return u.scheme in SCHEMES and u.hostname in HOSTS and not u.username and not u.password",
+     "    return u.scheme in SCHEMES and u.hostname in HOSTS", "адрес без логина и пароля"),
+    ("while len(buf) <= limit:", "while len(buf) < limit:", "ответ больше limit — не ответ"),
+    ("            return None\n    except (OSError", "            return bytes(buf)\n    except (OSError", "обрезанный ответ — не ответ"),
+    ("build_opener(urllib.request.ProxyHandler({}), ", "build_opener(", "прокси из окружения не берётся"),
+    ("    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n", "", "TLS не старше 1.2"),
+    ("    if host not in HOSTS:\n        raise OSError", "    if False:\n        raise OSError", "соединение: только HOSTS"),
+    ("        self._create_connection = _connect\n", "", "запросы — через _connect"),
+    ("    if left <= MIN_LEFT:\n        return None\n    hop", "    hop", "бюджет кончился — в сеть не идём"),
+    ('        _log(f"{host}: {type(e).__name__}: {e}")\n', "", "причина сбоя — в журнал"),
+    ('            _log(f"{host}: ответ больше {limit} байт")\n', "", "слишком большой ответ — в журнал"),
+    ('clean = "".join(c if c.isprintable() else "?" for c in msg)', "clean = msg", "журнал без управляющих знаков"),
+    ("{clean[:LOG_MAX]}", "{clean}", "строка журнала — не длиннее LOG_MAX"),
+    ("_DECODER = json.JSONDecoder(parse_float=_finite, parse_int=_short_int, parse_constant=_no_constant)",
+     "_DECODER = json.JSONDecoder()", "JSON без NaN и огромных чисел"),
+    # Числа и тикеры.
+    ("if isinstance(v, bool) or not", "if not", "True — не число"),
+    ('_NUM = re.compile(r"-?[0-9]{1,20}', '_NUM = re.compile(r"[-+]?[0-9_]{1,20}', "число строкой — без + и _"),
+    ("0 <= v <= USD_MAX", "v <= USD_MAX", "интерес и оборот не отрицательные"),
+    ('    return s if SYM.fullmatch(s) else ""', "    return s", "тикер — латиница и цифры"),
+    ('s = "BTC" if s == "XBT" else s', "s = s", "XBT — это BTC"),
+    ('(mul != "K" or raw.startswith("k"))', "True", "K в начале — только у kPEPE"),
+    ("now - 60 <= n <= now + 2 * 86400", "n > 0", "следующая выплата правдоподобна"),
+    # Строка доски.
+    ("0 < abs(rate) <= MAX_RATE", "abs(rate) <= MAX_RATE", "нулевая ставка — не перекос"),
+    ("0 < abs(rate) <= MAX_RATE", "0 < abs(rate)", "ставка больше MAX_RATE — сбой"),
+    ("1 <= per <= 24", "0 < per", "выплат в сутки — от 1 до 24"),
+    ("if known and vol < MIN_VOL and oi < MIN_OI:", "if known and vol < MIN_VOL:", "ликвидность: интерес тоже считается"),
+    ("if known and vol < MIN_VOL and oi < MIN_OI:", "if vol < MIN_VOL and oi < MIN_OI:", "ликвидность неизвестна — не отсеиваем"),
+    ('"day": rate * per * 100', '"day": rate * 24 * 100', "суточная — по шагу биржи"),
+    # Биржи.
+    ('m.get("status") != "ACTIVE"', 'm.get("status") is None', "dYdX: только действующие рынки"),
+    ('_num(m.get("openInterest")) * px,', '_num(m.get("openInterest")),', "dYdX: интерес — монеты × цена"),
+    ("        if len(out) >= ROWS_MAX:\n            break\n        if not isinstance(m, dict)", "        if not isinstance(m, dict)",
+     "строк биржи — не больше ROWS_MAX"),
+    ("per = 1440.0 / step if math.isfinite(step) and step > 0 else 3.0", "per = 3.0", "Paradex: шаг выплат из ответа"),
+    ("per = 1440.0 / step if math.isfinite(step) and step > 0 else 3.0", "per = 1440.0 / step if math.isfinite(step) and step > 0 else 24.0",
+     "Paradex: без шага — раз в восемь часов"),
+    ('r.get("exchange") != "lighter"', 'r.get("exchange") is None', "Lighter: чужие биржи их списка — мимо"),
+    ('_num(r.get("rate")) / 8', '_num(r.get("rate"))', "Lighter: ставка списка — за восемь часов"),
+    ('m.get("market_type") == "perp" and ', "", "Lighter: только бессрочные"),
+    ('        if not (math.isfinite(px) and px > 0):\n            px = _num(m.get("last_trade_price"))',
+     "        if False:\n            px = 0.0", "Lighter: нет марка — цена последней сделки"),
+    ("    if not isinstance(rates, dict):\n        return []\n", "", "Lighter: нет ставок — рынки не спрашиваем"),
+    # Опрос, доски, страницы.
+    ('        _log(f"{ex}: пусто, оставляем прошлый ответ")\n        return False',
+     '        _log(f"{ex}: пусто, оставляем прошлый ответ")', "пустой ответ прошлый не затирает"),
+    ("    finally:\n        _dl.at = 0.0\n", "", "бюджет биржи снимается после неё"),
+    ("j.join(max(0.0, end - time.monotonic()))", "j.join()", "зависшая биржа — не дольше бюджета"),
+    ('key=lambda r: (-abs(r["day"]), r["sym"])', 'key=lambda r: (-r["day"], r["sym"])', "доска — от крайней ставки по модулю"),
+    ("return {ex: rows[:PAGE] for", "return {ex: rows for", "в выгрузке — одна страница"),
+    ("        if rows:\n            full[ex]", "        if True:\n            full[ex]", "пустая доска не появляется"),
+    ("if not isinstance(ex, str) or ex not in VENUES:", "if not isinstance(ex, str):", "чужая биржа — 400"),
+    ("lim = max(1, min(LIMIT_MAX, _int(limit, PAGE)))", "lim = max(1, _int(limit, PAGE))", "страница — не больше LIMIT_MAX"),
+    ("part = rows[max(0, off):max(0, off) + lim]", "part = rows[off:off + lim]", "смещение не отрицательное"),
+    ('re.fullmatch(r"-?[0-9]{1,9}", v)', 're.fullmatch(r"-?[0-9]+", v)', "число запроса — не длиннее 9 знаков"),
+    ("        return len(_st.got)", "        return len(_st.got) + 1", "сколько бирж ответило"),
+    ("return {ex: list(rows) for ex, rows in _st.full.items()}", "return dict(_st.full)", "доски наружу — копией"),
+]
+
+
+def run(path, cmd, muts):
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    alive = []
+    try:
+        for a, b, name in muts:
+            if src.count(a) != 1:
+                sys.exit(f"мутация «{name}»: текст для замены найден {src.count(a)} раз — обновите список")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(src.replace(a, b))
+            try:
+                killed = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False).returncode != 0
+            except subprocess.TimeoutExpired:
+                killed = True
+            tag = "убита   " if killed else ("экв.    " if name in EQUIV else "ВЫЖИЛА  ")
+            print(tag + name, flush=True)
+            if not killed and name not in EQUIV:
+                alive.append(name)
+    finally:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(src)
+    return alive
+
+
+if __name__ == "__main__":
+    a1 = run(f"{ROOT}/src/lib/fund.ts", ["node", "--test", "tests/fund.test.ts", "tests/fund.props.test.ts"], TS)
+    # Сервер — тесты модуля без фаззинга: он на каждую мутацию не уложился
+    # бы в срок проверки CI; фаззинг идёт в обычных тестах.
+    a2 = run(f"{ROOT}/wt_fund.py", [sys.executable, "-m", "unittest", "tests.test_fund_api", "tests.test_fund_security",
+                                    "tests.test_fund_policy"], PY)
+    alive = a1 + a2
+    total = len(TS) + len(PY) - len(EQUIV)
+    print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")
+    sys.exit(1 if alive else 0)

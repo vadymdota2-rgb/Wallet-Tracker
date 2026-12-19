@@ -887,6 +887,7 @@ export const ru: Dict = {
   fund_longs_pay: "лонги платят",
   fund_oi: "ОИ",
   fund_shorts_pay: "шорты платят",
+  fund_src: "Ставки — открытые данные децентрализованных бирж: Hyperliquid, dYdX, Paradex, Lighter. Без монет с малым оборотом: у них ставка случайна.",
   fund_title: "Экстремальные ставки",
   fund_vol: "объём",
   fund_wait: "Собираем ставки фандинга с бирж — обычно это несколько секунд.",

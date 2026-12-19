@@ -1,0 +1,97 @@
+/*
+ * Перекосы фандинга — расчёты и проверка ответа в приложении (src/lib/fund.ts): npm test.
+ *
+ * Образец досок — tests/fixtures/fund.json: тот же договор проверяет и
+ * сервер (tests/test_fund_api.py, ContractTest).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  FUND_PAGE, FUND_VENUES, boardTotal, dayAmount, everyHours, leftParts, longsPay, pageCount, payAmount, validFundRow,
+  validPage, validRows, venueName, type FundRow,
+} from "../src/lib/fund.ts";
+
+const FX = JSON.parse(readFileSync(new URL("./fixtures/fund.json", import.meta.url), "utf8")) as {
+  now: number; fund: Record<string, FundRow[]>; fundN: Record<string, number>; page: unknown;
+};
+const ROW: FundRow = { sym: "BTC", ex: "dydx", rate: 0.01, day: 0.24, per: 24, oi: 1e7, vol: 2e7, next: 1_797_706_800 };
+
+test("только децентрализованные биржи: Hyperliquid, dYdX, Paradex, Lighter (правило владельца 19.12.2026)", () => {
+  assert.deepEqual(FUND_VENUES.map((v) => v.id), ["hl", "dydx", "paradex", "lighter"]);
+  assert.deepEqual(FUND_VENUES.map((v) => v.name), ["Hyperliquid", "dYdX", "Paradex", "Lighter"]);
+  for (const v of FUND_VENUES) assert.match(v.logo, /^\/cglogo\/markets\/images\/\d+\/small\/[\w*.-]+$/);
+  assert.equal(venueName("dydx"), "dYdX");
+  for (const gone of ["binance", "bybit", "okx", "orderly", "aster", "deribit", "coinbase"]) assert.equal(venueName(gone), "");
+});
+
+test("образец досок сервера проходит проверку целиком", () => {
+  for (const [ex, rows] of Object.entries(FX.fund)) {
+    assert.deepEqual(validRows(rows), rows, ex);
+    assert.equal(boardTotal(FX.fundN, ex, rows.length), FX.fundN[ex]);
+  }
+  const page = validPage(FX.page);
+  assert.ok(page);
+  assert.equal(page.total, 1);
+  assert.equal(page.rows.length, 1);
+});
+
+test("сломанная строка — нет строки, а не падение экрана", () => {
+  assert.deepEqual(validFundRow(ROW), ROW);
+  const bad: unknown[] = [
+    null, 5, "x", [], {},
+    { ...ROW, sym: "<b>" }, { ...ROW, sym: "btc" }, { ...ROW, sym: "A".repeat(21) }, { ...ROW, sym: "" },
+    { ...ROW, ex: "binance" }, { ...ROW, ex: "orderly" }, { ...ROW, ex: "" },
+    { ...ROW, rate: 0 }, { ...ROW, rate: 5.01, day: 5.01 * 24 }, { ...ROW, rate: Number.NaN }, { ...ROW, rate: "0.01" },
+    { ...ROW, day: 9 },                                  // суточная не сходится со ставкой
+    { ...ROW, per: 0.5 }, { ...ROW, per: 25 },
+    { ...ROW, oi: -1 }, { ...ROW, vol: 1e14 }, { ...ROW, oi: Infinity },
+    { ...ROW, next: -1 }, { ...ROW, next: 1.5 }, { ...ROW, next: null },
+  ];
+  for (const b of bad) assert.equal(validFundRow(b), null, JSON.stringify(b));
+  // Лишние поля не проходят на экран.
+  assert.deepEqual(validFundRow({ ...ROW, html: "<script>" }), ROW);
+  assert.deepEqual(validRows([ROW, null, { ...ROW, ex: "okx" }, ROW]), [ROW, ROW]);
+  assert.deepEqual(validRows("x"), []);
+  assert.deepEqual(validRows(undefined), []);
+});
+
+test("страница доски: сбой сервера — null, сломанные строки — мимо", () => {
+  assert.deepEqual(validPage({ ok: true, total: 3, rows: [ROW, { x: 1 }] }), { total: 3, rows: [ROW] });
+  for (const b of [null, { ok: false, error: "bad_venue" }, { ok: true }, { ok: true, total: -1 }, { ok: true, total: 1.5 },
+    { ok: "true", total: 1, rows: [] }, { total: 1, rows: [] }]) {
+    assert.equal(validPage(b), null, JSON.stringify(b));
+  }
+  assert.deepEqual(validPage({ ok: true, total: 0, rows: "x" }), { total: 0, rows: [] });
+});
+
+test("страницы: сколько всего — из счётчика сервера, но не меньше первой страницы", () => {
+  assert.equal(boardTotal({ dydx: 45 }, "dydx", 20), 45);
+  assert.equal(boardTotal({ dydx: 5 }, "dydx", 20), 20);
+  assert.equal(boardTotal({ dydx: "45" }, "dydx", 20), 20);
+  assert.equal(boardTotal({ dydx: -3 }, "dydx", 2), 2);
+  assert.equal(boardTotal(undefined, "dydx", 7), 7);
+  assert.equal(boardTotal({ dydx: 45.7 }, "dydx", 1), 45);
+  assert.deepEqual([0, 1, 20, 21, 40, 41].map((n) => pageCount(n)), [1, 1, 1, 2, 2, 3]);
+  assert.equal(pageCount(-5), 1);
+  assert.equal(FUND_PAGE, 20);
+});
+
+test("деньги с позиции: за выплату и в сутки, по модулю ставки", () => {
+  assert.equal(payAmount(1000, ROW), 0.1);
+  assert.equal(dayAmount(1000, ROW), 2.4);
+  const neg = { ...ROW, rate: -0.02, day: -0.06, per: 3 };
+  assert.equal(payAmount(500, neg), 0.1);
+  assert.ok(Math.abs(dayAmount(500, neg) - 0.3) < 1e-12);
+  assert.equal(payAmount(0, ROW), 0);
+  assert.equal(longsPay(ROW), true);
+  assert.equal(longsPay(neg), false);
+});
+
+test("как часто платят и сколько до выплаты", () => {
+  assert.deepEqual([24, 3, 6, 1, 0].map(everyHours), [1, 8, 4, 24, 24]);
+  assert.deepEqual(leftParts(1000 + 3 * 3600 + 5 * 60 + 7, 1000), { h: 3, m: 5, s: 7 });
+  assert.deepEqual(leftParts(1000 + 59, 1000), { h: 0, m: 0, s: 59 });
+  assert.deepEqual(leftParts(1000, 1500), { h: 0, m: 0, s: 0 });  // уже наступила
+  assert.equal(leftParts(0, 1000), null);                          // не знаем
+});

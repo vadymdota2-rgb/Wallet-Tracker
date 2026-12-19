@@ -887,6 +887,7 @@ export const fr: Dict = {
   fund_longs_pay: "les longs paient",
   fund_oi: "OI",
   fund_shorts_pay: "les shorts paient",
+  fund_src: "Les taux sont des données ouvertes de plateformes décentralisées : Hyperliquid, dYdX, Paradex, Lighter. Sans les cryptos peu échangées : leur taux est aléatoire.",
   fund_title: "Taux extrêmes",
   fund_vol: "vol",
   fund_wait: "Nous récupérons les taux de financement des plateformes — quelques secondes en général.",

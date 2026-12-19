@@ -29932,5 +29932,23 @@
     "id": "Trading otomatis",
     "ar": "التداول الآلي",
     "pl": "Autotrading"
+  },
+  "fund_src": {
+    "ru": "Ставки — открытые данные децентрализованных бирж: Hyperliquid, dYdX, Paradex, Lighter. Без монет с малым оборотом: у них ставка случайна.",
+    "en": "Rates are open data from decentralized exchanges: Hyperliquid, dYdX, Paradex, Lighter. Coins with little trading are left out: their rate is random.",
+    "uk": "Ставки — відкриті дані децентралізованих бірж: Hyperliquid, dYdX, Paradex, Lighter. Без монет із малим оборотом: у них ставка випадкова.",
+    "de": "Raten sind offene Daten dezentraler Börsen: Hyperliquid, dYdX, Paradex, Lighter. Coins mit wenig Handel fehlen: ihre Rate ist zufällig.",
+    "es": "Las tasas son datos abiertos de exchanges descentralizados: Hyperliquid, dYdX, Paradex, Lighter. Sin monedas con poco volumen: su tasa es aleatoria.",
+    "fr": "Les taux sont des données ouvertes de plateformes décentralisées : Hyperliquid, dYdX, Paradex, Lighter. Sans les cryptos peu échangées : leur taux est aléatoire.",
+    "pt": "As taxas são dados abertos de corretoras descentralizadas: Hyperliquid, dYdX, Paradex, Lighter. Sem moedas com pouco volume: a taxa delas é aleatória.",
+    "pl": "Stawki to otwarte dane zdecentralizowanych giełd: Hyperliquid, dYdX, Paradex, Lighter. Bez monet o małym obrocie: ich stawka jest przypadkowa.",
+    "tr": "Oranlar merkeziyetsiz borsaların açık verileridir: Hyperliquid, dYdX, Paradex, Lighter. Hacmi düşük coinler yok: oranları rastgeledir.",
+    "id": "Tarif adalah data terbuka bursa terdesentralisasi: Hyperliquid, dYdX, Paradex, Lighter. Tanpa koin bervolume kecil: tarifnya acak.",
+    "vi": "Mức phí là dữ liệu mở của các sàn phi tập trung: Hyperliquid, dYdX, Paradex, Lighter. Không gồm coin giao dịch ít: mức phí của chúng là ngẫu nhiên.",
+    "hi": "दरें विकेंद्रीकृत एक्सचेंजों का खुला डेटा हैं: Hyperliquid, dYdX, Paradex, Lighter. कम ट्रेडिंग वाले कॉइन नहीं दिखाए जाते: उनकी दर यादृच्छिक होती है।",
+    "ar": "المعدلات بيانات مفتوحة من منصات لامركزية: Hyperliquid وdYdX وParadex وLighter. لا نعرض العملات قليلة التداول: معدلها عشوائي.",
+    "ja": "レートは分散型取引所のオープンデータです：Hyperliquid、dYdX、Paradex、Lighter。取引の少ないコインは除外しています：レートが偶然に左右されるためです。",
+    "ko": "펀딩비는 탈중앙화 거래소의 공개 데이터입니다: Hyperliquid, dYdX, Paradex, Lighter. 거래가 적은 코인은 제외합니다: 비율이 우연에 좌우됩니다.",
+    "zh": "费率来自去中心化交易所的公开数据：Hyperliquid、dYdX、Paradex、Lighter。不含交易量小的币种：它们的费率是随机的。"
   }
 }

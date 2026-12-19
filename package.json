@@ -12,6 +12,7 @@
     "typecheck:etf": "node tools/typecheck-etf.mjs",
     "typecheck:dom": "node tools/typecheck-dom.mjs",
     "typecheck:fng": "node tools/typecheck-fng.mjs",
+    "typecheck:fund": "node tools/typecheck-fund.mjs",
     "typecheck:liqmap": "node tools/typecheck-liqmap.mjs",
     "typecheck:markets": "node tools/typecheck-markets.mjs",
     "typecheck:screen": "node tools/typecheck-screen.mjs",

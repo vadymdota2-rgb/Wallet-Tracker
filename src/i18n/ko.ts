@@ -887,6 +887,7 @@ export const ko: Dict = {
   fund_longs_pay: "롱이 지불",
   fund_oi: "미결제",
   fund_shorts_pay: "숏이 지불",
+  fund_src: "펀딩비는 탈중앙화 거래소의 공개 데이터입니다: Hyperliquid, dYdX, Paradex, Lighter. 거래가 적은 코인은 제외합니다: 비율이 우연에 좌우됩니다.",
   fund_title: "극단적인 펀딩비",
   fund_vol: "거래대금",
   fund_wait: "거래소에서 펀딩비를 모으는 중입니다. 보통 몇 초 걸립니다.",
