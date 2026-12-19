@@ -25,6 +25,8 @@ import math
 import re
 import sqlite3
 import sys
+import threading
+import time
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -63,6 +65,52 @@ def setup(*, open_db: Callable[..., sqlite3.Connection | None],
     g["BTC_DB"] = db_path("WHALE_BTC_DB", "btc.db")
     # Тот же словарь, что был: копия на диске — под именем «btc», как раньше.
     disk_cache(_BTC, "btc")
+
+
+# Правило владельца 19.12.2026: «пересобирать доски BTC только при новом
+# блоке (и не реже раза в 10 минут)». Потоки, крупные ордера и рейтинг
+# собирались раз в минуту-две, а данные в btc.db меняются только с новым
+# блоком (~раз в 10 минут): exflow_warmer тратил 19 % ядра на одни и те же
+# ответы (проверка сервера 19.12). Окно «1 час» теперь сдвигается шагом до
+# 10 минут, а не по минуте.
+BTC_REBUILD_MAX = 600.0
+mono: Callable[[], float] = time.monotonic
+_built: dict[Any, tuple[int, float]] = {}   # ключ кэша → (последний блок, когда собран)
+_built_lock = threading.Lock()
+
+
+def _tip() -> int | None:
+    """Высота последнего записанного блока; базы нет — None."""
+    con = _btc_open()
+    if not con:
+        return None
+    try:
+        return int(con.execute("SELECT MAX(height) FROM btc_blocks").fetchone()[0] or 0)
+    except sqlite3.Error:
+        return None
+    finally:
+        con.close()
+
+
+def _on_block(key: Any, build: Callable[[], Json]) -> Callable[[], Json]:
+    """Сборка ответа key — только если с прошлой сборки записан новый блок
+    или прошло BTC_REBUILD_MAX; иначе — тот же ответ из кэша (_BTC)."""
+    def run() -> Json:
+        tip = _tip()
+        with _built_lock:
+            seen = _built.get(key)
+        hit = _BTC.get(key)
+        if tip is not None and seen is not None and seen[0] == tip and mono() - seen[1] < BTC_REBUILD_MAX \
+                and isinstance(hit, tuple) and isinstance(hit[1], dict) and hit[1].get("ok") is True:
+            return cast(Json, hit[1])
+        res = build()
+        if tip is not None and isinstance(res, dict) and res.get("ok") is True:
+            with _built_lock:
+                if len(_built) > 4096:
+                    _built.clear()
+                _built[key] = (tip, mono())
+        return res
+    return run
 
 
 BTC_ADDR_RE = re.compile(r"^(bc1[02-9ac-hj-np-z]{6,87}|[13][1-9A-HJ-NP-Za-km-z]{25,34})$")
@@ -256,7 +304,7 @@ def _btc_flow_build() -> Json:
 
 
 def btc_flow() -> Json:
-    return cached_bg(_BTC, "flow", BTC_TTL, _btc_flow_build)
+    return cached_bg(_BTC, "flow", BTC_TTL, _on_block("flow", _btc_flow_build))
 
 
 def _btc_big_build(win: str, side: str, min_btc: float, ex: str = "") -> Json:
@@ -388,8 +436,8 @@ def btc_big(win: str, side: str, min_btc: float, ex: str = "") -> Json:
     ex = (ex or "").strip()[:40]
     if ex and ex not in _btc_ex_names():
         ex = ""
-    return cached_bg(_BTC, ("big", win, side, min_btc, ex), btc_big_ttl(win),
-                     lambda: _btc_big_build(win, side, min_btc, ex))
+    key = ("big", win, side, min_btc, ex)
+    return cached_bg(_BTC, key, btc_big_ttl(win), _on_block(key, lambda: _btc_big_build(win, side, min_btc, ex)))
 
 
 def _btc_book(moves: list[tuple[int, int, int, int, str]], px: float) -> Json | None:
@@ -568,20 +616,22 @@ def btc_rank_ttl(days: int) -> float:
 def warm_jobs() -> list[tuple[dict[Any, Any], Any, float, Callable[[], Json]]]:
     """Что exflow_warmer в whale_api собирает заранее и по кругу: поток бирж
     и рейтинг за все окна — запрос из приложения не ждёт сборки."""
-    jobs: list[tuple[dict[Any, Any], Any, float, Callable[[], Json]]] = [(_BTC, "flow", BTC_TTL, _btc_flow_build)]
-    jobs += [(_BTC, ("rank", d), btc_rank_ttl(d), functools.partial(_btc_rank_build, d)) for d in BTC_RANK_DAYS]
+    jobs: list[tuple[dict[Any, Any], Any, float, Callable[[], Json]]] = [
+        (_BTC, "flow", BTC_TTL, _on_block("flow", _btc_flow_build))]
+    jobs += [(_BTC, ("rank", d), btc_rank_ttl(d), _on_block(("rank", d), functools.partial(_btc_rank_build, d)))
+             for d in BTC_RANK_DAYS]
     # Крупные ордера — каждое окно и сторона с порогом по умолчанию: первый
     # взгляд на вкладку не ждёт сборки (раньше окно «30 дней» не успевало, и
     # экран писал «пока пусто»). Пороги выше и фильтр биржи — по запросу.
     jobs += [(_BTC, ("big", w, side, BTC_BIG_MIN[0], ""), btc_big_ttl(w),
-              functools.partial(_btc_big_build, w, side, BTC_BIG_MIN[0], ""))
+              _on_block(("big", w, side, BTC_BIG_MIN[0], ""), functools.partial(_btc_big_build, w, side, BTC_BIG_MIN[0], "")))
              for w in BIG_WINDOWS for side in ("buy", "sell")]
     return jobs
 
 
 def btc_rank(days: int) -> Json:
     days = days if days in BTC_RANK_DAYS else 30
-    return cached_bg(_BTC, ("rank", days), btc_rank_ttl(days), lambda: _btc_rank_build(days))
+    return cached_bg(_BTC, ("rank", days), btc_rank_ttl(days), _on_block(("rank", days), lambda: _btc_rank_build(days)))
 
 
 def _btc_wallet_build(addr: str) -> Json:

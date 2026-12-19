@@ -166,5 +166,112 @@ class BtcStaleTest(unittest.TestCase):
         self.assertEqual((row["btc"], row["n"], row["px"]), (2.0, 2, 80_000.0))
 
 
+class OnBlockTest(unittest.TestCase):
+    """Правило владельца 19.12.2026: «пересобирать доски BTC только при новом
+    блоке (и не реже раза в 10 минут)»."""
+
+    def setUp(self):
+        fd, self.db = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        con = sqlite3.connect(self.db)
+        con.executescript(SCHEMA)
+        con.execute("INSERT INTO btc_blocks(height, hash, ts) VALUES(100, 'a', ?)", (NOW,))
+        con.commit()
+        con.close()
+        self.t = 1000.0
+        for p in (mock.patch.object(btc, "BTC_DB", self.db), mock.patch.object(btc, "mono", lambda: self.t)):
+            p.start()
+            self.addCleanup(p.stop)
+        for d in (btc._BTC, btc._built):
+            d.clear()
+            self.addCleanup(d.clear)
+        self.calls = 0
+
+    def tearDown(self):
+        os.unlink(self.db)
+
+    def build(self):
+        self.calls += 1
+        return {"ok": True, "n": self.calls}
+
+    def ask(self, key="flow"):
+        """Как cached_bg: собранное кладётся в _BTC под тем же ключом."""
+        got = btc._on_block(key, self.build)()
+        btc._BTC[key] = (self.t, got)
+        return got
+
+    def block(self, h):
+        con = sqlite3.connect(self.db)
+        con.execute("INSERT INTO btc_blocks(height, hash, ts) VALUES(?, 'b', ?)", (h, NOW))
+        con.commit()
+        con.close()
+
+    def test_same_block_is_not_rebuilt(self):
+        self.assertEqual(self.ask()["n"], 1)
+        self.t += 60
+        self.assertEqual(self.ask()["n"], 1)
+        self.t += 500
+        self.assertEqual((self.ask()["n"], self.calls), (1, 1))
+
+    def test_new_block_rebuilds(self):
+        self.ask()
+        self.block(101)
+        self.t += 30
+        self.assertEqual(self.ask()["n"], 2)
+
+    def test_ten_minutes_rebuild_without_a_block(self):
+        self.ask()
+        self.t += btc.BTC_REBUILD_MAX - 1
+        self.assertEqual(self.ask()["n"], 1)
+        self.t += 1
+        self.assertEqual(self.ask()["n"], 2)
+
+    def test_keys_are_separate(self):
+        self.ask("flow")
+        self.assertEqual(self.ask(("rank", 30))["n"], 2)
+
+    def test_failed_build_is_not_remembered(self):
+        bad = btc._on_block("flow", lambda: {"ok": False, "error": "db"})
+        self.assertEqual(bad(), {"ok": False, "error": "db"})
+        self.assertNotIn("flow", btc._built)
+        self.assertEqual(self.ask()["n"], 1)
+
+    def test_answer_from_cache_must_be_good(self):
+        self.ask()
+        btc._BTC["flow"] = (self.t, {"ok": False})
+        self.assertEqual(self.ask()["n"], 2)
+
+    def test_no_base_builds_every_time(self):
+        os.unlink(self.db)
+        open(self.db, "w").close()
+        self.ask()
+        self.ask()
+        self.assertEqual(self.calls, 2)
+
+    def test_warm_jobs_and_requests_go_through_it(self):
+        n = 0
+
+        def counted(*_a, **_k):
+            nonlocal n
+            n += 1
+            return {"ok": True}
+
+        with mock.patch.object(btc, "_btc_flow_build", counted), mock.patch.object(btc, "_btc_big_build", counted), \
+                mock.patch.object(btc, "_btc_rank_build", counted):
+            jobs = btc.warm_jobs()
+            for _store, key, _ttl, build in jobs:
+                btc._BTC[key] = (self.t, build())
+            first = n
+            for _store, key, _ttl, build in jobs:
+                btc._BTC[key] = (self.t, build())
+            self.assertEqual((first, n), (len(jobs), len(jobs)))
+            # Запрос из приложения — тот же порядок: кэш протух, блок тот же — без сборки.
+            with mock.patch.object(btc, "cached_bg", lambda _s, _k, _t, b: b()):
+                btc.btc_flow()
+                btc.btc_big("24h", "buy", 0.2)
+                btc.btc_rank(30)
+            self.assertEqual(n, len(jobs))
+
+
 if __name__ == "__main__":
     unittest.main()

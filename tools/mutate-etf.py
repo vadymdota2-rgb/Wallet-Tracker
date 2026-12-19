@@ -425,6 +425,20 @@ AP = [
 
 # Биткоин-часть сервера (wt_btc.py): потоки бирж, крупные ордера, рейтинг, кошелёк.
 BT = [
+    # Правило владельца 19.12.2026: доски BTC — только при новом блоке, не реже раза в 10 минут.
+    ("if tip is not None and seen is not None and seen[0] == tip and mono()",
+     "if tip is not None and seen is not None and mono()", "доски BTC: новый блок — пересборка"),
+    ("and seen[0] == tip and mono() - seen[1] < BTC_REBUILD_MAX", "and seen[0] == tip", "доски BTC: не реже раза в 10 минут"),
+    ("        if tip is not None and seen is not None and seen[0]", "        if False and seen is not None and seen[0]",
+     "доски BTC: тот же блок — без пересборки"),
+    ("and isinstance(hit, tuple) and isinstance(hit[1], dict) and hit[1].get(\"ok\") is True:",
+     "and isinstance(hit, tuple):", "доски BTC: из кэша — только годный ответ"),
+    ("        if tip is not None and isinstance(res, dict) and res.get(\"ok\") is True:",
+     "        if tip is not None:", "доски BTC: неудачная сборка не запоминается"),
+    ('(_BTC, "flow", BTC_TTL, _on_block("flow", _btc_flow_build))]', '(_BTC, "flow", BTC_TTL, _btc_flow_build)]',
+     "доски BTC: прогрев потоков — тоже по блоку"),
+    ('return cached_bg(_BTC, "flow", BTC_TTL, _on_block("flow", _btc_flow_build))',
+     'return cached_bg(_BTC, "flow", BTC_TTL, _btc_flow_build)', "доски BTC: запрос потоков — тоже по блоку"),
     # Чистка досок.
     ('parts = ["NOT EXISTS (SELECT 1 FROM btc_labels l WHERE l.address = m.wallet)"]', "parts = [\"1\"]", "адрес биржи — не трейдер"),
     ("s.txs >= {BTC_SERVICE_TXS})", "s.txs > {BTC_SERVICE_TXS})", "сервис — от тысячи транзакций"),

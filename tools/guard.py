@@ -1661,10 +1661,14 @@ say("логотипы BSC: поиск по адресу на сервере, р�
 # последний ответ из памяти или с устройства и тихо подменяет свежим.
 _apits = read(f"{APP}/src/lib/api.ts")
 say("потоки бирж и рейтинг BTC кэшируются: сервер в фоне, приложение — память и устройство",
-    'cached_bg(_BTC, "flow", BTC_TTL, _btc_flow_build)' in btcpy
+    'cached_bg(_BTC, "flow", BTC_TTL, _on_block("flow", _btc_flow_build))' in btcpy
     and 'cached_bg(_BSCX, "flow", BTC_TTL, _bscx_flow_build)' in api
-    and 'cached_bg(_BTC, ("rank", days), btc_rank_ttl(days)' in btcpy
-    and 'cached_bg(_BTC, ("big", win, side, min_btc, ex)' in btcpy
+    and 'cached_bg(_BTC, ("rank", days), btc_rank_ttl(days), _on_block(("rank", days),' in btcpy
+    and 'key = ("big", win, side, min_btc, ex)' in btcpy
+    and 'cached_bg(_BTC, key, btc_big_ttl(win), _on_block(key,' in btcpy
+    # Правило владельца 19.12.2026: доски BTC — только при новом блоке, не реже раза в 10 минут.
+    and "BTC_REBUILD_MAX = 600.0" in btcpy
+    and "seen[0] == tip and mono() - seen[1] < BTC_REBUILD_MAX" in btcpy
     and 'threading.Thread(target=exflow_warmer, daemon=True, name="exflow").start()' in api
     and 'bad = isinstance(val, dict) and val.get("ok") is False' in pybody(api, "def cached_bg(")
     and 'export const fetchBtcRank = (win: string) => exGet<BtcRankReply>' in _apits
