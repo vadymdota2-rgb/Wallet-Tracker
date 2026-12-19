@@ -42,9 +42,10 @@ test("сломанная строка — нет строки, а не паде�
     null, 5, "x", [], {},
     { ...ROW, sym: "<b>" }, { ...ROW, sym: "btc" }, { ...ROW, sym: "A".repeat(21) }, { ...ROW, sym: "" },
     { ...ROW, ex: "binance" }, { ...ROW, ex: "orderly" }, { ...ROW, ex: "" },
-    { ...ROW, rate: 0 }, { ...ROW, rate: 5.01, day: 5.01 * 24 }, { ...ROW, rate: Number.NaN }, { ...ROW, rate: "0.01" },
+    { ...ROW, rate: 0, day: 0 }, { ...ROW, rate: 5.01, day: 5.01 * 24 }, { ...ROW, rate: Number.NaN }, { ...ROW, rate: "0.01" },
     { ...ROW, day: 9 },                                  // суточная не сходится со ставкой
-    { ...ROW, per: 0.5 }, { ...ROW, per: 25 },
+    // Суточная сходится — отказ только за число выплат.
+    { ...ROW, per: 0.5, day: 0.005 }, { ...ROW, per: 25, day: 0.25 }, { ...ROW, per: 0, day: 0 },
     { ...ROW, oi: -1 }, { ...ROW, vol: 1e14 }, { ...ROW, oi: Infinity },
     { ...ROW, next: -1 }, { ...ROW, next: 1.5 }, { ...ROW, next: null },
   ];
