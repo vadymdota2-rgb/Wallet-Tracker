@@ -139,9 +139,6 @@ export const addWallet = (addr: string, name: string) =>
 export const removeWallet = (addr: string) =>
   call<MutationResult>("/api/wallets/remove", { method: "POST", body: { addr }, reason: true });
 
-export const setPrimary = (addr: string) =>
-  call<MutationResult>("/api/wallets/primary", { method: "POST", body: { addr }, reason: true });
-
 export const renameWallet = (addr: string, name: string) =>
   call<MutationResult>("/api/wallets/rename", { method: "POST", body: { addr, name }, reason: true });
 

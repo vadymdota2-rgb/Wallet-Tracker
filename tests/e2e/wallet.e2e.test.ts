@@ -294,6 +294,29 @@ test("биткоин: запас, выводы и заводы на биржи, 
   await ctx.close();
 });
 
+// Владелец 19.12: «в моих кошельках, если добавляю кошелёк BTC, то, заходя в
+// него, нет кнопки удалить» — у биткоина свой экран, и действий там не было.
+test("биткоин в списке: переименовать и удалить — как у остальных; «сделать основным» нет", async () => {
+  const { ctx, page, errors } = await open({ wallet: "Биткоин-кит" });
+  await page.locator(".wd-meter").first().waitFor();
+  const sent: string[] = [];
+  await ctx.route(`${base}/api/wallets/remove`, (r) => {
+    sent.push(r.request().postData() ?? "");
+    return r.fulfill({ contentType: "application/json", body: '{"ok":true}' });
+  });
+  const acts = page.locator(".stack-actions", { hasText: "Да, удалить" });
+  assert.equal(await acts.count(), 1);
+  // Владелец 19.12: «функция сделать основным давно не нужна».
+  assert.ok(!(await acts.innerText()).includes("основным"));
+  assert.ok((await acts.innerText()).includes("Переименовать кошелёк"));
+  await acts.getByText("Да, удалить").click();
+  await page.getByText("Кошелёк удалён").waitFor();
+  assert.equal(sent.length, 1);
+  assert.equal(JSON.parse(sent[0]!).addr, BTC);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("снимок кошелька", async () => {
   const shot = process.env["WD_SHOT"];
   if (!shot) return;

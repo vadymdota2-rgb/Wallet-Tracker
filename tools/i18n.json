@@ -14021,24 +14021,6 @@
     "vi": "Trước khi ra mắt bạn sẽ nhận được",
     "zh": "发布前你将收到"
   },
-  "toast_main_wallet_set": {
-    "ar": "تم تحديث المحفظة الرئيسية",
-    "de": "Haupt-Wallet aktualisiert",
-    "en": "Main wallet updated",
-    "es": "Billetera principal actualizada",
-    "fr": "Portefeuille principal mis à jour",
-    "hi": "मुख्य वॉलेट अपडेट हुआ",
-    "id": "Dompet utama diperbarui",
-    "ja": "メインウォレットを更新しました",
-    "ko": "기본 지갑이 변경되었습니다",
-    "pl": "Główny portfel zmieniony",
-    "pt": "Carteira principal atualizada",
-    "ru": "Основной кошелёк выбран",
-    "tr": "Ana cüzdan güncellendi",
-    "uk": "Основний гаманець оновлено",
-    "vi": "Đã cập nhật ví chính",
-    "zh": "主钱包已更新"
-  },
   "toast_wallet_removed": {
     "ar": "✅ تم حذف المحفظة",
     "de": "✅ Wallet entfernt",
@@ -14578,24 +14560,6 @@
     "uk": "Збережено",
     "vi": "Đã lưu",
     "zh": "已保存"
-  },
-  "ui_set_main": {
-    "ar": "تعيين كمحفظة رئيسية",
-    "de": "Als Haupt festlegen",
-    "en": "Make main",
-    "es": "Hacer principal",
-    "fr": "Définir comme principal",
-    "hi": "मुख्य बनाएँ",
-    "id": "Jadikan utama",
-    "ja": "メインに設定",
-    "ko": "기본으로 설정",
-    "pl": "Ustaw jako główny",
-    "pt": "Tornar principal",
-    "ru": "Сделать основным",
-    "tr": "Ana cüzdan yap",
-    "uk": "Зробити основним",
-    "vi": "Đặt làm chính",
-    "zh": "设为主钱包"
   },
   "ui_show_more": {
     "ar": "عرض المزيد",

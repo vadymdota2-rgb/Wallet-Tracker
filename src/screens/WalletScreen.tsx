@@ -9,11 +9,12 @@ import { useEffect } from "react";
 import { Frame, type ScreenProps } from "./Screen";
 import { useApp } from "../store/app";
 import { useLive, walletByAddr } from "../store/live";
+import type { Wallet } from "../lib/types";
 import { boardKey, venueName, walletRank } from "../lib/rank";
 import { bare, t } from "../i18n/t";
 import { lev as levFmt, num, pct, px, shortAddr, signed, usd } from "../lib/format";
 import { holdTime } from "../lib/labels";
-import { fetchWallet, removeWallet, setPrimary, failKey } from "../lib/api";
+import { fetchWallet, removeWallet, failKey } from "../lib/api";
 import { applyWalletLive } from "../lib/prefetch";
 import { syncNow } from "../lib/sync";
 import { toast } from "../components/Toast";
@@ -25,7 +26,6 @@ import { validAccount, validFlow, validPerf } from "../lib/walletDash";
 export function WalletScreen({ arg }: ScreenProps) {
   const lang = useApp((s) => s.lang);
   const open = useApp((s) => s.open);
-  const back = useApp((s) => s.back);
   const wallets = useLive((s) => s.wallets);
   const rank = useLive((s) => s.rank);
 
@@ -221,41 +221,41 @@ export function WalletScreen({ arg }: ScreenProps) {
         </>
       ) : null}
 
-      <Card>
-        <div className="stack-actions">
-          {!w.primary ? (
-            <Action
-              kind="ghost"
-              onClick={async () => {
-                const res = await setPrimary(w.addr);
-                if (res?.ok) {
-                  toast(t(lang, "toast_main_wallet_set"));
-                  void syncNow();
-                } else toast(t(lang, failKey()), "err");
-              }}
-            >
-              {t(lang, "ui_set_main")}
-            </Action>
-          ) : null}
-          <Action kind="ghost" onClick={() => open("rename", w.addr)}>
-            {t(lang, "rename_title")}
-          </Action>
-          <Action
-            kind="danger"
-            onClick={async () => {
-              const res = await removeWallet(w.addr);
-              if (res?.ok) {
-                toast(t(lang, "toast_wallet_removed"));
-                back();
-                void syncNow();
-              } else toast(t(lang, failKey()), "err");
-            }}
-          >
-            {t(lang, "remove_yes")}
-          </Action>
-          <small className="hint">{t(lang, "remove_confirm_notice")}</small>
-        </div>
-      </Card>
+      <WalletActions w={w} />
     </Frame>
+  );
+}
+
+/**
+ * Действия с кошельком в списке человека: переименовать и удалить. Одни на все экраны кошелька — у биткоина свой экран (BtcViews), и
+ * раньше на нём этих кнопок не было вовсе: добавленный кошелёк биткоина
+ * нельзя было удалить.
+ */
+export function WalletActions({ w }: { w: Wallet }) {
+  const lang = useApp((s) => s.lang);
+  const open = useApp((s) => s.open);
+  const back = useApp((s) => s.back);
+  return (
+    <Card>
+      <div className="stack-actions">
+        <Action kind="ghost" onClick={() => open("rename", w.addr)}>
+          {t(lang, "rename_title")}
+        </Action>
+        <Action
+          kind="danger"
+          onClick={async () => {
+            const res = await removeWallet(w.addr);
+            if (res?.ok) {
+              toast(t(lang, "toast_wallet_removed"));
+              back();
+              void syncNow();
+            } else toast(t(lang, failKey()), "err");
+          }}
+        >
+          {t(lang, "remove_yes")}
+        </Action>
+        <small className="hint">{t(lang, "remove_confirm_notice")}</small>
+      </div>
+    </Card>
   );
 }

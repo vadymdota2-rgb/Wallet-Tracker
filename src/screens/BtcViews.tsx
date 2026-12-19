@@ -18,7 +18,8 @@ import { Frame } from "./Screen";
 import type { ScreenProps } from "./Screen";
 import { useApp } from "../store/app";
 import type { BigWin, BtcMin, RankWin } from "../store/app";
-import { useLive } from "../store/live";
+import { useLive, walletByAddr } from "../store/live";
+import { WalletActions } from "./WalletScreen";
 import { t, bare } from "../i18n/t";
 import { num, pct, px, shortAddr, signed, since, usd } from "../lib/format";
 import { useNow } from "../lib/tick";
@@ -500,6 +501,8 @@ export function BtcWalletScreen({ arg }: ScreenProps) {
   const lang = useApp((s) => s.lang);
   const addr = arg ?? "";
   const now = useNow();
+  // Кошелёк в списке человека — те же действия, что у остальных кошельков.
+  const mine = walletByAddr(useLive((s) => s.wallets), addr);
   const [data, setData] = useState<BtcWalletReply | null>(() => (addr ? peekBtcWallet(addr) ?? null : null));
 
   useEffect(() => {
@@ -582,6 +585,8 @@ export function BtcWalletScreen({ arg }: ScreenProps) {
           ))
         )}
       </Card>
+      {/* Внизу, как у остальных кошельков: переименовать и удалить. */}
+      {mine ? <WalletActions w={mine} /> : null}
       <p className="note dim">{bare(t(lang, "btc_rank_hint"))}</p>
     </Frame>
   );
