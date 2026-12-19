@@ -37,7 +37,7 @@ TIMES = ["2026-11-06 15:00", "2026-11-08 01:06", "2026-11-08 22:30", "2026-11-09
          "2027-01-01 00:00", "2026-12-25 12:00"]
 GOOD_HL = {"xyz": {"SP500": 7373.1, "XYZ100": 26925.0, "GOLD": 4066.2, "CL": 90.2, "EUR": 1.1157, "JPY": 158.36,
                    "GBP": 1.3349, "SILVER": 52.0, "DXY": 97.15},
-           "para": {"10Y": 4.875, "BTCD": 60.4}, "mkts": {"BVIV": 42.4}}
+           "para": {"10Y": 4.875, "BTCD": 60.4}, "mkts": {"BVIV": 42.4}, "main": {"PAXG": 4060.1, "BTC": 1e5}}
 ECB_DAY = {"EUR": 0.8957, "JPY": 158.33, "GBP": 0.7471, "CAD": 1.4066, "SEK": 9.8755, "CHF": 0.8189}
 
 
@@ -69,7 +69,7 @@ def hl(r: random.Random, dex: str) -> object:
         names.append(r.choice(["<b>", "A" * 300, "SP500\n", "ПРИВЕТ", ""]))
     uni, ctx = [], []
     for n in names:
-        uni.append({"name": f"{dex}:{n}", **({"isDelisted": r.choice([True, 1, "x"])} if r.random() < 0.08 else {})}
+        uni.append({"name": n if dex == "main" else f"{dex}:{n}", **({"isDelisted": r.choice([True, 1, "x"])} if r.random() < 0.08 else {})}
                    if r.random() > 0.03 else junk(r))
         base = GOOD_HL[dex].get(n, 1.0)
         ctx.append({"markPx": num(r, base), "prevDayPx": num(r, base)} if r.random() > 0.03 else junk(r))
@@ -115,18 +115,9 @@ def mcap(r: random.Random) -> object:
             "usdt": num(r, 4.1), "cap": [num(r, 3.4e12), num(r, 3.3e12)] if r.random() > 0.05 else junk(r)}
 
 
-def aster(r: random.Random, t: int) -> object:
-    if r.random() < 0.05:
-        return junk(r)
-    rows = [{"symbol": sym, "lastPrice": num(r, v), "openPrice": num(r, v)} if r.random() > 0.03 else junk(r)
-            for sym, v in (("XAUUSDT", 4072.0), ("CLUSDT", 90.6), ("SPXUSDT", 0.35), ("BTCUSDT", 1e5))]
-    return {"at": t - r.choice([0, 300, 1700, 1900, -120, 86400]) if r.random() > 0.03 else junk(r),
-            "rows": rows if r.random() > 0.03 else junk(r)}
-
-
 def parts(r: random.Random, t: int) -> dict:
     out = {"xyz": hl(r, "xyz"), "para": hl(r, "para"), "mkts": hl(r, "mkts"), "ecb": ecb(r, t), "mcap": mcap(r),
-           "aster": aster(r, t),
+           "main": hl(r, "main"),
            "fx": {c: candles(r, t, v) for c, v in (("EUR", 1.1157), ("JPY", 158.36), ("GBP", 1.3349))}
            if r.random() > 0.05 else junk(r)}
     for k in list(out):

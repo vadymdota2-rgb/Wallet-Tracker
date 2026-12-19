@@ -46,10 +46,8 @@ DAY0 = NOW - NOW % 86400  # начало воскресенья UTC
 # История доминации по дням (модуль доминации): [день, капитализация, доля BTC, доля ETH].
 MCAP_HIST = [[DAY0 - (5 - i) * 86400, 3.3e12, 60.0 + i / 10, 12.0] for i in range(5)]
 MCAP = {"ok": True, "btc": [60.44, 60.35], "usdt": 4.1, "cap": [3.4e12, 3.3e12], "hist": MCAP_HIST}
-# Запас золота и нефти — ответ Aster ticker/24hr, который берёт модуль фандинга.
-ASTER = {"at": NOW - 300, "rows": [{"symbol": "BTCUSDT", "lastPrice": "100000", "openPrice": "99000"},
-                                   {"symbol": "XAUUSDT", "lastPrice": "4072.07", "openPrice": "4081.61"},
-                                   {"symbol": "CLUSDT", "lastPrice": "90.62", "openPrice": "90.02"}]}
+# Основная площадка Hyperliquid (без приставки) — запасное золото PAXG.
+MAIN = hl({"BTC": (100000, 99000), "PAXG": (4060.1, 4070.3), "OLDX": (5, 5)}, delisted=("OLDX",))
 ECB = {"rates": {"2026-11-05": {"EUR": 0.89095, "JPY": 158.46, "GBP": 0.74299, "CAD": 1.3966, "SEK": 9.7866, "CHF": 0.81789},
                  "2026-11-06": {"EUR": 0.89566, "JPY": 158.33, "GBP": 0.74711, "CAD": 1.4066, "SEK": 9.8755, "CHF": 0.8189}}}
 # NOW — воскресенье 01:06 UTC: валютный рынок закрыт. Закрытия (17:00 по
@@ -83,7 +81,7 @@ def d1(k: str, n: int = 32) -> list:
 
 
 D1C = {k: d1(k) for k in mk.D1}
-PARTS = {"xyz": XYZ, "para": PARA, "mkts": MKTS, "fx": FX, "ecb": ECB, "d1": D1C, "mcap": MCAP, "aster": ASTER}
+PARTS = {"xyz": XYZ, "para": PARA, "mkts": MKTS, "fx": FX, "ecb": ECB, "d1": D1C, "mcap": MCAP, "main": MAIN}
 
 
 def want_dxy(day: str, eur: float, jpy: float, gbp: float) -> float:
@@ -118,33 +116,29 @@ class ComputeTest(unittest.TestCase):
         self.assertAlmostEqual(sum(abs(w) for _, w in mk.DXY_W), 1.0, places=9)
 
 
-    def test_aster_is_only_a_backup_for_gold_and_oil(self):
-        # Hyperliquid дал золото и нефть — берём его, Aster не смотрим.
+    def test_paxg_is_only_a_backup_for_gold(self):
+        # Правило владельца 19.12.2026: запасное золото — не Aster, а PAXG
+        # основной площадки Hyperliquid; запасной нефти нет.
+        # trade.xyz дал золото и нефть — берём его, PAXG не смотрим.
         got = items(mk.compute(PARTS, NOW))
         self.assertEqual((got["GOLD"], got["OIL"]), ((4066.2, 4079.9), (90.205, 89.617)))
-        # Hyperliquid молчит — золото и нефть с Aster (цена и открытие суток).
+        # trade.xyz молчит — золото с PAXG, нефти нет (чужую цену не ставим).
         got = items(mk.compute({**PARTS, "xyz": None}, NOW))
-        self.assertEqual((got["GOLD"], got["OIL"]), ((4072.07, 4081.61), (90.62, 90.02)))
-        self.assertNotIn("SP500", got)  # остальное Aster не заменяет
-        # Снятое с торгов на Hyperliquid — тоже с Aster.
+        self.assertEqual(got["GOLD"], (4060.1, 4070.3))
+        self.assertNotIn("OIL", got)
+        self.assertNotIn("SP500", got)  # остальное PAXG не заменяет
+        # Снятое с торгов золото trade.xyz — тоже PAXG.
         xyz = hl(XYZ_M, delisted=("DXY", "VIX", "GOLD"))
-        self.assertEqual(items(mk.compute({**PARTS, "xyz": xyz}, NOW))["GOLD"], (4072.07, 4081.61))
-        # Неправдоподобная цена Hyperliquid (втрое за сутки) уступает Aster;
-        # неправдоподобный Aster — не замена, пункта нет.
-        xyz = hl({**XYZ_M, "xyz:GOLD": (12000, 4000), "xyz:CL": (90.2, 30.1)}, delisted=("DXY", "VIX"))
-        got = items(mk.compute({**PARTS, "xyz": xyz}, NOW))
-        self.assertEqual((got["GOLD"], got["OIL"]), ((4072.07, 4081.61), (90.62, 90.02)))
-        wild = {**ASTER, "rows": [{"symbol": "XAUUSDT", "lastPrice": "12000", "openPrice": "4000"}]}
-        self.assertNotIn("GOLD", items(mk.compute({**PARTS, "xyz": xyz, "aster": wild}, NOW)))
-        # Ответ Aster старше получаса, из будущего, кривой — мимо.
-        for bad in ({**ASTER, "at": NOW - mk.ASTER_AGE - 1}, {**ASTER, "at": NOW + 3600}, {**ASTER, "rows": "x"},
-                    {"rows": ASTER["rows"]}, [ASTER], None, "x"):
-            self.assertEqual(mk.aster_markets(bad, NOW), {}, bad)
-        self.assertEqual(set(mk.aster_markets({**ASTER, "at": NOW - mk.ASTER_AGE}, NOW)), {"GOLD", "OIL"})
-        # Повтор рынка — первый; чужие рынки и битые цены — мимо.
-        rows = [{"symbol": "XAUUSDT", "lastPrice": "x", "openPrice": "1"}, {"symbol": "XAUUSDT", "lastPrice": "4000", "openPrice": "4010"},
-                {"symbol": "XAUUSDT", "lastPrice": "1", "openPrice": "1"}, {"symbol": "SPXUSDT", "lastPrice": "0.35", "openPrice": "0.36"}]
-        self.assertEqual(mk.aster_markets({"at": NOW, "rows": rows}, NOW), {"GOLD": (4000.0, 4010.0)})
+        self.assertEqual(items(mk.compute({**PARTS, "xyz": xyz}, NOW))["GOLD"], (4060.1, 4070.3))
+        # Неправдоподобное золото trade.xyz (втрое за сутки) уступает PAXG;
+        # неправдоподобный или снятый с торгов PAXG — не замена, пункта нет.
+        xyz = hl({**XYZ_M, "xyz:GOLD": (12000, 4000)}, delisted=("DXY", "VIX"))
+        self.assertEqual(items(mk.compute({**PARTS, "xyz": xyz}, NOW))["GOLD"], (4060.1, 4070.3))
+        self.assertNotIn("GOLD", items(mk.compute({**PARTS, "xyz": xyz, "main": hl({"PAXG": (12000, 4000)})}, NOW)))
+        self.assertNotIn("GOLD", items(mk.compute({**PARTS, "xyz": xyz, "main": hl({"PAXG": (4060.1, 4070.3)},
+                                                                                    delisted=("PAXG",))}, NOW)))
+        # Запас — только золото и только PAXG.
+        self.assertEqual(mk.BACKUP, {"GOLD": ("main", "PAXG")})
 
     def test_usdt_dominance_yesterday_by_market_cap(self):
         # Вчерашней доли USDT CoinMarketCap не отдаёт: та же капитализация USDT
@@ -237,7 +231,7 @@ class ComputeTest(unittest.TestCase):
         para = hl({"para:10Y": (487.5, 487.77)})
         self.assertNotIn("US10Y", items(mk.compute({**PARTS, "para": para}, NOW)))
         xyz = hl({**XYZ_M, "xyz:CL": (90.2, 30.1)}, delisted=("DXY", "VIX"))
-        self.assertNotIn("OIL", items(mk.compute({**PARTS, "xyz": xyz, "aster": None}, NOW)))
+        self.assertNotIn("OIL", items(mk.compute({**PARTS, "xyz": xyz}, NOW)))
 
     def test_delisted_markets_are_not_taken(self):
         got = items(mk.compute(PARTS, NOW))
@@ -246,8 +240,8 @@ class ComputeTest(unittest.TestCase):
         self.assertNotIn("SILVER", got)  # не из набора
 
     def test_one_silent_source_drops_only_its_items(self):
-        cases = {"ecb": {"DXY"}, "fx": {"DXY"}, "para": {"US10Y"}, "xyz": {"SP500", "XYZ100"},  # золото и нефть — с Aster
-                 "mkts": {"BVIV"}, "mcap": {"BTCD", "USDTD"}, "aster": set()}
+        cases = {"ecb": {"DXY"}, "fx": {"DXY"}, "para": {"US10Y"}, "xyz": {"SP500", "XYZ100", "OIL"},  # золото — PAXG
+                 "mkts": {"BVIV"}, "mcap": {"BTCD", "USDTD"}, "main": set()}
         for name, gone in cases.items():
             self.assertEqual(set(items(mk.compute({**PARTS, name: None}, NOW))), set(mk.KEYS) - gone, name)
         self.assertEqual(mk.compute({}, NOW), {"ok": False, "error": "no_data"})
@@ -428,10 +422,10 @@ class CacheTest(unittest.TestCase):
                                  "markets: ответа нет: ни одного пункта",
                                  "markets: ответ снова есть"])
         self.assertNotIn("SECRET", err.getvalue())
-        # Ответил по делу: модуль доминации — не своим «нет данных», Aster — не пустотой.
+        # Ответил по делу: модуль доминации — не своим «нет данных», площадка — не пустотой.
         self.assertFalse(mk._answered("mcap", {"ok": False, "error": "no_key"}))
         self.assertTrue(mk._answered("mcap", PARTS["mcap"]))
-        self.assertFalse(mk._answered("aster", None))
+        self.assertFalse(mk._answered("main", None))
         self.assertFalse(mk._answered("xyz", [{"universe": []}, []]))
 
     def test_journal_line_is_one_clean_short_line(self):
@@ -761,7 +755,8 @@ class CacheTest(unittest.TestCase):
             mk._st.tried.clear()
             mk.set_sources({**{n: src(n) for n in PARTS}, "ecb": lambda: {"rates": "x"}, "fx": lambda: {"EUR": [1, {"t": "x", "c": "1"}], "JPY": [{"t": T}], "GBP": "x"},
                             "d1": lambda: {"SP500": [{"t": T, "o": "1", "h": "0.5", "l": "1", "c": "1"}], "GOLD": "x"},
-                            "xyz": lambda: [{"universe": []}, []], "para": lambda: "x", "mkts": lambda: None})
+                            "xyz": lambda: [{"universe": []}, []], "para": lambda: "x", "mkts": lambda: None,
+                            "main": lambda: [{"universe": [{"name": "PAXG", "isDelisted": True}]}, [{"markPx": "1", "prevDayPx": "1"}]]})
             mk.build()
             self.assertEqual(mk._st.slow, {})
             # Свечи без одной из валют — тоже не запоминаются (а с ней — да).
@@ -778,7 +773,7 @@ class CacheTest(unittest.TestCase):
         # 10 минут, свечи — только когда в памяти нет нужного закрытия.
         calls: list = []
         mk.set_sources({name: (lambda v=v, n=name: calls.append(n) or v) for name, v in PARTS.items()})
-        hl_names = {"xyz", "para", "mkts", "fx", "d1"}
+        hl_names = {"xyz", "para", "mkts", "main", "fx", "d1"}
         t, mono = [NOW], [1000.0]
         with mock.patch.object(mk, "_now", side_effect=lambda: t[0]), \
              mock.patch.object(mk.time, "monotonic", side_effect=lambda: mono[0]):
@@ -789,12 +784,12 @@ class CacheTest(unittest.TestCase):
         asked = [c for c in calls if c in hl_names]
         self.assertEqual(asked.count("fx"), 1)  # выходные: закрытия пятницы и четверга уже в памяти
         self.assertEqual(asked.count("d1"), 1)  # дневные свечи — раз в сутки
-        for dex in ("xyz", "para", "mkts"):
+        for dex in ("xyz", "para", "mkts", "main"):
             self.assertEqual(asked.count(dex), 6, dex)  # раз в 10 минут
         self.assertEqual(mk.SLOW["xyz"][0], 600.0)
-        # Вес запросов Hyperliquid в минуту — около 0,5 % от 1200 (свечи валют
+        # Вес запросов Hyperliquid в минуту — около 0,7 % от 1200 (свечи валют
         # и дневные свечи — раз в сутки: 3 × 33 и 6 × 21).
-        self.assertLessEqual((3 * 6 * 20 + 3 * 33 + 6 * 21) / 60, 10)
+        self.assertLessEqual((4 * 6 * 20 + 3 * 33 + 6 * 21) / 60, 12)
 
     def test_daily_candles_asked_once_a_day_and_not_hammered_on_failure(self):
         # Дневные свечи — раз в сутки UTC; не ответили — снова не раньше чем

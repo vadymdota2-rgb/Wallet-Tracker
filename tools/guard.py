@@ -1997,7 +1997,7 @@ say("рынки в меню — права: без Deribit (их данные и
     and "ICE" in _i18n.get("mk_dxy_hint", {}).get("ru", "") and "tradingview" not in _mk_api.lower()
     and "Volmex" in _i18n.get("mk_bviv_hint", {}).get("ru", "") and "openExternal(CMC_URL)" in _mk_tsx and "Nasdaq-100" in _i18n.get("mk_xyz_hint", {}).get("ru", "")
     and 'className="mk-i" aria-expanded={open}' in _mk_tsx and "tradingview" not in _mk_tsx.lower())
-say("рынки в меню на уровне халвинга: свой модуль (сервер, проверка ответа без импортов, вид, свои стили), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», безопасность, правила кода и права, браузер (16 языков, арабский, крупный шрифт, контраст), мутации и строгий TS — в CI; бюджет Hyperliquid почти не тратится: цены площадок — раз в 10 минут на всех (~0,5 % лимита), золото и нефть в запасе — с Aster из ответа фандинга, без своих запросов, свечи — только после нового закрытия, ЕЦБ — раз в час; источник молчит — прошлый годный ответ; крупный шрифт — сетка перестраивается, контраст текста не ниже 4,5:1",
+say("рынки в меню на уровне халвинга: свой модуль (сервер, проверка ответа без импортов, вид, свои стили), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», безопасность, правила кода и права, браузер (16 языков, арабский, крупный шрифт, контраст), мутации и строгий TS — в CI; бюджет Hyperliquid почти не тратится: цены площадок — раз в 10 минут на всех (~0,5 % лимита), запасное золото — PAXG основной площадки Hyperliquid (Aster убран), запасной нефти нет, свечи — только после нового закрытия, ЕЦБ — раз в час; источник молчит — прошлый годный ответ; крупный шрифт — сетка перестраивается, контраст текста не ниже 4,5:1",
     all(os.path.isfile(f"{APP}/tests/{f}") for f in ("markets.test.ts", "markets.props.test.ts", "e2e/markets.e2e.test.ts",
         "test_markets.py", "test_markets_fuzz.py", "test_markets_security.py", "test_markets_policy.py"))
     and os.path.isfile(f"{APP}/tools/mutate-markets.py") and "python tools/mutate-markets.py" in read(f"{APP}/.github/workflows/tests.yml")
@@ -2006,9 +2006,9 @@ say("рынки в меню на уровне халвинга: свой мод�
     and '"typecheck:markets": "node tools/typecheck-markets.mjs"' in read(f"{APP}/package.json")
     and 'import "./Markets.css";' in _mk_tsx and ".mk-" not in read(f"{APP}/src/styles/app.css")
     and not re.search(r"^\s*import\b", read(f"{APP}/src/lib/markets.ts"), re.M)
-    and 'SLOW = {"xyz": (600.0, STALE_MAX), "para": (600.0, STALE_MAX), "mkts": (600.0, STALE_MAX),' in read(f"{APP}/wt_markets.py")
-    and 'ASTER = {"GOLD": "XAUUSDT", "OIL": "CLUSDT"}' in read(f"{APP}/wt_markets.py") and "_ASTER_TICK = (now(), tick)" in api
-    and "asterdex" not in _mk_api
+    and 'SLOW = {"xyz": (600.0, STALE_MAX), "para": (600.0, STALE_MAX), "mkts": (600.0, STALE_MAX), "main": (600.0, STALE_MAX),' in read(f"{APP}/wt_markets.py")
+    and 'BACKUP = {"GOLD": ("main", "PAXG")}' in read(f"{APP}/wt_markets.py") and "_ASTER_TICK" not in api
+    and "aster" not in _mk_api.lower()
     and "def fx_covers(" in read(f"{APP}/wt_markets.py") and "def test_hyperliquid_budget(self):" in read(f"{APP}/tests/test_markets.py")
     and "except (ValueError, OverflowError):" in read(f"{APP}/wt_markets.py")
     and "test_markets_fuzz.py tests/test_markets_security.py tests/test_markets_policy.py" in read(f"{APP}/.github/workflows/tests.yml"))
@@ -2027,7 +2027,7 @@ say("рынки в меню как халвинг — кэш и хранение
     and "def test_no_dead_texts_or_exports(self):" in read(f"{APP}/tests/test_markets_policy.py")
     and "### Рынки в меню" in read(f"{APP}/README.md") and "рынки в меню живут на устройстве шесть часов" in read(f"{APP}/tests/storage.test.ts"))
 say("рынки в меню — нагрузка и защита: каждый запрос к источнику — с пределом размера ответа (RESP_MAX), сборка при запуске и раз в минуту сервером, запрос человека только читает кэш; «ⓘ» — рисунок, а не знак шрифта, место под палец ≥ 24 точек; проверено на экранах от 280 точек до компьютера",
-    api.count("max_bytes=wt_markets.RESP_MAX") == 6 and "def read_capped(" in api
+    api.count("max_bytes=wt_markets.RESP_MAX") == 7 and "def read_capped(" in api
     and "    markets_refresh()\n" in api.split("def warmup() -> None:")[1].split("\ndef ")[0]
     and '        ("markets", lambda: markets_refresh()),\n' in api.split("def _cache_modules() -> tuple:")[1].split("\ndef ")[0]
     and "def test_people_only_read_the_cache(" in read(f"{APP}/tests/test_markets.py")

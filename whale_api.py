@@ -8167,18 +8167,14 @@ def fund_kucoin() -> list:
 
 # Последний ответ Aster ticker/24hr (время, строки): его берут рынки в меню
 # как запасной источник золота и нефти (wt_markets.ASTER) — без своих запросов.
-_ASTER_TICK: tuple[int, list] | None = None
 
 
 def fund_aster() -> list:
     """Aster: порядок тот же, что у Binance, — её API построен по образцу."""
-    global _ASTER_TICK
     prem = get_json("https://fapi.asterdex.com/fapi/v1/premiumIndex", timeout=20.0)
     if not isinstance(prem, list):
         return []
     tick = get_json("https://fapi.asterdex.com/fapi/v1/ticker/24hr", timeout=20.0)
-    if isinstance(tick, list):
-        _ASTER_TICK = (now(), tick)  # запас золота и нефти для рынков в меню — без своего запроса
     vols: dict[str, float] = {}
     for it in (tick if isinstance(tick, list) else []):
         if isinstance(it, dict):
@@ -15522,21 +15518,16 @@ def _mkt_ecb():
     return get_json(f"https://api.frankfurter.dev/v1/{start}..?base=USD&symbols={cur}", 15, max_bytes=wt_markets.RESP_MAX)
 
 
-def _mkt_aster():
-    """Запас золота и нефти — последний ответ Aster модуля фандинга, без запроса."""
-    tick = _ASTER_TICK  # один раз: фандинг может заменить его в другом потоке
-    return {"at": tick[0], "rows": tick[1]} if tick else None
-
-
 wt_markets.set_sources({
     "xyz": lambda: hl_post({"type": "metaAndAssetCtxs", "dex": "xyz"}, 15, max_bytes=wt_markets.RESP_MAX),
     "para": lambda: hl_post({"type": "metaAndAssetCtxs", "dex": "para"}, 15, max_bytes=wt_markets.RESP_MAX),
     "mkts": lambda: hl_post({"type": "metaAndAssetCtxs", "dex": "mkts"}, 15, max_bytes=wt_markets.RESP_MAX),
+    # Основная площадка Hyperliquid — запасное золото (PAXG), если trade.xyz его не дал.
+    "main": lambda: hl_post({"type": "metaAndAssetCtxs"}, 15, max_bytes=wt_markets.RESP_MAX),
     "fx": _mkt_fx,
     "ecb": _mkt_ecb,
     "d1": _mkt_d1,
     "mcap": lambda: wt_mcap.mcap_data(0),
-    "aster": _mkt_aster,
 })
 markets_data = wt_markets.markets_data  # запрос человека: только кэш
 markets_candles = wt_markets.candles  # дневные свечи для мини-графика: только память

@@ -13,9 +13,13 @@
 Источники — те, что проект уже берёт; модуль сам в сеть не ходит: ответы
 источников ему отдаёт сервер (set_sources), здесь — только разбор, расчёт
 и кэш:
-  - Aster — запасной источник золота (XAUUSDT) и нефти WTI (CLUSDT): только
-    когда Hyperliquid их не дал. Своих запросов нет — ответ ticker/24hr, который
-    модуль фандинга и так берёт у Aster раз в 10 минут; старше ASTER_AGE — мимо;
+  - запасное золото — PAXG (токен, обеспеченный физическим золотом) с
+    основной площадки Hyperliquid («main»): только когда trade.xyz золото
+    не дал. Запасной нефти нет: на Hyperliquid WTI торгуется только на
+    trade.xyz (Brent — другой сорт, дороже, вместо WTI его не ставим), а
+    Aster убран (правило владельца 19.12.2026: «пусть рынки берут цену
+    золота и нефти с других запасных источников, убрать Aster» — его
+    условия не проверены, а ответ брал модуль фандинга, где Aster больше нет);
   - Hyperliquid, бессрочные рынки HIP-3 (открытые данные сети): площадка
     trade.xyz («xyz») — S&P 500, XYZ100, золото, нефть WTI (CL), курсы EUR,
     JPY и GBP; площадка Paragon («para») — доходность 10Y; площадка Markets by
@@ -77,7 +81,7 @@ DAYS_SHOW дней, сутки — по UTC, у DXY — валютный ден�
 Проверки: цена конечная, больше нуля и правдоподобная; за сутки не
 меняется больше чем вдвое (MOVE_MAX) — иначе сбой источника, пункта нет;
 у DXY, доходности, BVIV и долей — свои рамки (RANGE). Неправдоподобная цена
-Hyperliquid уступает запасу Aster (золото, нефть).
+Hyperliquid уступает запасному золоту (PAXG).
 
 Кэш (как у карточки халвинга): все видят кэш, запросы людей источники не
 трогают. Обновляет его только сервер — refresh() раз в минуту из
@@ -112,11 +116,10 @@ KEYS = ("SP500", "XYZ100", "DXY", "GOLD", "OIL", "US10Y", "BVIV", "BTCD", "USDTD
 # Рынки Hyperliquid: пункт → (площадка, имя рынка без приставки).
 HL = {"SP500": ("xyz", "SP500"), "XYZ100": ("xyz", "XYZ100"), "GOLD": ("xyz", "GOLD"), "OIL": ("xyz", "CL"),
       "US10Y": ("para", "10Y"), "BVIV": ("mkts", "BVIV")}
-DEXES = ("xyz", "para", "mkts")  # площадки Hyperliquid
-# Запасной источник (Aster): пункт → рынок; цена — последняя, вчера — открытие
-# скользящих суток (ticker/24hr). Ответ старше ASTER_AGE не берём.
-ASTER = {"GOLD": "XAUUSDT", "OIL": "CLUSDT"}
-ASTER_AGE = 1800.0
+DEXES = ("xyz", "para", "mkts", "main")  # площадки Hyperliquid (main — основная)
+# Запас: пункт → (площадка, рынок) — только когда основной рынок (HL) цены не
+# дал. Золото — PAXG основной площадки Hyperliquid; запасной нефти нет.
+BACKUP = {"GOLD": ("main", "PAXG")}
 # DXY = 50,14348112 × ∏ курс^вес (ICE): EUR и GBP — в долларах за единицу
 # (вес со знаком минус), остальные — единиц за доллар.
 DXY_K = 50.14348112
@@ -142,7 +145,7 @@ SOURCE_WAIT = 30.0  # все источники вместе ждём не до�
 # Бюджет запросов Hyperliquid (1200 единиц веса в минуту на адрес) — общий
 # для всего сервера, рынки в меню его почти не тратят:
 #   - цены площадок (metaAndAssetCtxs, вес 20) — раз в 10 минут на всех, а не
-#     раз в минуту: 3 × 20 / 10 = 6 единиц в минуту в худшем случае (~0,5 %);
+#     раз в минуту: 4 × 20 / 10 = 8 единиц в минуту в худшем случае (~0,7 %);
 #   - свечи валют (candleSnapshot, вес ~33 за FX_DAYS суток) нужны ради
 #     закрытий валютного дня и дневных свечей DXY: пока нужные закрытия в
 #     памяти (fx_covers), Hyperliquid не спрашиваем — запросы раз в сутки
@@ -152,7 +155,7 @@ SOURCE_WAIT = 30.0  # все источники вместе ждём не до�
 #   - сборка — раз в минуту на весь сервер (cache_refresher), от числа людей
 #     не зависит: запросы людей только читают кэш.
 # Фиксация ЕЦБ — раз в день, а бесплатный Frankfurter просит не долбить его.
-SLOW = {"xyz": (600.0, STALE_MAX), "para": (600.0, STALE_MAX), "mkts": (600.0, STALE_MAX),
+SLOW = {"xyz": (600.0, STALE_MAX), "para": (600.0, STALE_MAX), "mkts": (600.0, STALE_MAX), "main": (600.0, STALE_MAX),
         "ecb": (3600.0, 4 * 86400.0), "fx": (600.0, 4 * 86400.0), "d1": (86400.0, 3 * 86400.0)}
 # Источник не ответил — снова спрашиваем не раньше чем через столько секунд
 # (остальные — на следующей сборке).
@@ -464,23 +467,6 @@ def dominance(mcap: object) -> dict[str, Pair]:
     return out
 
 
-def aster_markets(raw: object, at: int) -> dict[str, Pair]:
-    """Запасной ответ Aster ({"at": когда получен, "rows": ticker/24hr}) →
-    золото и нефть, (сейчас, сутки назад); старый или кривой — пусто."""
-    out: dict[str, Pair] = {}
-    if not isinstance(raw, dict):
-        return out
-    got_at, rows = _num(raw.get("at")), raw.get("rows")
-    if not (at - ASTER_AGE <= got_at <= at + 60) or not isinstance(rows, list):
-        return out
-    want = {sym: key for key, sym in ASTER.items()}
-    for r in rows[:UNI_MAX]:
-        if isinstance(r, dict) and (key := want.get(str(r.get("symbol")))) and key not in out \
-                and (p := pair(r.get("lastPrice"), r.get("openPrice"))):
-            out[key] = p
-    return out
-
-
 def sane(key: str, p: Pair) -> bool:
     """Пункт правдоподобен: в своих рамках и за сутки не больше MOVE_MAX раз."""
     lo, hi = RANGE.get(key, (0.0, PX_MAX))
@@ -489,15 +475,15 @@ def sane(key: str, p: Pair) -> bool:
 
 
 def compute(parts: dict[str, object], at: int, since: int | None = None) -> dict[str, Json]:
-    """Ответ по ответам источников: xyz, para, mkts, fx — часовые свечи EUR,
-    JPY, GBP (Hyperliquid), ecb, mcap (доминация CoinMarketCap), aster (запас
-    золота и нефти). at — сейчас; since — когда получены цены (в ответ,
-    «обновлено N мин назад»; нет — at)."""
+    """Ответ по ответам источников: xyz, para, mkts, main (основная площадка —
+    запасное золото), fx — часовые свечи EUR, JPY, GBP (Hyperliquid), ecb,
+    mcap (доминация CoinMarketCap). at — сейчас; since — когда получены цены
+    (в ответ, «обновлено N мин назад»; нет — at)."""
     dex_mk = {d: hl_markets(parts.get(d)) for d in DEXES}
-    # Кандидаты по старшинству: Aster — после Hyperliquid, то есть запас.
+    # Кандидаты по старшинству: запас (BACKUP) — после основного рынка.
     cand: list[tuple[str, Pair | None]] = [(key, dex_mk[dex].get(name)) for key, (dex, name) in HL.items()]
     cand.append(("DXY", fx_dxy(dex_mk["xyz"], parts.get("fx"), ecb_rates(parts.get("ecb")), at)))
-    cand += aster_markets(parts.get("aster"), at).items()
+    cand += [(key, dex_mk[dex].get(name)) for key, (dex, name) in BACKUP.items()]
     cand += dominance(parts.get("mcap")).items()
     got: dict[str, Pair] = {}
     for key, p in cand:
@@ -540,7 +526,7 @@ _lock = threading.Lock()
 
 
 def set_sources(sources: dict[str, Source]) -> None:
-    """Откуда брать ответы источников: имя (xyz, para, mkts, fx, ecb, d1, mcap, aster) → fn()."""
+    """Откуда брать ответы источников: имя (xyz, para, mkts, main, fx, ecb, d1, mcap) → fn()."""
     _st.sources = dict(sources)
 
 

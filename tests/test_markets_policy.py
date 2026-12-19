@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 import whale_api as api  # noqa: E402 — модули лежат в корне репозитория
 import wt_markets as mk  # noqa: E402
 
-SOURCES = ("xyz", "para", "mkts", "fx", "ecb", "d1", "mcap", "aster")
+SOURCES = ("xyz", "para", "mkts", "main", "fx", "ecb", "d1", "mcap")
 
 
 def read(*path: str) -> str:
@@ -87,7 +87,7 @@ class PolicyTest(unittest.TestCase):
         block = read("whale_api.py").split("# --- Рынки в меню (wt_markets.py)")[1].split("markets_data = wt_markets")[0]
         hosts = set(re.findall(r"https://([a-z0-9.-]+)/", block))
         self.assertEqual(hosts, {"api.frankfurter.dev"})
-        self.assertEqual(block.count("hl_post("), 5)  # три площадки, свечи валют и дневные свечи рынков
+        self.assertEqual(block.count("hl_post("), 6)  # четыре площадки (с основной — PAXG), свечи валют и дневные свечи рынков
         self.assertEqual(set(re.findall(r'"dex": "([a-z]+)"', block)), {"xyz", "para", "mkts"})
         self.assertEqual(block.count('"candleSnapshot"'), 2)
         self.assertEqual(re.findall(r'"interval": "([0-9a-z]+)"', block), ["1h", "1d"])
@@ -111,15 +111,11 @@ class PolicyTest(unittest.TestCase):
         reader = inspect.getsource(mk.markets_data)
         for bad in ("_start(", "build(", "refresh("):
             self.assertNotIn(bad, reader.split('"""')[2], bad)
-        # Aster — без своих запросов: только память модуля фандинга.
-        self.assertNotIn("asterdex", block)
-        self.assertIn('    "aster": _mkt_aster,\n', block)
-        aster = block.split("def _mkt_aster():")[1].split("wt_markets.set_sources")[0]
-        for bad in ("hl_post(", "get_json(", "http"):
-            self.assertNotIn(bad, aster, bad)
-        self.assertIn("    tick = _ASTER_TICK  #", aster)
-        src = read("whale_api.py")
-        self.assertIn("        _ASTER_TICK = (now(), tick)", src.split("def fund_aster() -> list:")[1].split("\ndef ")[0])
+        # Aster убран (правило владельца 19.12.2026): запасное золото — PAXG
+        # основной площадки Hyperliquid, тем же запросом цен площадки.
+        self.assertNotIn("aster", block.lower())
+        self.assertIn('    "main": lambda: hl_post({"type": "metaAndAssetCtxs"}, 15, max_bytes=wt_markets.RESP_MAX),\n', block)
+        self.assertNotIn("aster", read("wt_markets.py").split('"""')[2].lower())
 
     def test_paid_copies_dropped_when_premium_ends(self):
         # Права: данные рынков (CoinMarketCap и др.) — только подписчикам.
