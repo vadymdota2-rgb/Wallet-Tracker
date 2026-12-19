@@ -14,6 +14,7 @@ description: Проверка Wallet-Tracker на боевом сервере �
 |---|---|
 | Карта ликвидаций | `docs/check-liqmap-server.md` (здесь) |
 | Автоторговля (служба, вкладка, ключи, Bitget) | `docs/check-autotrade-server.md` в WhaleScanner и его навык `server-check` |
+| Сканер биткоина (потоки и крупные ордера BTC) | `docs/check-btc-server.md` в WhaleScanner |
 | Выкат, служба API, nginx | раздел ниже |
 
 ## Выкат, API, nginx

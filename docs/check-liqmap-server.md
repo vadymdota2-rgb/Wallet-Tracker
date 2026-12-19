@@ -23,16 +23,15 @@ grep -c '("Kraken", _liq_stock(_liq_kraken)))' whale_api.py
 grep -c 'if oi and len(inv) >= 0.95 \* len(oi):' whale_api.py
 grep -c "x = d + min(gone, max(0.0, -d))" wt_liqmap.py
 grep -c "def _glue_inverse(" whale_api.py
-grep -c 'float(f"{v:.9g}")' wt_liqmap.py
 grep -c '("BitMEX", _snap_bitmex), ("ApeX", _snap_apex)' whale_api.py
 grep -c "def _stock_base(s: str) -> str:" whale_api.py
-grep -c "since=ref\[0\]\[0\])" wt_liqmap.py
+grep -c "since=ref\[0\]\[0\]," wt_liqmap.py
 grep -c "def _bybit_oi(r: dict, value: bool = False) -> float:" whale_api.py
 grep -c "LIQ_DAY_WRITE = True  # копилку" whale_api.py
 grep -c "def _liq_oi_ro() -> sqlite3.Connection:" whale_api.py
 ```
 Ожидаю: коммит «Карта ликвидаций: калибровка по настоящим ликвидациям…»
-или новее, служба active и запущена ПОСЛЕ этого коммита, все семнадцать
+или новее, служба active и запущена ПОСЛЕ этого коммита, все шестнадцать
 счётчиков — 1 (коммит «…база снимков в карте — только на чтение» или новее). Если выкат не пришёл — так и напиши и остальное не делай.
 
 ## 2. BTC по всем шести окнам — та же сборка, что у службы (отдельным процессом)
