@@ -446,7 +446,8 @@ test("экраны ×1, ×2, ×3: место для пальца — кнопк�
     await page.locator(".fund-find input").fill("");
     const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".sheet .card button, .sheet .card input")]
       .map((el) => ({ el, b: el.getBoundingClientRect() }))
-      .filter(({ b }) => b.width > 0 && (b.width < 32 || b.height < 32))
+      // Полпикселя допуска: на ×3 размеры дробные (32 px «?» в CI — 31,99).
+      .filter(({ b }) => b.width > 0 && (b.width < 31.5 || b.height < 31.5))
       .map(({ el, b }) => `${el.className || el.tagName} «${(el.textContent ?? "").slice(0, 8)}» ${Math.round(b.width)}×${Math.round(b.height)}`));
     assert.deepEqual(small, [], `×${dpr}`);
     await ctx.close();
