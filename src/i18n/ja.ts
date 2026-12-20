@@ -887,7 +887,7 @@ export const ja: Dict = {
   fund_longs_pay: "ロングが支払い",
   fund_oi: "建玉",
   fund_shorts_pay: "ショートが支払い",
-  fund_src: "レートは分散型取引所のオープンデータです：Hyperliquid、dYdX、Lighter。取引の少ないコインは除外しています：レートが偶然に左右されるためです。",
+  fund_src: "レートは分散型取引所のオープンデータです：Hyperliquid、dYdX、Lighter。",
   fund_title: "極端なレート",
   fund_vol: "出来高",
   fund_wait: "取引所からファンディングレートを集めています。通常は数秒です。",

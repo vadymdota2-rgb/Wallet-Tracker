@@ -887,7 +887,7 @@ export const hi: Dict = {
   fund_longs_pay: "लॉन्ग भुगतान कर रहे",
   fund_oi: "OI",
   fund_shorts_pay: "शॉर्ट भुगतान कर रहे",
-  fund_src: "दरें विकेंद्रीकृत एक्सचेंजों का खुला डेटा हैं: Hyperliquid, dYdX, Lighter. कम ट्रेडिंग वाले कॉइन नहीं दिखाए जाते: उनकी दर यादृच्छिक होती है।",
+  fund_src: "दरें विकेंद्रीकृत एक्सचेंजों का खुला डेटा हैं: Hyperliquid, dYdX, Lighter.",
   fund_title: "चरम दरें",
   fund_vol: "वॉल्यूम",
   fund_wait: "एक्सचेंजों से फ़ंडिंग रेट जुटा रहे हैं — आमतौर पर कुछ सेकंड लगते हैं।",

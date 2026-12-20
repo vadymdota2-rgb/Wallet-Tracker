@@ -887,7 +887,7 @@ export const pl: Dict = {
   fund_longs_pay: "longi płacą",
   fund_oi: "OI",
   fund_shorts_pay: "shorty płacą",
-  fund_src: "Stawki to otwarte dane zdecentralizowanych giełd: Hyperliquid, dYdX, Lighter. Bez monet o małym obrocie: ich stawka jest przypadkowa.",
+  fund_src: "Stawki to otwarte dane zdecentralizowanych giełd: Hyperliquid, dYdX, Lighter.",
   fund_title: "Skrajne stawki",
   fund_vol: "wolumen",
   fund_wait: "Zbieramy stawki fundingu z giełd — zwykle trwa to kilka sekund.",

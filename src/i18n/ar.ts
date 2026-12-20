@@ -887,7 +887,7 @@ export const ar: Dict = {
   fund_longs_pay: "الشراء يدفع",
   fund_oi: "OI",
   fund_shorts_pay: "البيع يدفع",
-  fund_src: "المعدلات بيانات مفتوحة من منصات لامركزية: Hyperliquid وdYdX وLighter. لا نعرض العملات قليلة التداول: معدلها عشوائي.",
+  fund_src: "المعدلات بيانات مفتوحة من منصات لامركزية: Hyperliquid وdYdX وLighter.",
   fund_title: "معدلات متطرفة",
   fund_vol: "حجم",
   fund_wait: "نجمع معدلات التمويل من المنصات — عادةً بضع ثوانٍ.",

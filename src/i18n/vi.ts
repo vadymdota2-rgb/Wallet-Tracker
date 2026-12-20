@@ -887,7 +887,7 @@ export const vi: Dict = {
   fund_longs_pay: "long trả phí",
   fund_oi: "OI",
   fund_shorts_pay: "short trả phí",
-  fund_src: "Mức phí là dữ liệu mở của các sàn phi tập trung: Hyperliquid, dYdX, Lighter. Không gồm coin giao dịch ít: mức phí của chúng là ngẫu nhiên.",
+  fund_src: "Mức phí là dữ liệu mở của các sàn phi tập trung: Hyperliquid, dYdX, Lighter.",
   fund_title: "Mức phí cực đoan",
   fund_vol: "KL",
   fund_wait: "Đang thu thập funding rate từ các sàn — thường mất vài giây.",

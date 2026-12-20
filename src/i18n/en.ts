@@ -886,7 +886,7 @@ export const en = {
   fund_longs_pay: "longs pay",
   fund_oi: "OI",
   fund_shorts_pay: "shorts pay",
-  fund_src: "Rates are open data from decentralized exchanges: Hyperliquid, dYdX, Lighter. Coins with little trading are left out: their rate is random.",
+  fund_src: "Rates are open data from decentralized exchanges: Hyperliquid, dYdX, Lighter.",
   fund_title: "Extreme rates",
   fund_vol: "vol",
   fund_wait: "Collecting funding rates from exchanges — usually takes a few seconds.",

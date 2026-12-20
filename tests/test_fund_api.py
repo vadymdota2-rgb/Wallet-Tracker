@@ -11,9 +11,7 @@ import io
 import json
 import math
 import os
-import sqlite3
 import sys
-import tempfile
 import threading
 import time
 import tracemalloc
@@ -41,6 +39,10 @@ def dydx(**kw) -> dict:
     return m
 
 
+
+
+def hl_ctx(funding="0.0001", oi="1000000", px="2", vol="5000000") -> dict:
+    return {"funding": funding, "openInterest": oi, "markPx": px, "dayNtlVlm": vol, "premium": "<script>"}
 
 
 def lighter_books(*items) -> dict:
@@ -71,13 +73,13 @@ class RowTest(unittest.TestCase):
         self.assertAlmostEqual(r["day"], 0.03)
         self.assertEqual((r["sym"], r["ex"], r["per"], r["oi"], r["vol"], r["next"]), ("BTC", "dydx", 3.0, 1e6, 2e6, 0))
 
-    def test_dead_markets_are_dropped(self):
-        # Нет ни оборота MIN_VOL, ни интереса MIN_OI — ставка случайна.
-        self.assertIsNone(self.row(oi=wf.MIN_OI - 1, vol=wf.MIN_VOL - 1))
-        self.assertIsNotNone(self.row(oi=wf.MIN_OI, vol=0))
-        self.assertIsNotNone(self.row(oi=0, vol=wf.MIN_VOL))
-        # Биржа ликвидность не знает вовсе — по ней не отсеиваем.
-        self.assertIsNotNone(self.row(oi=0, vol=0, known=False))
+    def test_small_markets_stay(self):
+        # Правило владельца 20.12.2026: «Без монет с малым оборотом… С ними
+        # тоже больше информации будет» — по обороту и интересу не отсеиваем.
+        for oi, vol in ((1, 10), (0, 0), (249_999, 999_999), (0, 5), (7, 0)):
+            r = self.row(oi=oi, vol=vol)
+            self.assertIsNotNone(r, (oi, vol))
+            self.assertEqual((r["oi"], r["vol"]), (float(oi), float(vol)))
 
     def test_impossible_rates_and_steps(self):
         for rate in (0, wf.MAX_RATE * 1.01, -wf.MAX_RATE * 1.01, math.nan, math.inf):
@@ -88,9 +90,11 @@ class RowTest(unittest.TestCase):
         self.assertIsNone(wf.row("", 0.0001, 24, 1e9, 1e9, ex="dydx"))
 
     def test_money_out_of_range_is_zero(self):
-        r = self.row(oi=-5, vol=wf.USD_MAX * 10, known=False)
-        self.assertEqual((r["oi"], r["vol"]), (0.0, 0.0))
+        r = self.row(oi=-5, vol=2e6)
+        self.assertEqual((r["oi"], r["vol"]), (0.0, 2e6))
+        self.assertEqual(self.row(oi=wf.USD_MAX * 10, vol=2e6)["oi"], 0.0)
         self.assertEqual(self.row(oi=math.nan, vol=2e6)["oi"], 0.0)
+        self.assertEqual(self.row(oi=-5, vol=wf.USD_MAX * 10)["vol"], 0.0)  # мусор — ноль, строка остаётся
 
     def test_next_payment_is_ours(self):
         # Время выплаты считаем сами: каждый час — начало следующего часа;
@@ -105,7 +109,7 @@ class ParseTest(unittest.TestCase):
     def test_dydx(self):
         got = wf.parse_dydx({"markets": {"BTC-USD": dydx(), "OLD-USD": dydx(status="FINAL_SETTLEMENT"),
                                          "THIN-USD": dydx(openInterest="1", volume24H="10"), "X": "junk"}}, NOW)
-        self.assertEqual([r["sym"] for r in got], ["BTC"])
+        self.assertEqual([r["sym"] for r in got], ["BTC", "THIN"])  # малый оборот — тоже на доске
         r = got[0]
         self.assertAlmostEqual(r["rate"], 0.00254375)
         self.assertEqual((r["per"], r["ex"], r["next"]), (24.0, "dydx", HOUR_NEXT))
@@ -135,15 +139,25 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(wf.parse_lighter(None, books, NOW), [])
         self.assertEqual(wf.parse_lighter(rates, None, NOW), [])
 
-    def test_hyperliquid_from_the_bot_base(self):
-        got = wf.hl_board([("HYPE", -0.000125, 1.25e9, 4.8e8), ("<b>", 0.0001, 1e9, 1e9), ("THIN", 0.0001, 1, 1)], NOW)
-        self.assertEqual([(r["sym"], r["ex"], r["per"]) for r in got], [("HYPE", "hl", 24.0)])
+    def test_hyperliquid_from_its_api(self):
+        uni = [{"name": "HYPE"}, {"name": "<b>"}, {"name": "THIN"}, {"name": "MATIC", "isDelisted": True},
+               {"name": "xyz:NVDA"}, {"name": "kPEPE"}, "junk"]
+        ctx = [hl_ctx("-0.000125", "25000000", "50", "480000000"), hl_ctx(), hl_ctx(oi="1", vol="1"), hl_ctx(),
+               hl_ctx(), hl_ctx("0.0001"), hl_ctx()]
+        got = wf.parse_hl([{"universe": uni}, ctx], NOW)
+        self.assertEqual([(r["sym"], r["ex"], r["per"], r["next"]) for r in got],
+                         [("HYPE", "hl", 24.0, HOUR_NEXT), ("THIN", "hl", 24.0, HOUR_NEXT),
+                          ("PEPE", "hl", 24.0, HOUR_NEXT)])
         self.assertAlmostEqual(got[0]["day"], -0.3)
-        self.assertEqual(len(wf.hl_board([("THIN", 0.0001, 0, 0)], NOW, known=False)), 1)
+        self.assertAlmostEqual(got[0]["oi"], 25e6 * 50)  # монеты × марк
+        self.assertAlmostEqual(got[0]["vol"], 4.8e8)
+        for bad in (None, [], [{}], [{"universe": uni}], [{"universe": "x"}, ctx], [[], ctx], {"universe": uni}, "x"):
+            self.assertEqual(wf.parse_hl(bad, NOW), [], bad)
 
     def test_long_boards_are_capped(self):
-        many = [(f"C{i}", 0.0001, 1e9, 1e9) for i in range(wf.ROWS_MAX + 5)]
-        self.assertEqual(len(wf.hl_board(many, NOW)), wf.ROWS_MAX)
+        n = wf.ROWS_MAX + 5
+        self.assertEqual(len(wf.parse_hl([{"universe": [{"name": f"C{i}"} for i in range(n)]}, [hl_ctx()] * n], NOW)),
+                         wf.ROWS_MAX)
         # Каждый рынок — дважды: строк из ответа больше, чем рынков.
         rates = {"funding_rates": [{"market_id": i % wf.ROWS_MAX, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001}
                                    for i in range(2 * wf.ROWS_MAX)]}
@@ -175,18 +189,19 @@ class BoardTest(unittest.TestCase):
     def test_boards_sorted_from_the_extreme_and_paged(self):
         self.put("dydx", [self.mk(f"C{i}", (-1) ** i * i / 100) for i in range(45)])
         self.put("lighter", [self.mk("ETH", 0.5, "lighter")])
-        first, n = wf.boards([self.mk("HYPE", -0.2, "hl")])
+        self.put("hl", [self.mk("HYPE", -0.2, "hl")])
+        first, n = wf.boards()
         self.assertEqual(list(first), ["hl", "dydx", "lighter"])  # порядок VENUES, пустых нет
         self.assertEqual(n, {"hl": 1, "dydx": 45, "lighter": 1})
         self.assertEqual(len(first["dydx"]), wf.PAGE)
         days = [abs(r["day"]) for r in wf.full()["dydx"]]
         self.assertEqual(days, sorted(days, reverse=True))
         self.assertEqual(wf.counts(), n)
-        self.assertEqual(wf.fetched(), 2)
+        self.assertEqual(wf.fetched(), 3)
 
     def test_page_reads_only_ready_boards(self):
         self.put("dydx", [self.mk(f"C{i}", i / 100) for i in range(60)])
-        wf.boards([])
+        wf.boards()
         code, body = wf.page("dydx", "20", "5")
         self.assertEqual((code, body["ok"], body["total"], [r["sym"] for r in body["rows"]]),
                          (200, True, 60, ["C39", "C38", "C37", "C36", "C35"]))
@@ -206,27 +221,27 @@ class BoardTest(unittest.TestCase):
         t0 = time.monotonic()
         wf._st.got["dydx"] = (t0 - wf.STALE + 5, [self.mk("BTC", 0.1)])
         wf._st.got["lighter"] = (t0 - wf.STALE - 5, [self.mk("ETH", 0.2, "lighter")])
-        first, n = wf.boards([])
+        first, n = wf.boards()
         self.assertEqual((list(first), n), (["dydx"], {"dydx": 1}))
         self.assertEqual(list(wf.full()), ["dydx"])
         self.assertEqual(wf.page("lighter", "0", "5")[1]["total"], 0)
         self.put("lighter", [self.mk("ETH", 0.2, "lighter")])
-        self.assertEqual(list(wf.boards([])[0]), ["dydx", "lighter"])
+        self.assertEqual(list(wf.boards()[0]), ["dydx", "lighter"])
 
     def test_stale_limit_is_about_six_rounds(self):
         self.assertEqual(wf.STALE, 3600.0)
         self.assertGreaterEqual(wf.STALE / wf.TTL, 5)
-        self.assertEqual(wf.HL_AGE, 2 * 3600)
 
     def test_one_coin_one_row(self):
         self.put("dydx", [self.mk("BTC", 0.1), self.mk("ETH", 0.3), self.mk("BTC", 0.5)])
-        first, n = wf.boards([self.mk("HYPE", 0.1, "hl"), self.mk("HYPE", 0.2, "hl")])
+        self.put("hl", [self.mk("HYPE", 0.1, "hl"), self.mk("HYPE", 0.2, "hl")])
+        first, n = wf.boards()
         self.assertEqual([(r["sym"], r["day"]) for r in first["dydx"]], [("ETH", 0.3), ("BTC", 0.1)])  # первая из повторов
         self.assertEqual(n, {"hl": 1, "dydx": 2})
 
     def test_full_is_a_copy(self):
         self.put("dydx", [self.mk("BTC", 0.1)])
-        wf.boards([])
+        wf.boards()
         wf.full()["dydx"].clear()
         self.assertEqual(len(wf.full()["dydx"]), 1)
 
@@ -259,41 +274,44 @@ class PullTest(unittest.TestCase):
             time.sleep(5)
             return [{"sym": "X"}]
 
-        fast = {"dydx": lambda: [{"sym": "A"}], "lighter": slow}
+        fast = {"hl": lambda: [{"sym": "H"}], "dydx": lambda: [{"sym": "A"}], "lighter": slow}
         with mock.patch.dict(wf._PULL, fast), mock.patch.object(wf, "BUDGET", 0.3):
             t0 = time.monotonic()
             n = wf.pull_all()
             took = time.monotonic() - t0
-        self.assertEqual(n, 1)
+        self.assertEqual(n, 2)
         self.assertLess(took, 2.0)
-        self.assertEqual(set(wf._st.got), {"dydx"})
+        self.assertEqual(set(wf._st.got), {"hl", "dydx"})
 
     def test_network_pullers_use_the_right_addresses_and_limits(self):
         asked = []
 
-        def fake(url, limit):
-            asked.append((url, limit))
-            return {"markets": {"BTC-USD": dydx()}} if "dydx" in url \
+        def fake(url, limit, body=None):
+            asked.append((url, limit, body))
+            return [{"universe": [{"name": "HYPE"}]}, [hl_ctx()]] if "hyperliquid" in url \
+                else {"markets": {"BTC-USD": dydx()}} if "dydx" in url \
                 else {"funding_rates": [{"market_id": 1, "exchange": "lighter", "symbol": "ETH", "rate": 0.0008}]} \
                 if "funding" in url else lighter_books((1, "ETH", "perp", "3500", 1000, 5e6))
         with mock.patch.object(wf, "_json", fake), mock.patch.object(wf, "_now", lambda: NOW):
+            self.assertEqual([r["sym"] for r in wf._hl()], ["HYPE"])
             self.assertEqual([r["sym"] for r in wf._dydx()], ["BTC"])
             self.assertEqual([r["sym"] for r in wf._lighter()], ["ETH"])
-        self.assertEqual(asked, [(wf.DYDX_URL, wf.DYDX_MAX),
-                                 (wf.LIGHTER_RATES_URL, wf.LIGHTER_RATES_MAX), (wf.LIGHTER_BOOKS_URL, wf.LIGHTER_BOOKS_MAX)])
+        self.assertEqual(asked, [(wf.HL_URL, wf.HL_MAX, b'{"type":"metaAndAssetCtxs"}'), (wf.DYDX_URL, wf.DYDX_MAX, None),
+                                 (wf.LIGHTER_RATES_URL, wf.LIGHTER_RATES_MAX, None),
+                                 (wf.LIGHTER_BOOKS_URL, wf.LIGHTER_BOOKS_MAX, None)])
         # Ставок Lighter нет — рынки не спрашиваем.
         asked.clear()
-        with mock.patch.object(wf, "_json", lambda url, limit: asked.append(url)):
+        with mock.patch.object(wf, "_json", lambda url, limit, body=None: asked.append(url)):
             self.assertEqual(wf._lighter(), [])
         self.assertEqual(asked, [wf.LIGHTER_RATES_URL])
 
     def test_only_decentralized_venues(self):
         # Правило владельца 19.12.2026: централизованных бирж, Orderly и
-        # CoinGecko нет; Hyperliquid — из базы бота. Решение владельца
-        # 20.12.2026: Paradex нет — их условия запрещают.
+        # CoinGecko нет. Решение владельца 20.12.2026: Paradex нет — их
+        # условия запрещают. Все три — своим запросом (Hyperliquid тоже: база
+        # бота отставала).
         self.assertEqual(wf.VENUES, ("hl", "dydx", "lighter"))
-        self.assertEqual(set(wf._PULL), set(wf.NET))
-        self.assertEqual(wf.NET, ("dydx", "lighter"))
+        self.assertEqual(list(wf._PULL), list(wf.VENUES))
 
 
 class LitterTest(unittest.TestCase):
@@ -312,9 +330,9 @@ class LitterTest(unittest.TestCase):
         rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001 * (i % 7 - 3) or 0.0005}
                                    for i in range(150)]}
         dydx_ans = {"markets": {f"C{i}-USD": dydx() for i in range(150)}}
-        pullers = {"dydx": lambda: wf.parse_dydx(dydx_ans, NOW),
+        hl_ans = [{"universe": [{"name": f"H{i}"} for i in range(150)]}, [hl_ctx()] * 150]
+        pullers = {"hl": lambda: wf.parse_hl(hl_ans, NOW), "dydx": lambda: wf.parse_dydx(dydx_ans, NOW),
                    "lighter": lambda: wf.parse_lighter(rates, books, NOW)}
-        hl = wf.hl_board([(f"H{i}", 0.0001, 1e9, 1e9) for i in range(150)], NOW)
         threads = threading.active_count()
         with mock.patch.dict(wf._PULL, pullers), mock.patch.object(wf, "_log", lambda _m: None):
             # Память считается с начала разогрева: доски каждого круга
@@ -322,21 +340,21 @@ class LitterTest(unittest.TestCase):
             tracemalloc.start()
             for _ in range(30):  # разогрев: кэши самого Python
                 wf.pull_all()
-                wf.boards(hl)
+                wf.boards()
             gc.collect()
             before = tracemalloc.get_traced_memory()[0]
             for i in range(20_000):
                 wf.page(wf.VENUES[i % len(wf.VENUES)], str(i % 200), "20")
                 if i % 50 == 0:
                     wf.pull_all()
-                    wf.boards(hl)
+                    wf.boards()
                     wf.full()
             gc.collect()
             grown = tracemalloc.get_traced_memory()[0] - before
             tracemalloc.stop()
         self.assertLess(grown, 64 * 1024, f"память выросла на {grown} байт")
         self.assertLessEqual(threading.active_count(), threads)  # потоки круга закончились
-        self.assertEqual(set(wf._st.got), {"dydx", "lighter"})  # по одной доске на биржу
+        self.assertEqual(set(wf._st.got), {"hl", "dydx", "lighter"})  # по одной доске на биржу
         self.assertEqual(wf.counts(), {"hl": 150, "dydx": 150, "lighter": 150})
 
 
@@ -344,42 +362,16 @@ class ServerWiringTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
 
-    def test_hyperliquid_rows_from_the_base(self):
-        fd, path = tempfile.mkstemp(suffix=".db")
-        os.close(fd)
-        try:
-            con = sqlite3.connect(path)
-            con.execute("CREATE TABLE hl_funding_rate (coin TEXT, hour_ts INTEGER, rate_nanos INTEGER, oi_nanos INTEGER, day_vlm_nanos INTEGER)")
-            hour = NOW // 3600 * 3600
-            con.executemany("INSERT INTO hl_funding_rate VALUES (?,?,?,?,?)",
-                            [("HYPE", hour, -125_000, 1_250_000_000 * 10**9, 480_000_000 * 10**9),
-                             ("BTC", hour - 3600, 99_000, 10**18, 10**18)])  # прошлый час — мимо
-            con.commit()
-            con.row_factory = sqlite3.Row
-            with mock.patch.object(api, "now", lambda: NOW):
-                rows = api.fund_hl_rows(con)
-            # Бот замолчал: последний записанный час старше HL_AGE — доски нет.
-            with mock.patch.object(api, "now", lambda: hour + wf.HL_AGE):
-                self.assertEqual(len(api.fund_hl_rows(con)), 1)  # ровно на краю — ещё годен
-            with mock.patch.object(api, "now", lambda: hour + wf.HL_AGE + 1):
-                self.assertEqual(api.fund_hl_rows(con), [])
-            con.close()
-        finally:
-            os.unlink(path)
-        self.assertEqual([(r["sym"], r["ex"]) for r in rows], [("HYPE", "hl")])
-        self.assertAlmostEqual(rows[0]["rate"], -0.0125)
-        self.assertEqual(api.fund_hl_rows(None), [])
-
     def test_load_funding_and_counts_come_from_the_module(self):
         wf._st.got["dydx"] = (time.monotonic(), [{"sym": "BTC", "ex": "dydx", "rate": 0.01, "day": 0.24, "per": 24.0,
                                                   "oi": 1e7, "vol": 1e7, "next": 0}])
-        self.assertEqual(list(api.load_funding(None)), ["dydx"])
+        self.assertEqual(list(api.load_funding()), ["dydx"])
         self.assertEqual(api.fund_counts(), {"dydx": 1})
 
     def test_route(self):
         wf._st.got["dydx"] = (time.monotonic(), [{"sym": "BTC", "ex": "dydx", "rate": 0.01, "day": 0.24, "per": 24.0,
                                                   "oi": 1e7, "vol": 1e7, "next": 0}])
-        wf.boards([])
+        wf.boards()
 
         def get(path):
             h = api.Handler.__new__(api.Handler)

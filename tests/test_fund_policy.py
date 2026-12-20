@@ -91,11 +91,13 @@ class ServerPolicyTest(unittest.TestCase):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"(?i)[a-z][a-z0-9+.-]*://", n.value)]
         self.assertFalse([n for n in ast.walk(server_tree()) if isinstance(n, ast.JoinedStr)
                           and any("://" in str(getattr(v, "value", "")) for v in n.values)], "адрес с подстановкой")
-        self.assertEqual(sorted(urls), sorted([wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL]))
+        self.assertEqual(sorted(urls), sorted([wf.HL_URL, wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL]))
         for u in urls:
             self.assertTrue(wf._allowed(u), u)
             self.assertRegex(u, r"^https://[a-z.]+/")
-        self.assertEqual(set(wf.HOSTS), {"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
+        self.assertEqual(set(wf.HOSTS), {"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
+        # POST — только к Hyperliquid и только с нашим неизменным телом.
+        self.assertEqual(wf.HL_BODY, b'{"type":"metaAndAssetCtxs"}')
 
     def test_only_decentralized_venues_in_code(self):
         # Правило владельца 19.12.2026 (и решение 20.12.2026: без Paradex).
@@ -203,7 +205,10 @@ class ClientPolicyTest(unittest.TestCase):
         # Общая выгрузка не подставляет прошлую сборку в обход срока годности.
         with open(os.path.join(ROOT, "whale_api.py"), encoding="utf-8") as f:
             api = f.read()
-        self.assertIn('funding = take("funding", lambda: load_funding(hl), {}, True)', api)
+        self.assertIn('funding = take("funding", load_funding, {}, True)', api)
+        # Hyperliquid — своим запросом, не из базы бота (она отставала).
+        self.assertNotIn("hl_funding_rate", api.split("def load_funding(")[1].split("\ndef ")[0])
+        self.assertNotIn("def fund_hl_rows(", api)
         self.assertNotIn('was.get("fund")', api)
 
 

@@ -6,8 +6,10 @@
 Только децентрализованные биржи (правило владельца 19.12.2026: «только
 перекосы фандинга 1 и 2 делать, все остальные биржи удалить» — оставить
 децентрализованные биржи и убрать обход через CoinGecko):
-  - Hyperliquid — ставки из своей базы (её наполняет бот), сюда приходят
-    готовыми строками (hl_board);
+  - Hyperliquid — api.hyperliquid.xyz, один запрос (metaAndAssetCtxs).
+    Раньше — из базы бота, но бот пишет ставки только при переподключении к
+    бирже: пока соединение держится (часами и сутками), ставки в базе
+    стояли старые, и доска показывала их как нынешние (20.12.2026);
   - dYdX — indexer.dydx.trade, один запрос;
   - Lighter — mainnet.zklighter.elliot.ai, два запроса (ставки и рынки).
 
@@ -24,7 +26,8 @@
     а медиакит — «не использовать в своих продуктах»;
   - dYdX (условия от 12.03.2026), Lighter (условия от 16.12.2026, разделы 2
     и 5) — ограничений на показ данных их открытых API нет; Hyperliquid —
-    открытые данные сети, страница условий на 20.12.2026 не читается (403);
+    открытые данные сети (тот же API бот и приложение берут и для других
+    разделов), страница условий на 20.12.2026 не читается (403);
   - значки бирж — официальные, с их же сайтов, лежат у нас
     (html/coins/venues/) и стоят только у названия биржи; у dYdX и Lighter
     есть страницы со значками для скачивания (dydx.exchange/brand,
@@ -35,9 +38,9 @@
 час; суточная ставка — то, чем доски сравнимы между собой и с другими
 площадками. Не годовые: ставка держится часы, а не год.
 
-Монеты без ликвидности (оборот за сутки меньше MIN_VOL и интерес меньше
-MIN_OI) отсеяны: у мёртвого контракта ставка гуляет как угодно, и
-«перекос» там значит лишь, что торгов нет.
+Монеты с малым оборотом не отсеиваются (правило владельца 20.12.2026: «С
+ними тоже больше информации будет»): ставка у них настоящая, а насколько
+рынок живой — видно по интересу и обороту в строке.
 
 Безопасность — как у модуля страха и жадности (wt_fng.py): запросы только
 по https и только к HOSTS, без перенаправлений и прокси из окружения, у
@@ -64,27 +67,23 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, TypedDict
-
-if TYPE_CHECKING:  # pragma: no cover — только для mypy, при запуске не выполняется
-    from collections.abc import Iterable
+from typing import TypedDict
 
 HOUR = 3600
-# Биржи в порядке приложения; ставки из сети — у всех, кроме Hyperliquid.
+# Биржи в порядке приложения; ставки всех — из сети, своим запросом.
 VENUES = ("hl", "dydx", "lighter")
-NET = ("dydx", "lighter")
+HL_URL = "https://api.hyperliquid.xyz/info"
+HL_BODY = b'{"type":"metaAndAssetCtxs"}'
 DYDX_URL = "https://indexer.dydx.trade/v4/perpetualMarkets"
 LIGHTER_RATES_URL = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates"
 LIGHTER_BOOKS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails"
-# Настоящие ответы (19.12.2026): dYdX — 0,17 МБ, ставки Lighter — 0,05 МБ,
-# рынки Lighter — 0,44 МБ. Предел — с запасом на рост.
+# Настоящие ответы (19–20.12.2026): Hyperliquid — 0,07 МБ, dYdX — 0,17 МБ,
+# ставки Lighter — 0,05 МБ, рынки Lighter — 0,44 МБ. Предел — с запасом.
+HL_MAX = 2 << 20
 DYDX_MAX = 4 << 20
 LIGHTER_RATES_MAX = 2 << 20
 LIGHTER_BOOKS_MAX = 8 << 20
 
-# Пороги ликвидности: оборот за сутки или открытый интерес, $.
-MIN_VOL = 1_000_000.0
-MIN_OI = 250_000.0
 # Ставка больше пяти процентов за выплату — сбой на той стороне, не перекос:
 # биржи ограничивают её своими же лимитами.
 MAX_RATE = 0.05
@@ -105,9 +104,6 @@ TTL = 600.0
 # подряд) — её доски нет, а не вчерашние ставки под видом нынешних: почти все
 # здесь платят каждый час, и часовая ставка через час — уже прошлая.
 STALE = 3600.0
-# Hyperliquid из базы бота: строки часа (hour_ts — начало часа) годны, пока
-# час не старше HL_AGE — текущий и прошлый, пока бот не записал новый.
-HL_AGE = HOUR + int(STALE)
 # Бюджет круга и предел одного запроса, с.
 BUDGET = 25.0
 HOP = 20.0
@@ -116,7 +112,7 @@ CONNECT = 4.0
 ADDRS_MAX = 8
 
 _HEADERS = {"User-Agent": "wallet-tracker/1.0", "Accept-Encoding": "identity"}
-HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
+HOSTS = frozenset({"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
 SCHEMES = frozenset({"https"})
 LOG_MAX = 300
 CHUNK = 65_536
@@ -222,9 +218,10 @@ def _now() -> int:
 _dl = threading.local()
 
 
-def _fetch(url: str, limit: int) -> bytes | None:
-    """GET. Ошибка сети и ответ больше limit байт — None, причина — в журнал.
-    Внутри круга — не дольше, чем осталось от его бюджета (_dl.at)."""
+def _fetch(url: str, limit: int, body: bytes | None = None) -> bytes | None:
+    """GET, а с body — POST (JSON; так спрашивает Hyperliquid). Ошибка сети и
+    ответ больше limit байт — None, причина — в журнал. Внутри круга — не
+    дольше, чем осталось от его бюджета (_dl.at)."""
     if not _allowed(url):
         return None
     host = urllib.parse.urlsplit(url).hostname
@@ -235,7 +232,8 @@ def _fetch(url: str, limit: int) -> bytes | None:
     hop = min(HOP, left)
     end = time.monotonic() + hop
     try:
-        with _opener.open(urllib.request.Request(url, headers=_HEADERS), timeout=hop) as r:
+        head = _HEADERS if body is None else {**_HEADERS, "Content-Type": "application/json"}
+        with _opener.open(urllib.request.Request(url, data=body, headers=head), timeout=hop) as r:
             buf = bytearray()
             while len(buf) <= limit:
                 if time.monotonic() > end:
@@ -279,8 +277,8 @@ def _parse(raw: bytes | None) -> object:
         return None
 
 
-def _json(url: str, limit: int) -> object:
-    return _parse(_fetch(url, limit))
+def _json(url: str, limit: int, body: bytes | None = None) -> object:
+    return _parse(_fetch(url, limit, body))
 
 
 # Число строкой — как его пишут биржи: «0.0000254», «-5.5e-05», «340.1». Без
@@ -321,20 +319,19 @@ def sym(raw: object) -> str:
 
 
 def row(name: str, rate: float, per: float, oi: float, vol: float, *,  # noqa: PLR0913 — поля строки доски целиком
-        ex: str, nxt: int = 0, known: bool = True) -> Row | None:
-    """Строка доски, если она проходит отбор. rate — доля за одну выплату
+        ex: str, nxt: int = 0) -> Row | None:
+    """Строка доски, если ставка и шаг правдоподобны. rate — доля за одну выплату
     (0,0001 = 0,01 %), per — выплат в сутки. nxt — следующая выплата (unix с;
     0 — не знаем): её считаем сами — начало следующего часа у тех, кто платит
-    каждый час, — а не берём из ответа. known — знает ли биржа ликвидность
-    вообще: не знает — по ней не отсеиваем."""
+    каждый час, — а не берём из ответа."""
     rate, per = float(rate), float(per)
     if not name or not math.isfinite(rate) or not (0 < abs(rate) <= MAX_RATE):
         return None
     if not (math.isfinite(per) and 1 <= per <= 24):
         return None
+    # Правило владельца 20.12.2026: «Без монет с малым оборотом… С ними тоже
+    # больше информации будет» — по обороту и интересу не отсеиваем.
     oi, vol = _usd(oi), _usd(vol)
-    if known and vol < MIN_VOL and oi < MIN_OI:
-        return None
     return {"sym": name, "ex": ex, "rate": rate * 100, "day": rate * per * 100, "per": per,
             "oi": oi, "vol": vol, "next": nxt}
 
@@ -392,17 +389,29 @@ def parse_lighter(rates: object, books: object, now: int) -> list[Row]:
     return out
 
 
-def hl_board(rows: Iterable[tuple[object, float, float, float]], now: int, known: bool = True) -> list[Row]:
-    """Hyperliquid — из базы бота: (монета, часовая ставка, интерес $, оборот $).
-    known — в старой базе нет столбцов ликвидности: тогда по ней не отсеиваем."""
+def parse_hl(got: object, now: int) -> list[Row]:
+    """Hyperliquid (metaAndAssetCtxs): [описание рынков, их состояние] — два
+    списка в одном порядке. Ставка часовая (funding), интерес — в монетах
+    (× марк), оборот за сутки — в долларах. Снятые с торгов (isDelisted) —
+    мимо; рынки HIP-3 («xyz:NVDA») отсеивает тикер."""
+    if not (isinstance(got, list) and len(got) == 2 and isinstance(got[0], dict) and isinstance(got[1], list)):
+        return []
+    uni = got[0].get("universe")
     out: list[Row] = []
-    for coin, rate, oi, vol in rows:
-        if len(out) >= ROWS_MAX:
-            break
-        x = row(sym(coin), rate, 24.0, oi, vol, ex="hl", nxt=_hour_next(now), known=known)
+    # Списки разной длины (сбой на их стороне) — берём общую часть.
+    for meta, ctx in zip(uni if isinstance(uni, list) else [], got[1][:ROWS_MAX], strict=False):
+        if not (isinstance(meta, dict) and isinstance(ctx, dict)) or meta.get("isDelisted") is True:
+            continue
+        x = row(sym(meta.get("name")), _num(ctx.get("funding")), 24.0,
+                _num(ctx.get("openInterest")) * _num(ctx.get("markPx")), _num(ctx.get("dayNtlVlm")),
+                ex="hl", nxt=_hour_next(now))
         if x:
             out.append(x)
     return out
+
+
+def _hl() -> list[Row]:
+    return parse_hl(_json(HL_URL, HL_MAX, HL_BODY), _now())
 
 
 def _dydx() -> list[Row]:
@@ -416,7 +425,7 @@ def _lighter() -> list[Row]:
     return parse_lighter(rates, _json(LIGHTER_BOOKS_URL, LIGHTER_BOOKS_MAX), _now())
 
 
-_PULL = {"dydx": _dydx, "lighter": _lighter}
+_PULL = {"hl": _hl, "dydx": _dydx, "lighter": _lighter}
 
 
 @dataclass
@@ -461,7 +470,7 @@ def pull_all() -> int:
     зависшая не держит остальные дольше BUDGET. Сколько бирж ответило."""
     done: list[bool] = []
     jobs = [threading.Thread(target=lambda ex=ex: done.append(pull(ex)), daemon=True, name=f"fund-{ex}")
-            for ex in NET]
+            for ex in VENUES]
     for j in jobs:
         j.start()
     end = time.monotonic() + BUDGET + 1.0
@@ -470,7 +479,7 @@ def pull_all() -> int:
     return sum(done)
 
 
-def boards(hl: list[Row]) -> tuple[dict[str, list[Row]], dict[str, int]]:
+def boards() -> tuple[dict[str, list[Row]], dict[str, int]]:
     """Первые страницы досок по биржам и сколько строк в каждой. Полные
     доски — для листания (page) и дайджеста (full). Биржа без строк не
     появляется: пустая вкладка с её именем выглядела бы поломкой у нас.
@@ -478,7 +487,6 @@ def boards(hl: list[Row]) -> tuple[dict[str, list[Row]], dict[str, int]]:
     cut = time.monotonic() - STALE
     with _lock:
         got = {ex: rows for ex, (t, rows) in _st.got.items() if t >= cut}
-    got["hl"] = hl
     full: dict[str, list[Row]] = {}
     for ex in VENUES:
         # Одна монета — одна строка: повтор в ответе биржи (сбой или XBT и BTC
@@ -497,7 +505,7 @@ def boards(hl: list[Row]) -> tuple[dict[str, list[Row]], dict[str, int]]:
 
 
 def fetched() -> int:
-    """Сколько бирж из сети уже дали ставки (для первой пересборки выгрузки)."""
+    """Сколько бирж уже дали ставки (для первой пересборки выгрузки)."""
     with _lock:
         return len(_st.got)
 

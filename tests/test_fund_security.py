@@ -95,7 +95,7 @@ class NetworkTest(unittest.TestCase):
         return mock.patch.multiple(wf, HOSTS=frozenset({"127.0.0.1"}), SCHEMES=frozenset({"http"}))
 
     def test_only_https_to_known_hosts(self):
-        for url in (wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL):
+        for url in (wf.HL_URL, wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL):
             self.assertTrue(wf._allowed(url), url)
         for url in ("http://indexer.dydx.trade/v4/perpetualMarkets", "https://169.254.169.254/latest/meta-data/",
                     "https://127.0.0.1/", "https://localhost/", "https://[::1]/", "https://dydx.trade/",
@@ -210,6 +210,17 @@ class NetworkTest(unittest.TestCase):
             self.assertEqual(wf._fetch(wf.DYDX_URL, 4096), b"{}")
         self.assertEqual(logs, [])
 
+    def test_post_only_with_our_body_and_json_type(self):
+        seen = []
+
+        def opener(req, timeout=0):
+            seen.append((req.get_method(), req.data, req.get_header("Content-type"), req.get_header("Accept-encoding")))
+            return Resp(b"[]")
+        with mock.patch.object(wf._opener, "open", opener):
+            wf._fetch(wf.HL_URL, 4096, wf.HL_BODY)
+            wf._fetch(wf.DYDX_URL, 4096)
+        self.assertEqual(seen, [("POST", wf.HL_BODY, "application/json", "identity"), ("GET", None, None, "identity")])
+
     def test_log_line_cannot_be_forged(self):
         err = io.StringIO()
         with mock.patch.object(wf.sys, "stderr", err):
@@ -220,9 +231,9 @@ class NetworkTest(unittest.TestCase):
         self.assertLessEqual(len(line), len("fund: ") + wf.LOG_MAX + 1)
 
     def test_limits_fit_the_real_answers(self):
-        # Настоящие ответы (19.12.2026): dYdX 0,17 МБ, ставки Lighter 0,05 МБ,
-        # рынки Lighter 0,44 МБ — предел с запасом, но не безразмерный.
-        for got, real in ((wf.DYDX_MAX, 0.17), (wf.LIGHTER_RATES_MAX, 0.05),
+        # Настоящие ответы (19–20.12.2026): Hyperliquid 0,07 МБ, dYdX 0,17 МБ,
+        # ставки Lighter 0,05 МБ, рынки Lighter 0,44 МБ — предел с запасом, но не безразмерный.
+        for got, real in ((wf.HL_MAX, 0.07), (wf.DYDX_MAX, 0.17), (wf.LIGHTER_RATES_MAX, 0.05),
                           (wf.LIGHTER_BOOKS_MAX, 0.44)):
             self.assertGreaterEqual(got, real * 4 * (1 << 20))
             self.assertLessEqual(got, 16 << 20)
@@ -304,7 +315,7 @@ class ParseAttackTest(unittest.TestCase):
                 b"[" * 200_000 + b"]" * 200_000, b'{"a":' * 100_000 + b"1" + b"}" * 100_000,
                 b"9" * 1_000_000, b'{"x":123456789012345678901}', b"\xff\xfe", b'"\\ud800"']
         for raw in evil:
-            with mock.patch.object(wf, "_fetch", lambda url, limit, raw=raw: raw):
+            with mock.patch.object(wf, "_fetch", lambda url, limit, body=None, raw=raw: raw):
                 t0 = time.monotonic()
                 got = wf._json(wf.DYDX_URL, 1 << 20)
                 self.assertLess(time.monotonic() - t0, 1.0, raw[:30])
@@ -336,7 +347,10 @@ class ParseAttackTest(unittest.TestCase):
         m = {"status": "ACTIVE", "oraclePrice": "-5", "nextFundingRate": "1", "openInterest": "-1e9", "volume24H": "NaN"}
         self.assertEqual(wf.parse_dydx({"markets": {"BTC-USD": m}}, NOW), [])
         m = {**m, "nextFundingRate": "0.0001", "oraclePrice": "1"}
-        self.assertEqual(wf.parse_dydx({"markets": {"BTC-USD": m}}, NOW), [])  # ликвидности нет
+        # Ставка годная, а интерес и оборот — мусор: строка есть, деньги — ноль
+        # (приложение их тогда не пишет), отрицательных и NaN нет.
+        got = wf.parse_dydx({"markets": {"BTC-USD": m}}, NOW)
+        self.assertEqual([(r["sym"], r["oi"], r["vol"]) for r in got], [("BTC", 0.0, 0.0)])
 
     def test_rows_are_capped(self):
         many = {f"C{i}-USD": {"status": "ACTIVE", "oraclePrice": "1", "nextFundingRate": "0.0001",
@@ -357,7 +371,7 @@ class AccessTest(unittest.TestCase):
         wf._st = wf._State()
         wf._st.got["dydx"] = (time.monotonic(), [{"sym": "BTC", "ex": "dydx", "rate": 0.01, "day": 0.24, "per": 24.0,
                                                   "oi": 1e7, "vol": 1e7, "next": 0}])
-        wf.boards([])
+        wf.boards()
 
     def get(self, path, premium):
         h = api.Handler.__new__(api.Handler)

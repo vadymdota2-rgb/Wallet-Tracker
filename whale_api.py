@@ -7477,8 +7477,9 @@ def load_feed_market(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> 
 
 # ——— Фандинг ————————————————————————————————————————————————————————————
 # Перекосы фандинга — отдельный модуль wt_fund.py (только децентрализованные
-# биржи: правило владельца 19.12.2026). Здесь — ставки Hyperliquid из базы
-# бота (fund_hl_rows), опрос бирж своим потоком (fund_refresher) и маршрут.
+# биржи: правило владельца 19.12.2026). Здесь — опрос бирж своим потоком
+# (fund_refresher) и маршрут; Hyperliquid модуль спрашивает сам, как и
+# остальных (база бота отставала: ставки в ней — с последнего переподключения).
 
 
 # Binance и Bybit закрывают фьючерсные API для части стран — в том числе для
@@ -7548,33 +7549,9 @@ def _fnum(v) -> float:
     return f if f == f and abs(f) != float("inf") else 0.0
 
 
-def fund_hl_rows(hl: sqlite3.Connection | None) -> list:
-    """Hyperliquid — из своей базы (её наполняет бот, ходить некуда): строки
-    доски wt_fund. Старая база без столбцов ликвидности её не знает — тогда
-    по ней не отсеиваем, иначе Hyperliquid исчез бы из раздела целиком.
-    Бот не писал ставки дольше wt_fund.HL_AGE — доски нет: прошлые ставки
-    под видом нынешних хуже пустоты."""
-    if not hl or not table_exists(hl, "hl_funding_rate"):
-        return []
-    cset = cols(hl, "hl_funding_rate")
-    oi_sel = "oi_nanos" if "oi_nanos" in cset else "0"
-    vol_sel = "day_vlm_nanos" if "day_vlm_nanos" in cset else "0"
-    known = oi_sel != "0" or vol_sel != "0"
-    try:
-        rows = hl.execute(
-            f"SELECT coin, rate_nanos, {oi_sel} oi, {vol_sel} vol FROM hl_funding_rate "
-            "WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ?",
-            (now() - wt_fund.HL_AGE,),
-        ).fetchall()
-    except sqlite3.Error:
-        return []
-    return wt_fund.hl_board(((r["coin"], usd(r["rate_nanos"]), usd(r["oi"]), usd(r["vol"])) for r in rows),
-                            now(), known)
-
-
-# Первый круг опроса бирж пройден. До этого в выгрузке есть только
-# Hyperliquid (он из своей базы), и приложение по метке «fund:later»
-# переспрашивает через пару секунд, а не через три минуты.
+# Первый круг опроса бирж пройден. До этого досок в выгрузке нет, и
+# приложение по метке «fund:later» переспрашивает через пару секунд, а не
+# через три минуты.
 _fund_ready = threading.Event()
 
 
@@ -7583,7 +7560,7 @@ def fund_refresher() -> None:
     бюджет, и ожидание чужих серверов отнимало бы его у остальных разделов.
     Биржи — разом (wt_fund.pull_all, у каждой свой бюджет). После первого
     круга общий кэш пересобирается сразу — иначе первые минуты после
-    перезапуска в приложении был бы один Hyperliquid."""
+    перезапуска в приложении не было бы ни одной доски."""
     while True:
         try:
             wt_fund.pull_all()
@@ -7592,13 +7569,13 @@ def fund_refresher() -> None:
         if not _fund_ready.is_set():
             # Идущая сборка могла начаться до ставок — ждём её конца и
             # собираем свою. Метку снимаем, только когда ставки уже в кэше.
-            want = wt_fund.fetched() + 1
+            want = wt_fund.fetched()
             builds = 0
             for _ in range(90):
                 with _pub_lock:
                     busy = _building
                     have = len(((_pub["data"] or {}).get("fund")) or {})
-                if want <= 1 or have >= want or builds >= 3:
+                if want <= 0 or have >= want or builds >= 3:
                     break
                 if not busy:
                     builds += 1
@@ -8974,11 +8951,11 @@ def pay_check(chat: str) -> dict:
         con.close()
 
 
-def load_funding(hl: sqlite3.Connection | None) -> dict:
+def load_funding() -> dict:
     """Первые страницы досок фандинга по биржам; полные доски — в wt_fund
     (листание /api/fund и дайджест). Общей доски «со всех бирж» нет: одна
     монета стояла бы в ней по строке на биржу."""
-    return wt_fund.boards(fund_hl_rows(hl))[0]
+    return wt_fund.boards()[0]
 
 
 def fund_counts() -> dict:
@@ -9345,7 +9322,7 @@ def build_public(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> dict
     # годности (wt_fund.STALE), а прошлая сборка его обошла бы — сбой раз за
     # разом держал бы в приложении ставки любой давности. Пусто — приложение
     # честно пишет «ждём данные» и «не удалось».
-    funding = take("funding", lambda: load_funding(hl), {}, True)
+    funding = take("funding", load_funding, {}, True)
     rank = take("rank", lambda: load_rank(cur, hl), rank, True)
     flow = take("flow", lambda: load_flow(cur), flow, True)
     trades = take("trades", lambda: load_trades(cur, hl), trades, True)

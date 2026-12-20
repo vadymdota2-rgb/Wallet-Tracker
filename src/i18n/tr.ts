@@ -887,7 +887,7 @@ export const tr: Dict = {
   fund_longs_pay: "longlar ödüyor",
   fund_oi: "OI",
   fund_shorts_pay: "shortlar ödüyor",
-  fund_src: "Oranlar merkeziyetsiz borsaların açık verileridir: Hyperliquid, dYdX, Lighter. Hacmi düşük coinler yok: oranları rastgeledir.",
+  fund_src: "Oranlar merkeziyetsiz borsaların açık verileridir: Hyperliquid, dYdX, Lighter.",
   fund_title: "Uç oranlar",
   fund_vol: "hacim",
   fund_wait: "Borsalardan fonlama oranları toplanıyor — genellikle birkaç saniye sürer.",

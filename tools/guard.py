@@ -866,7 +866,7 @@ say("доминация и альтсезон — только подписчи�
 
 _fs = read(f"{APP}/src/screens/FundingScreen.tsx")
 say("фандинг собирается первым и всегда (без пропуска по бюджету); при сбое — пусто, а не прошлая сборка в обход срока годности досок; пока ставок нет — загрузка с переспросом, а не «нет аномалий»",
-    'funding = take("funding", lambda: load_funding(hl), {}, True)' in api
+    'funding = take("funding", load_funding, {}, True)' in api
     and api.index('funding = take("funding"') < api.index('rank = take("rank"')
     and "function FundWaiting(" in _fs and "if (!have.length) return <FundWaiting />;" in _fs
     and "syncNow()" in _fs and '"fund_fail"' in _fs)
@@ -2279,7 +2279,12 @@ say("перекосы фандинга на уровне халвинга: св�
     and 't(lang, "fund_src")' in _fscr and "validRows(fund[v.id])" in _fscr
     # Старое не показывается (правило владельца из CLAUDE.md): доска — до
     # часа, Hyperliquid из базы — до двух, отсчёт по суточной давности — нет.
-    and "STALE = 3600.0" in _wfund and "if t >= cut}" in _wfund and "AND hour_ts >= ?" in api
+    and "STALE = 3600.0" in _wfund and "if t >= cut}" in _wfund
+    # Hyperliquid — своим запросом (база бота отставала: ставки в ней — с
+    # последнего переподключения), монеты с малым оборотом — на доске
+    # (правило владельца 20.12.2026).
+    and '_PULL = {"hl": _hl, "dydx": _dydx, "lighter": _lighter}' in _wfund and "def fund_hl_rows(" not in api
+    and "MIN_VOL" not in _wfund and "правило владельца 20.12.2026" in _wfund
     and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
     and '<Boundary name="fund"' in _fscr
     and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])

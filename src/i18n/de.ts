@@ -887,7 +887,7 @@ export const de: Dict = {
   fund_longs_pay: "Longs zahlen",
   fund_oi: "OI",
   fund_shorts_pay: "Shorts zahlen",
-  fund_src: "Raten sind offene Daten dezentraler Börsen: Hyperliquid, dYdX, Lighter. Coins mit wenig Handel fehlen: ihre Rate ist zufällig.",
+  fund_src: "Raten sind offene Daten dezentraler Börsen: Hyperliquid, dYdX, Lighter.",
   fund_title: "Extreme Raten",
   fund_vol: "Vol",
   fund_wait: "Wir sammeln die Funding-Raten der Börsen — meist dauert das ein paar Sekunden.",

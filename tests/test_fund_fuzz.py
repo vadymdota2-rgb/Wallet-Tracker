@@ -74,9 +74,16 @@ def lighter(r: random.Random) -> tuple[object, object]:
             {"order_book_details": books if r.random() > 0.03 else junk(r)} if r.random() > 0.05 else junk(r))
 
 
-def hl(r: random.Random) -> list:
-    return [(r.choice(COINS), r.choice([0.0001, -0.00005, 0.06, math.nan, math.inf, 0.0]), r.choice([1e9, 0, -1, math.nan]),
-             r.choice([5e8, 0, 1e20])) for _ in range(r.randrange(0, 10))]
+def hl(r: random.Random) -> object:
+    """Ответ Hyperliquid metaAndAssetCtxs: [описание рынков, их состояние]."""
+    if r.random() < 0.05:
+        return junk(r)
+    n = r.randrange(0, 30)
+    uni = [{"name": r.choice([*COINS, "xyz:NVDA", "kPEPE"]), "isDelisted": r.random() < 0.05} if r.random() > 0.03
+           else junk(r) for _ in range(n)]
+    ctx = [{"funding": rate(r), "openInterest": num(r, 1e5), "markPx": num(r, 50.0), "dayNtlVlm": num(r, 3e6)}
+           if r.random() > 0.03 else junk(r) for _ in range(n + r.choice([0, 0, 0, -1, 2]))]
+    return [{"universe": uni} if r.random() > 0.03 else junk(r), ctx if r.random() > 0.03 else junk(r)]
 
 
 SYM = re.compile(r"[A-Z0-9]{1,20}")
@@ -97,7 +104,6 @@ class FuzzTest(unittest.TestCase):
         self.assertTrue(1 <= row["per"] <= 24, msg)
         self.assertAlmostEqual(row["day"], row["rate"] * row["per"], places=9, msg=msg)
         self.assertTrue(0 <= row["oi"] <= wf.USD_MAX and 0 <= row["vol"] <= wf.USD_MAX, msg)
-        self.assertTrue(row["oi"] >= wf.MIN_OI or row["vol"] >= wf.MIN_VOL, msg)  # мёртвых рынков нет
         self.assertIsInstance(row["next"], int, msg)
         self.assertTrue(row["next"] == 0 or NOW - 60 <= row["next"] <= NOW + 2 * 86400, msg)
 
@@ -106,7 +112,7 @@ class FuzzTest(unittest.TestCase):
         got: list = []
         for case in range(CASES):
             rows = (wf.parse_dydx(dydx(r), NOW) + wf.parse_lighter(*lighter(r), now=NOW)
-                    + wf.hl_board(hl(r), NOW))
+                    + wf.parse_hl(hl(r), NOW))
             for row in rows:
                 self.check(row, case)
             got += rows
@@ -118,10 +124,11 @@ class FuzzTest(unittest.TestCase):
         r = random.Random(SEED + 1)  # noqa: S311 — нужна повторяемость, а не криптостойкость
         for _case in range(60):
             wf._st = wf._State()
-            for ex, rows in (("dydx", wf.parse_dydx(dydx(r), NOW)), ("lighter", wf.parse_lighter(*lighter(r), now=NOW))):
+            for ex, rows in (("hl", wf.parse_hl(hl(r), NOW)), ("dydx", wf.parse_dydx(dydx(r), NOW)),
+                             ("lighter", wf.parse_lighter(*lighter(r), now=NOW))):
                 if rows:
                     wf._st.got[ex] = (time.monotonic(), rows)
-            first, n = wf.boards(wf.hl_board(hl(r), NOW))
+            first, n = wf.boards()
             for ex, rows in first.items():
                 self.assertLessEqual(len(rows), wf.PAGE)
                 self.assertEqual(n[ex], len(wf.full()[ex]))

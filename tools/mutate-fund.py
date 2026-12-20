@@ -49,11 +49,11 @@ PY = [
     # владельца 20.12.2026: без Paradex (их условия запрещают).
     ('VENUES = ("hl", "dydx", "lighter")', 'VENUES = ("hl", "dydx", "lighter", "okx")', "только DEX: биржи"),
     ('VENUES = ("hl", "dydx", "lighter")', 'VENUES = ("hl", "dydx", "paradex", "lighter")', "без Paradex: биржи"),
-    ('HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
-     'HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.orderly.org"})',
+    ('HOSTS = frozenset({"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
+     'HOSTS = frozenset({"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.orderly.org"})',
      "только DEX: адреса"),
-    ('HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
-     'HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.prod.paradex.trade"})',
+    ('HOSTS = frozenset({"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
+     'HOSTS = frozenset({"api.hyperliquid.xyz", "indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.prod.paradex.trade"})',
      "без Paradex: адреса"),
     # Сеть.
     ("    return u.scheme in SCHEMES and u.hostname in HOSTS and not u.username and not u.password",
@@ -83,8 +83,14 @@ PY = [
     ("0 < abs(rate) <= MAX_RATE", "abs(rate) <= MAX_RATE", "нулевая ставка — не перекос"),
     ("0 < abs(rate) <= MAX_RATE", "0 < abs(rate)", "ставка больше MAX_RATE — сбой"),
     ("1 <= per <= 24", "0 < per", "сервер: выплат в сутки — от 1 до 24"),
-    ("if known and vol < MIN_VOL and oi < MIN_OI:", "if known and vol < MIN_VOL:", "ликвидность: интерес тоже считается"),
-    ("if known and vol < MIN_VOL and oi < MIN_OI:", "if vol < MIN_VOL and oi < MIN_OI:", "ликвидность неизвестна — не отсеиваем"),
+    # Правило владельца 20.12.2026: монеты с малым оборотом — тоже на доске.
+    ("    oi, vol = _usd(oi), _usd(vol)\n", "    oi, vol = _usd(oi), _usd(vol)\n    if vol < 1e6 and oi < 250e3:\n        return None\n",
+     "малый оборот — не отсеиваем"),
+    # Hyperliquid — своим запросом.
+    ('meta.get("isDelisted") is True', "False", "Hyperliquid: снятые с торгов — мимо"),
+    ('_num(ctx.get("openInterest")) * _num(ctx.get("markPx"))', '_num(ctx.get("openInterest"))', "Hyperliquid: интерес — монеты × марк"),
+    ("HL_BODY = b'{\"type\":\"metaAndAssetCtxs\"}'", "HL_BODY = b'{\"type\":\"meta\"}'", "Hyperliquid: спрашиваем ставки и состояние рынков"),
+    ('{**_HEADERS, "Content-Type": "application/json"}', "_HEADERS", "POST — с типом JSON"),
     ('"day": rate * per * 100', '"day": rate * 24 * 100', "суточная — по шагу биржи"),
     # Биржи.
     ('m.get("status") != "ACTIVE"', 'm.get("status") is None', "dYdX: только действующие рынки"),
@@ -93,8 +99,7 @@ PY = [
      "строк биржи — не больше ROWS_MAX"),
     ("        if len(out) >= ROWS_MAX:\n            break\n        if not isinstance(r, dict)", "        if not isinstance(r, dict)",
      "Lighter: строк — не больше ROWS_MAX"),
-    ("        if len(out) >= ROWS_MAX:\n            break\n        x = row(sym(coin)", "        x = row(sym(coin)",
-     "Hyperliquid: строк — не больше ROWS_MAX"),
+    ("got[1][:ROWS_MAX]", "got[1]", "Hyperliquid: строк — не больше ROWS_MAX"),
     ('r.get("exchange") != "lighter"', 'r.get("exchange") is None', "Lighter: чужие биржи их списка — мимо"),
     ('_num(r.get("rate")) / 8', '_num(r.get("rate"))', "Lighter: ставка списка — за восемь часов"),
     ('m.get("market_type") == "perp" and ', "", "Lighter: только бессрочные"),
@@ -119,16 +124,12 @@ PY = [
     # биржа молчит дольше STALE, её доски нет.
     ("for ex, (t, rows) in _st.got.items() if t >= cut}", "for ex, (t, rows) in _st.got.items()}", "старая доска пропадает"),
     ("STALE = 3600.0", "STALE = 86400.0", "срок годности доски — час"),
-    ("HL_AGE = HOUR + int(STALE)", "HL_AGE = 10 * HOUR", "Hyperliquid из базы — не старше двух часов"),
     ("return {ex: list(rows) for ex, rows in _st.full.items()}", "return dict(_st.full)", "доски наружу — копией"),
 ]
 
 API = [
-    ('"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ?",',
-     '"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ? - 86400",',
-     "Hyperliquid: бот замолчал — доски нет"),
-    ('funding = take("funding", lambda: load_funding(hl), {}, True)',
-     'funding = take("funding", lambda: load_funding(hl), was.get("fund") or funding)',
+    ('funding = take("funding", load_funding, {}, True)',
+     'funding = take("funding", load_funding, was.get("fund") or funding)',
      "выгрузка: при сбое — не прошлая сборка"),
 ]
 
