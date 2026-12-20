@@ -877,7 +877,6 @@ export const id: Dict = {
   fs_3: "Terima peringatan di Telegram",
   fs_title: "Langkah pertama",
   fund_daily: "per hari",
-  fund_empty: "Belum ada anomali kuat.",
   fund_every: "tiap {h} jam",
   fund_fail: "Funding rate gagal dimuat.",
   fund_find: "Cari koin: BTC, ETH…",

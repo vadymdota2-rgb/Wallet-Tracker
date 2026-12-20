@@ -877,7 +877,6 @@ export const ar: Dict = {
   fs_3: "استلم التنبيهات في تيليجرام",
   fs_title: "الخطوات الأولى",
   fund_daily: "يومياً",
-  fund_empty: "لا توجد حالات شاذة قوية الآن.",
   fund_every: "كل {h} ساعات",
   fund_fail: "تعذّر الحصول على معدلات التمويل.",
   fund_find: "ابحث عن عملة: BTC، ETH…",

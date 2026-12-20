@@ -8315,24 +8315,6 @@
     "vi": "mỗi ngày",
     "zh": "每天"
   },
-  "fund_empty": {
-    "ar": "لا توجد حالات شاذة قوية الآن.",
-    "de": "Aktuell keine starken Anomalien.",
-    "en": "No strong anomalies right now.",
-    "es": "Ahora no hay anomalías fuertes.",
-    "fr": "Aucune anomalie forte pour le moment.",
-    "hi": "अभी कोई तेज़ असामान्यता नहीं।",
-    "id": "Belum ada anomali kuat.",
-    "ja": "現在、強い異常はありません。",
-    "ko": "현재 강한 이상은 없습니다.",
-    "pl": "Brak silnych anomalii.",
-    "pt": "Sem anomalias fortes agora.",
-    "ru": "Сейчас нет сильных аномалий.",
-    "tr": "Şu anda güçlü anomali yok.",
-    "uk": "Зараз немає сильних аномалій.",
-    "vi": "Hiện chưa có bất thường mạnh.",
-    "zh": "当前没有明显异常。"
-  },
   "fund_every": {
     "ar": "كل {h} ساعات",
     "de": "alle {h} Std.",

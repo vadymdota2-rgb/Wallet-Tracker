@@ -336,7 +336,8 @@ class ParseAttackTest(unittest.TestCase):
         self.assertEqual(wf.parse_dydx({"markets": markets}, NOW), [])
         rates = {"funding_rates": [{"market_id": 1, "exchange": "lighter", "symbol": "ETH", "rate": 0.0008,
                                     "note": "<script>"}]}
-        books = {"order_book_details": [{"market_id": 1, "symbol": "ETH", "market_type": "perp", "mark_price": "1",
+        books = {"order_book_details": [{"market_id": 1, "symbol": "ETH", "market_type": "perp", "status": "active",
+                                         "mark_price": "1",
                                          "open_interest": 1e9, "daily_quote_token_volume": 1e9, "x": "<b>"}]}
         got = wf.parse_lighter(rates, books, NOW)
         self.assertEqual(set(got[0]), set(wf.Row.__annotations__))

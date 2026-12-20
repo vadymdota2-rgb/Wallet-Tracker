@@ -877,7 +877,6 @@ export const vi: Dict = {
   fs_3: "Nhận cảnh báo trong Telegram",
   fs_title: "Bước đầu tiên",
   fund_daily: "mỗi ngày",
-  fund_empty: "Hiện chưa có bất thường mạnh.",
   fund_every: "mỗi {h} giờ",
   fund_fail: "Không tải được funding rate.",
   fund_find: "Tìm coin: BTC, ETH…",

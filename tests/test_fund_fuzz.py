@@ -67,7 +67,8 @@ def lighter(r: random.Random) -> tuple[object, object]:
     rates = [{"market_id": r.choice(ids) if r.random() > 0.05 else junk(r),
               "exchange": r.choice(["lighter", "lighter", "binance", "bybit", junk(r)]),
               "symbol": r.choice(COINS), "rate": rate(r)} if r.random() > 0.03 else junk(r) for _ in range(r.randrange(0, 40))]
-    books = [{"market_id": i, "market_type": r.choice(["perp", "perp", "spot", junk(r)]), "mark_price": num(r, 30.0),
+    books = [{"market_id": i, "market_type": r.choice(["perp", "perp", "spot", junk(r)]),
+              "status": r.choice(["active", "active", "active", "inactive", junk(r)]), "mark_price": num(r, 30.0),
               "last_trade_price": num(r, 30.0), "open_interest": num(r, 1e5), "daily_quote_token_volume": num(r, 2e6)}
              if r.random() > 0.03 else junk(r) for i in ids]
     return ({"funding_rates": rates if r.random() > 0.03 else junk(r)} if r.random() > 0.05 else junk(r),

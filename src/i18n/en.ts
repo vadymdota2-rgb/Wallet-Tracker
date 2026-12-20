@@ -876,7 +876,6 @@ export const en = {
   fs_3: "Get alerts in Telegram",
   fs_title: "First steps",
   fund_daily: "per day",
-  fund_empty: "No strong anomalies right now.",
   fund_every: "every {h}h",
   fund_fail: "Couldn't load funding rates.",
   fund_find: "Find a coin: BTC, ETH…",

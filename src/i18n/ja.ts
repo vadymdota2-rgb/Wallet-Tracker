@@ -877,7 +877,6 @@ export const ja: Dict = {
   fs_3: "Telegramでアラートを受け取る",
   fs_title: "はじめに",
   fund_daily: "1日あたり",
-  fund_empty: "現在、強い異常はありません。",
   fund_every: "{h}時間ごと",
   fund_fail: "ファンディングレートを読み込めませんでした。",
   fund_find: "コインを検索：BTC、ETH…",

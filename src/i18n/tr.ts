@@ -877,7 +877,6 @@ export const tr: Dict = {
   fs_3: "Uyarıları Telegram'da al",
   fs_title: "İlk adımlar",
   fund_daily: "günlük",
-  fund_empty: "Şu anda güçlü anomali yok.",
   fund_every: "her {h} saatte",
   fund_fail: "Fonlama oranları yüklenemedi.",
   fund_find: "Coin ara: BTC, ETH…",

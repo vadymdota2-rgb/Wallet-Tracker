@@ -385,3 +385,17 @@ test("поиск монеты: нет такой — так и написано;
   assert.deepEqual(errors, []);
   await ctx.close();
 });
+
+test("доска стала короче, пока листали: пустая страница — назад к первой, а не «аномалий нет»", async () => {
+  const { ctx, page, errors, asked } = await open({
+    fund: { dydx: DYDX.slice(0, 20) }, fundN: { dydx: 45 }, pages: { "dydx:20": { ok: true, ex: "dydx", total: 20, rows: [] } },
+  });
+  await page.locator(".pager button").last().click();
+  for (let i = 0; i < 50 && !asked.includes("dydx:20"); i++) await page.waitForTimeout(100);
+  await page.locator(".pager span", { hasText: "1 / 3" }).waitFor();
+  await page.locator(".fund-rows", { hasText: "D0" }).waitFor();
+  assert.equal(await page.locator(".fund-rows > *").count(), 20);
+  assert.ok(!(await page.locator(".sheet").innerText()).includes("аномал"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

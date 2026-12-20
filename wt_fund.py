@@ -365,12 +365,16 @@ def parse_lighter(rates: object, books: object, now: int) -> list[Row]:
     """Lighter: свои ставки — строки exchange == "lighter" общего списка (в нём
     есть и чужие биржи — их не берём); список приводит ставки к восьми часам,
     а платит Lighter каждый час — делим на восемь. Ликвидность — из списка
-    рынков: интерес в монетах (× марк), оборот — в долларах."""
+    рынков (только действующие): интерес в монетах (× марк), оборот — в
+    долларах."""
     fr = rates.get("funding_rates") if isinstance(rates, dict) else None
     ob = books.get("order_book_details") if isinstance(books, dict) else None
     mk: dict[int, dict[str, object]] = {}
     for m in (ob if isinstance(ob, list) else [])[:ROWS_MAX]:
-        if isinstance(m, dict) and m.get("market_type") == "perp" and type(m.get("market_id")) is int:
+        # Только действующие бессрочные: у снятых («SNDK_DELISTED», status
+        # inactive) тикер после sym совпадает с живым рынком.
+        if (isinstance(m, dict) and m.get("market_type") == "perp" and m.get("status") == "active"
+                and type(m.get("market_id")) is int):
             mk[m["market_id"]] = m
     out: list[Row] = []
     for r in (fr if isinstance(fr, list) else [])[:ROWS_MAX * 4]:
@@ -443,6 +447,8 @@ class _State:
 
 _st = _State()
 _lock = threading.Lock()
+# Поток опроса каждой биржи (pull_all): не больше одного на биржу.
+_jobs: dict[str, threading.Thread] = {}
 
 
 def pull(ex: str) -> bool:
@@ -470,15 +476,28 @@ def pull(ex: str) -> bool:
 
 def pull_all() -> int:
     """Круг опроса: биржи разом, каждая своим потоком и своим бюджетом —
-    зависшая не держит остальные дольше BUDGET. Сколько бирж ответило."""
+    зависшая не держит остальные дольше BUDGET. Сколько бирж ответило. После
+    круга доски пересобираются здесь же: листание, поиск и дайджест читают
+    их, и ждать для этого сборки общей выгрузки — значит держать доску
+    дольше срока годности, если та сборка застряла."""
     done: list[bool] = []
-    jobs = [threading.Thread(target=lambda ex=ex: done.append(pull(ex)), daemon=True, name=f"fund-{ex}")
-            for ex in VENUES]
-    for j in jobs:
+    jobs: list[threading.Thread] = []
+    for ex in VENUES:
+        # Прошлый поток биржи ещё жив (завис там, куда срок не дотягивается, —
+        # например, в поиске адреса): второй не запускаем, иначе зависшие
+        # копились бы по одному на круг.
+        old = _jobs.get(ex)
+        if old is not None and old.is_alive():
+            _log(f"{ex}: прошлый опрос ещё идёт, пропускаем круг")
+            continue
+        j = threading.Thread(target=lambda ex=ex: done.append(pull(ex)), daemon=True, name=f"fund-{ex}")
+        _jobs[ex] = j
+        jobs.append(j)
         j.start()
     end = time.monotonic() + BUDGET + 1.0
     for j in jobs:
         j.join(max(0.0, end - time.monotonic()))
+    boards()
     return sum(done)
 
 

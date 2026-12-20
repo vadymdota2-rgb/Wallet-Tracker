@@ -46,7 +46,7 @@ def hl_ctx(funding="0.0001", oi="1000000", px="2", vol="5000000") -> dict:
 
 
 def lighter_books(*items) -> dict:
-    return {"order_book_details": [{"market_id": i, "symbol": s, "market_type": t, "mark_price": px,
+    return {"order_book_details": [{"market_id": i, "symbol": s, "market_type": t, "status": "active", "mark_price": px,
                                     "last_trade_price": 1.0, "open_interest": oi, "daily_quote_token_volume": vol}
                                    for i, s, t, px, oi, vol in items]}
 
@@ -139,6 +139,18 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(wf.parse_lighter(None, books, NOW), [])
         self.assertEqual(wf.parse_lighter(rates, None, NOW), [])
 
+    def test_lighter_only_live_markets(self):
+        # Снятый рынок «SNDK_DELISTED» (status inactive) после sym — тот же SNDK,
+        # что и живой; его ставка на доску не попадает (сверено 20.12.2026).
+        rates = {"funding_rates": [{"market_id": 139, "exchange": "lighter", "symbol": "SNDK_DELISTED", "rate": 0.004},
+                                   {"market_id": 11649, "exchange": "lighter", "symbol": "SNDK", "rate": -0.000192}]}
+        books = lighter_books((139, "SNDK_DELISTED", "perp", "775", 0, 0), (11649, "SNDK", "perp", "91", 7270, 4.2e6))
+        books["order_book_details"][0]["status"] = "inactive"
+        got = wf.parse_lighter(rates, books, NOW)
+        self.assertEqual([(r["sym"], round(r["rate"], 6)) for r in got], [("SNDK", -0.0024)])
+        del books["order_book_details"][1]["status"]  # статуса нет — не знаем, что рынок жив
+        self.assertEqual(wf.parse_lighter(rates, books, NOW), [])
+
     def test_hyperliquid_from_its_api(self):
         uni = [{"name": "HYPE"}, {"name": "<b>"}, {"name": "THIN"}, {"name": "MATIC", "isDelisted": True},
                {"name": "xyz:NVDA"}, {"name": "kPEPE"}, "junk"]
@@ -161,7 +173,8 @@ class ParseTest(unittest.TestCase):
         # Каждый рынок — дважды: строк из ответа больше, чем рынков.
         rates = {"funding_rates": [{"market_id": i % wf.ROWS_MAX, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001}
                                    for i in range(2 * wf.ROWS_MAX)]}
-        books = {"order_book_details": [{"market_id": i, "symbol": f"C{i}", "market_type": "perp", "mark_price": "1",
+        books = {"order_book_details": [{"market_id": i, "symbol": f"C{i}", "market_type": "perp", "status": "active",
+                                         "mark_price": "1",
                                          "open_interest": 1e9, "daily_quote_token_volume": 1e9}
                                         for i in range(wf.ROWS_MAX + 5)]}
         self.assertEqual(len(wf.parse_lighter(rates, books, NOW)), wf.ROWS_MAX)
@@ -179,6 +192,7 @@ class ParseTest(unittest.TestCase):
 class BoardTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
+        wf._jobs.clear()  # поток зависшей биржи из прошлого теста — не помеха этому
 
     def put(self, ex, rows):
         wf._st.got[ex] = (time.monotonic(), rows)
@@ -213,6 +227,18 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(wf.page("lighter", "0", "5"), (200, {"ok": True, "ex": "lighter", "total": 0, "rows": []}))
         for bad in ("okx", "binance", "orderly", "aster", "paradex", "", None, 5, "DYDX"):
             self.assertEqual(wf.page(bad, "0", "5"), (400, {"ok": False, "error": "bad_venue"}), bad)
+
+    def test_round_drops_old_boards_by_itself(self):
+        # Сборка общей выгрузки застряла — круг опроса сам убирает доску,
+        # которой больше часа, из листания, поиска и дайджеста.
+        wf._st.got["lighter"] = (time.monotonic(), [self.mk("ETH", 0.2, "lighter")])
+        wf.boards()
+        self.assertEqual(wf.find("ETH")[1]["rows"][0]["ex"], "lighter")
+        wf._st.got["lighter"] = (time.monotonic() - wf.STALE - 5, wf._st.got["lighter"][1])
+        with mock.patch.dict(wf._PULL, {ex: list for ex in wf.VENUES}), mock.patch.object(wf, "_log", lambda _m: None):
+            self.assertEqual(wf.pull_all(), 0)
+        self.assertEqual((wf.full(), wf.find("ETH")[1]["rows"]), ({}, []))
+        self.assertEqual(wf.page("lighter", "0", "5")[1]["total"], 0)
 
     def test_board_older_than_stale_is_gone(self):
         """Правило владельца (CLAUDE.md): не показывать того, чего не знаешь.
@@ -280,6 +306,7 @@ class BoardTest(unittest.TestCase):
 class PullTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
+        wf._jobs.clear()  # поток зависшей биржи из прошлого теста — не помеха этому
 
     def test_empty_or_broken_answer_keeps_the_last_one(self):
         rows = [{"sym": "BTC"}]
@@ -303,9 +330,12 @@ class PullTest(unittest.TestCase):
         def slow():
             started.append(time.monotonic())
             time.sleep(5)
-            return [{"sym": "X"}]
+            return [one("X", "lighter")]
 
-        fast = {"hl": lambda: [{"sym": "H"}], "dydx": lambda: [{"sym": "A"}], "lighter": slow}
+        def one(sym, ex):
+            return {"sym": sym, "ex": ex, "rate": 0.01, "day": 0.24, "per": 24.0, "oi": 1e6, "vol": 1e6, "next": 0}
+
+        fast = {"hl": lambda: [one("H", "hl")], "dydx": lambda: [one("A", "dydx")], "lighter": slow}
         with mock.patch.dict(wf._PULL, fast), mock.patch.object(wf, "BUDGET", 0.3):
             t0 = time.monotonic()
             n = wf.pull_all()
@@ -313,6 +343,28 @@ class PullTest(unittest.TestCase):
         self.assertEqual(n, 2)
         self.assertLess(took, 2.0)
         self.assertEqual(set(wf._st.got), {"hl", "dydx"})
+        # Доски пересобраны тем же кругом — не ждут сборки общей выгрузки.
+        self.assertEqual(set(wf.full()), {"hl", "dydx"})
+
+    def test_a_hung_venue_gets_no_second_thread(self):
+        gate = threading.Event()
+
+        def stuck():
+            gate.wait(5)
+            return []
+
+        logs = []
+        with mock.patch.dict(wf._PULL, {"hl": stuck, "dydx": list, "lighter": list}), \
+                mock.patch.object(wf, "BUDGET", 0.2), mock.patch.object(wf, "_log", logs.append):
+            wf.pull_all()
+            first = wf._jobs["hl"]
+            self.assertTrue(first.is_alive())
+            wf.pull_all()
+            self.assertIs(wf._jobs["hl"], first)  # второго потока для hl нет
+            self.assertIn("hl: прошлый опрос ещё идёт, пропускаем круг", logs)
+            gate.set()
+            first.join(2)
+        self.assertEqual(sum(t.name == "fund-hl" and t.is_alive() for t in threading.enumerate()), 0)
 
     def test_network_pullers_use_the_right_addresses_and_limits(self):
         asked = []
@@ -352,6 +404,7 @@ class LitterTest(unittest.TestCase):
 
     def setUp(self):
         wf._st = wf._State()
+        wf._jobs.clear()  # поток зависшей биржи из прошлого теста — не помеха этому
 
     # Под замером покрытия копит сам замерщик (свои записи на каждый поток
     # круга), а не модуль; в обычных прогонах тест идёт на всех версиях.
@@ -392,6 +445,7 @@ class LitterTest(unittest.TestCase):
 class ServerWiringTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
+        wf._jobs.clear()  # поток зависшей биржи из прошлого теста — не помеха этому
 
     def test_load_funding_and_counts_come_from_the_module(self):
         wf._st.got["dydx"] = (time.monotonic(), [{"sym": "BTC", "ex": "dydx", "rate": 0.01, "day": 0.24, "per": 24.0,

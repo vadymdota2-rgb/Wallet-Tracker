@@ -877,7 +877,6 @@ export const ko: Dict = {
   fs_3: "텔레그램으로 알림 받기",
   fs_title: "시작하기",
   fund_daily: "하루",
-  fund_empty: "현재 강한 이상은 없습니다.",
   fund_every: "{h}시간마다",
   fund_fail: "펀딩비를 불러오지 못했습니다.",
   fund_find: "코인 검색: BTC, ETH…",

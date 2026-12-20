@@ -295,9 +295,16 @@ function FundBody() {
     void fetchFund(ex, (page - 1) * FUND_PAGE, FUND_PAGE).then((r) => {
       if (gone) return;
       const got = validPage(r);
+      setBusy(false);
+      /* Доска стала короче, пока человек листал: страницы больше нет. Это не
+         «аномалий нет» (раньше так и писали) — возвращаем к первой. */
+      if (got && !got.rows.length) {
+        setMore(null);
+        setPage(1);
+        return;
+      }
       setMore(got ? got.rows : []);
       setPageErr(!got);
-      setBusy(false);
     });
     return () => {
       gone = true;
@@ -341,15 +348,13 @@ function FundBody() {
       <FundCalcBar />
       {query ? <FundFound q={query} amount={amount} /> : <>
       {busy && !rows.length ? <Skeleton rows={4} /> : null}
-      {!busy && rows.length === 0 ? (
-        pageErr ? (
-          <Empty text={t(lang, "fund_fail")} hint={
-            <button type="button" className="lq-retry" onClick={() => setAgain((n) => n + 1)}>{t(lang, "ui_retry")}</button>
-          } />
-        ) : <Empty text={t(lang, "fund_empty")} />
-      ) : (
-        <FundLines rows={rows} amount={amount} />
-      )}
+      {/* Страница не пришла — это сбой сети, а не «нет аномалий». */}
+      {!busy && !rows.length && pageErr ? (
+        <Empty text={t(lang, "fund_fail")} hint={
+          <button type="button" className="lq-retry" onClick={() => setAgain((n) => n + 1)}>{t(lang, "ui_retry")}</button>
+        } />
+      ) : null}
+      {rows.length ? <FundLines rows={rows} amount={amount} /> : null}
 
       {pages > 1 ? (
         <nav className="pager" aria-label={t(lang, "fund_title")}>

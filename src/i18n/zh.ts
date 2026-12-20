@@ -877,7 +877,6 @@ export const zh: Dict = {
   fs_3: "在 Telegram 中接收提醒",
   fs_title: "第一步",
   fund_daily: "每天",
-  fund_empty: "当前没有明显异常。",
   fund_every: "每 {h} 小时",
   fund_fail: "无法加载资金费率。",
   fund_find: "搜索币种：BTC、ETH…",

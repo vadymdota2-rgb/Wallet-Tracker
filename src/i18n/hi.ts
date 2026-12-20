@@ -877,7 +877,6 @@ export const hi: Dict = {
   fs_3: "Telegram में अलर्ट पाएँ",
   fs_title: "पहले कदम",
   fund_daily: "प्रति दिन",
-  fund_empty: "अभी कोई तेज़ असामान्यता नहीं।",
   fund_every: "हर {h} घंटे",
   fund_fail: "फ़ंडिंग रेट लोड नहीं हो सके।",
   fund_find: "कॉइन खोजें: BTC, ETH…",

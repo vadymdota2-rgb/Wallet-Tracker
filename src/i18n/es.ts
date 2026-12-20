@@ -877,7 +877,6 @@ export const es: Dict = {
   fs_3: "Recibe alertas en Telegram",
   fs_title: "Primeros pasos",
   fund_daily: "al día",
-  fund_empty: "Ahora no hay anomalías fuertes.",
   fund_every: "cada {h} h",
   fund_fail: "No se pudieron cargar las tasas de financiación.",
   fund_find: "Buscar moneda: BTC, ETH…",

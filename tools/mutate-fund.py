@@ -134,6 +134,11 @@ PY = [
     ("    raw = q.strip().upper() if isinstance(q, str) else \"\"", "    raw = q.strip() if isinstance(q, str) else \"\"",
      "поиск: заглавными до sym"),
     ('rows.sort(key=lambda r: r["sym"])', "pass", "поиск: по тикеру, внутри — по биржам"),
+    # Ревизия 20.12.2026.
+    ("        j.join(max(0.0, end - time.monotonic()))\n    boards()\n", "        j.join(max(0.0, end - time.monotonic()))\n",
+     "круг опроса сам пересобирает доски"),
+    (' and m.get("status") == "active"', "", "Lighter: только действующие рынки"),
+    ("        if old is not None and old.is_alive():", "        if False:", "зависшей бирже — не больше одного потока"),
     ("rows = [r for ex in VENUES for r in", "rows = [r for ex in reversed(VENUES) for r in", "поиск: одна монета — биржи по порядку"),
     # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
     # биржа молчит дольше STALE, её доски нет.

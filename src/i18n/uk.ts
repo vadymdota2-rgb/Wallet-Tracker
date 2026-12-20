@@ -877,7 +877,6 @@ export const uk: Dict = {
   fs_3: "Отримуйте алерти в Telegram",
   fs_title: "Перші кроки",
   fund_daily: "на добу",
-  fund_empty: "Зараз немає сильних аномалій.",
   fund_every: "кожні {h} год",
   fund_fail: "Не вдалося отримати ставки фандингу.",
   fund_find: "Знайти монету: BTC, ETH…",
