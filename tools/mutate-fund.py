@@ -11,7 +11,10 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EQUIV: set[str] = set()
+# Эквивалентные: без «if (!next) return null» время 0 всё равно отсекает
+# правило «выплата сутки назад и больше — отсчёта нет» (0 — это 1970 год);
+# строка оставлена, чтобы «не знаем» читалось прямо.
+EQUIV: set[str] = {"время выплаты неизвестно — нет отсчёта"}
 TS = [
     ('  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n];',
      '  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n  { id: "okx", name: "OKX", logo: "" },\n];',
