@@ -15058,6 +15058,18 @@ def _dg_btc() -> dict:
     return out
 
 
+def _dg_fund(boards: dict) -> dict:
+    """Фандинг в выпуск: крайние суточные ставки по всем биржам (строки
+    wt_fund — уже проверенные), «hi» — лонги платят, «lo» — шорты.
+    Правило владельца 20.12.2026: монеты с малым оборотом — и в посте канала
+    («Да хочу» — как на доске в приложении): по обороту и интересу не
+    отсеиваем."""
+    fr = [{"sym": r["sym"], "ex": ex, "day": round(r["day"], 4)} for ex, rows in boards.items() for r in rows]
+    fr.sort(key=lambda r: -r["day"])
+    return {"hi": _dg_fund_uniq([r for r in fr if r["day"] > 0]),
+            "lo": _dg_fund_uniq([r for r in reversed(fr) if r["day"] < 0])}
+
+
 def _dg_fund_uniq(rows: list) -> list:
     """Перекосы фандинга — по монете один раз. Одна монета с перекосом
     обычно перекошена сразу на нескольких биржах, и список из трёх строк
@@ -15278,19 +15290,7 @@ def digest_build(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> dict
             "short": [_dg_coin(r, "net", "pct", "cls") for r in sorted((r for r in part if r["net"] < 0), key=lambda r: r["net"])[:DIGEST_TOP]],
         }
 
-    # Фандинг — суточная ставка по всем биржам (строки wt_fund — уже
-    # проверенные). В пост канала — без монет с малым интересом и оборотом:
-    # там любая ставка — случайность одной сделки (на доске в приложении они
-    # есть — правило владельца 20.12.2026 о доске, не о посте).
-    fr = []
-    for ex, rows in wt_fund.full().items():
-        for r in rows:
-            if r["oi"] < 1e6 and r["vol"] < 5e6:
-                continue
-            fr.append({"sym": r["sym"], "ex": ex, "day": round(r["day"], 4)})
-    fr.sort(key=lambda r: -r["day"])
-    body["fund"] = {"hi": _dg_fund_uniq([r for r in fr if r["day"] > 0]),
-                    "lo": _dg_fund_uniq([r for r in reversed(fr) if r["day"] < 0])}
+    body["fund"] = _dg_fund(wt_fund.full())
 
     # Разлоки на неделю вперёд — по доле от оборота, без чистой эмиссии:
     # та течёт каждый день, и событием дня её не назвать.

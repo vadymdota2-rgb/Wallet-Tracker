@@ -480,13 +480,24 @@ class ServerWiringTest(unittest.TestCase):
     def test_digest_reads_the_module_boards(self):
         with open(os.path.join(ROOT, "whale_api.py"), encoding="utf-8") as f:
             src = f.read()
-        self.assertIn("    for ex, rows in wt_fund.full().items():\n", src)
+        self.assertIn('    body["fund"] = _dg_fund(wt_fund.full())\n', src)
         self.assertIn("    threading.Thread(target=fund_refresher", src.replace("daemon=True, ", "").replace(
             "threading.Thread(target=fund_refresher, name=", "threading.Thread(target=fund_refresher"))
         # Старого опроса бирж и обхода через CoinGecko больше нет.
         for gone in ("def fund_binance(", "def fund_cg(", "def fund_okx(", "def fund_bybit(", "def fund_orderly(",
                      "def fund_aster(", "FUND_FETCH", "_FUND_ALL", "api.coingecko.com/api/v3/derivatives"):
             self.assertNotIn(gone, src, gone)
+
+    def test_digest_keeps_small_markets(self):
+        # Правило владельца 20.12.2026 («Да хочу»): монеты с малым оборотом — и
+        # в посте канала, как на доске.
+        def mk(sym, ex, day, oi=0.0, vol=0.0):
+            return {"sym": sym, "ex": ex, "rate": day / 24, "day": day, "per": 24.0, "oi": oi, "vol": vol, "next": 0}
+        got = api._dg_fund({"hl": [mk("TINY", "hl", 2.5, oi=10, vol=50), mk("BTC", "hl", 0.05, 1e9, 1e9)],
+                            "dydx": [mk("TINY", "dydx", 1.1), mk("ETH", "dydx", -0.7, 5e5, 1e5)]})
+        self.assertEqual([(r["sym"], r["ex"], r["also"]) for r in got["hi"]], [("TINY", "hl", ["dydx"]), ("BTC", "hl", [])])
+        self.assertEqual([(r["sym"], r["day"]) for r in got["lo"]], [("ETH", -0.7)])
+        self.assertEqual(api._dg_fund({}), {"hi": [], "lo": []})
 
     def test_refresher_rebuilds_the_summary_after_the_first_round(self):
         calls = []

@@ -151,6 +151,9 @@ API = [
     ('funding = take("funding", load_funding, {}, True)',
      'funding = take("funding", load_funding, was.get("fund") or funding)',
      "выгрузка: при сбое — не прошлая сборка"),
+    # Правило владельца 20.12.2026 («Да хочу»): малый оборот — и в посте канала.
+    ('for ex, rows in boards.items() for r in rows]', 'for ex, rows in boards.items() for r in rows if r["oi"] >= 1e6 or r["vol"] >= 5e6]',
+     "дайджест: малый оборот — не отсеиваем"),
 ]
 
 
