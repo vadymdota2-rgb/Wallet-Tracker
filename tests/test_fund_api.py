@@ -309,6 +309,9 @@ class LitterTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
 
+    # Под замером покрытия копит сам замерщик (свои записи на каждый поток
+    # круга), а не модуль; в обычных прогонах тест идёт на всех версиях.
+    @unittest.skipIf(sys.gettrace() is not None, "под трассировкой память копит трассировщик")
     def test_memory_threads_and_cache_do_not_grow(self):
         books = lighter_books(*[(i, f"C{i}", "perp", "2", 1e6, 5e6) for i in range(150)])
         rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001 * (i % 7 - 3) or 0.0005}

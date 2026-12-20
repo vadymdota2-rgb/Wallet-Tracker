@@ -201,7 +201,7 @@ test("ширины 320–1280, плотность ×1–×3, крупный шр
   const many = { dydx: DYDX.slice(0, 20).map((r, i) => ({ ...r, sym: `LONGCOIN${i}`, oi: 9.9e12, next: FX.now + 36_000 })) };
   for (const [width, dpr, zoom] of [[320, 3, 0], [360, 2, 0], [414, 3, 0], [768, 1, 0], [1280, 1, 0],
     [320, 2, 1.3], [360, 2, 1.6], [360, 3, 2]] as const) {
-    const { ctx, page, errors } = await open({ width, dpr, zoom: zoom || undefined, fund: many, fundN: { dydx: 45 } });
+    const { ctx, page, errors } = await open({ width, dpr, ...(zoom ? { zoom } : {}), fund: many, fundN: { dydx: 45 } });
     // Введённая сумма — строки длиннее: деньги за выплату и в сутки.
     await page.locator(".calc-in input").first().fill("100000");
     await page.locator(".calc-in input").last().fill("100");
