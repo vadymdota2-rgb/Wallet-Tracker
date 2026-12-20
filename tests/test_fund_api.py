@@ -239,6 +239,37 @@ class BoardTest(unittest.TestCase):
         self.assertEqual([(r["sym"], r["day"]) for r in first["dydx"]], [("ETH", 0.3), ("BTC", 0.1)])  # первая из повторов
         self.assertEqual(n, {"hl": 1, "dydx": 2})
 
+    def test_find_a_coin_on_every_venue(self):
+        # Просьба владельца 20.12.2026: поиск монеты — её нынешний фандинг
+        # на всех биржах сразу.
+        self.put("hl", [self.mk("BTC", 0.1, "hl"), self.mk("BTCDOM", 0.2, "hl"), self.mk("ETH", 0.3, "hl")])
+        self.put("lighter", [self.mk("BTC", 0.07, "lighter"), self.mk("BT", 0.5, "lighter")])
+        self.put("dydx", [self.mk("PEPE", 0.4), self.mk("WBTC", 0.9), self.mk("BTC", -0.05)])
+        wf.boards()
+        code, body = wf.find("btc")
+        self.assertEqual((code, body["ok"], body["q"]), (200, True, "BTC"))
+        # Начинающиеся с запроса — по алфавиту (точное так первое), одна монета — по биржам
+        # в порядке VENUES (и на доске dYdX она ниже, чем на Lighter); WBTC — не BTC.
+        self.assertEqual([(r["sym"], r["ex"]) for r in body["rows"]],
+                         [("BTC", "hl"), ("BTC", "dydx"), ("BTC", "lighter"), ("BTCDOM", "hl")])
+        self.assertEqual([(r["sym"], r["ex"]) for r in wf.find("BT")[1]["rows"]],
+                         [("BT", "lighter"), ("BTC", "hl"), ("BTC", "dydx"), ("BTC", "lighter"), ("BTCDOM", "hl")])
+        for q in ("BTC-USD", " btc ", "BTCUSDT", "xbt", "btc_usdc"):
+            self.assertEqual(wf.find(q)[1]["q"], "BTC", q)
+        self.assertEqual(wf.find("1000PEPE")[1]["rows"][0]["sym"], "PEPE")
+        self.assertEqual(wf.find("kaito")[1]["q"], "KAITO")  # «k» здесь — буква имени, не множитель
+        self.assertEqual(wf.find("DOGE"), (200, {"ok": True, "q": "DOGE", "rows": []}))
+        for bad in ("", " ", "-", "<b>", "BTC'--", "BTC-<b>", "BTC/USD", "B" * 25, "бтк", "٥", None, 5, ["BTC"]):
+            self.assertEqual(wf.find(bad), (400, {"ok": False, "error": "bad_q"}), bad)
+
+    def test_find_is_capped_and_skips_old_boards(self):
+        self.put("dydx", [self.mk(f"C{i}", 0.1) for i in range(wf.LIMIT_MAX + 10)])
+        wf._st.got["lighter"] = (time.monotonic() - wf.STALE - 5, [self.mk("C1", 0.2, "lighter")])
+        wf.boards()
+        rows = wf.find("C")[1]["rows"]
+        self.assertEqual(len(rows), wf.LIMIT_MAX)
+        self.assertNotIn("lighter", {r["ex"] for r in rows})  # старой доски нет и в поиске
+
     def test_full_is_a_copy(self):
         self.put("dydx", [self.mk("BTC", 0.1)])
         wf.boards()
@@ -388,6 +419,8 @@ class ServerWiringTest(unittest.TestCase):
         self.assertEqual(get("/api/fund?ex=dydx&offset=0&limit=5"),
                          (200, {"ok": True, "ex": "dydx", "total": 1, "rows": wf.full()["dydx"]}))
         self.assertEqual(get("/api/fund?ex=binance"), (400, {"ok": False, "error": "bad_venue"}))
+        self.assertEqual(get("/api/fund?q=btc"), (200, {"ok": True, "q": "BTC", "rows": wf.full()["dydx"]}))
+        self.assertEqual(get("/api/fund?q=%3Cb%3E"), (400, {"ok": False, "error": "bad_q"}))
         self.assertIn("/api/fund", api.PAID_PATHS)
 
     def test_digest_reads_the_module_boards(self):

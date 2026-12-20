@@ -1214,6 +1214,36 @@
 .fund-sub i { font-style: normal; }
 /* Кусок подписи, который переносить нельзя. */
 .nb { font-style: normal; white-space: nowrap; }
+/* Поиск монеты: одна строка над лентой бирж; крестик — внутри поля, справа
+   (в арабском — слева: inset-inline-end). */
+.fund-find { position: relative; margin: 2px 0 8px; }
+.fund-find input {
+  width: 100%;
+  padding: 10px 40px 10px 12px;
+  padding-inline: 12px 40px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line-2);
+  background: rgb(1 3 10 / 0.6);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  appearance: none;
+}
+.fund-find input::-webkit-search-cancel-button { display: none; }
+.fund-find input::placeholder { color: var(--dim-2); font-weight: 500; }
+.fund-find input:focus { outline: none; border-color: var(--blue); }
+.fund-find-x {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 40px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
 
 /* Ротация ------------------------------------------------------------- */
 /* Сводка стоит на той же рамке, что у тренда потока: это одно и то же по

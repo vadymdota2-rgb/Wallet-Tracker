@@ -56,6 +56,8 @@ const USD_MAX = 1e13;
 /** Строк в доске больше не бывает (сервер — ROWS_MAX). */
 const ROWS_MAX = 5000;
 const SYM = /^[A-Z0-9]{1,20}$/;
+/** Строк в ответе поиска не больше (сервер — LIMIT_MAX). */
+const FIND_MAX = 50;
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const known = (ex: unknown): ex is string => FUND_VENUES.some((v) => v.id === ex);
@@ -100,6 +102,28 @@ export function validPage(x: unknown): FundPage | null {
   const r = x as Record<string, unknown>;
   if (r["ok"] !== true || !isNum(r["total"]) || r["total"] < 0 || !Number.isInteger(r["total"])) return null;
   return { total: r["total"], rows: validRows(r["rows"]) };
+}
+
+/** Ответ поиска /api/fund?q=: монета на всех биржах. */
+export interface FundFind {
+  q: string;
+  rows: FundRow[];
+}
+
+/**
+ * Запрос поиска монеты (просьба владельца 20.12.2026) — как тикер: латиница и
+ * цифры заглавными, не длиннее 20. «btc-usd» → «BTCUSD» (сервер сам снимет
+ * USD), «бтк» → пусто: такой монеты на биржах нет, и спрашивать незачем.
+ */
+export const cleanQuery = (s: string): string => s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+
+/** Ответ поиска — или null (сбой сервера, чужой ответ). Строки проверяются, как у досок. */
+export function validFind(x: unknown): FundFind | null {
+  if (typeof x !== "object" || x === null) return null;
+  const r = x as Record<string, unknown>;
+  const q = r["q"];
+  if (r["ok"] !== true || typeof q !== "string" || !SYM.test(q)) return null;
+  return { q, rows: validRows(r["rows"]).slice(0, FIND_MAX) };
 }
 
 /** Сколько строк в доске всего — для страниц; не число — 0. */

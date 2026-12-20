@@ -47,7 +47,8 @@
 каждого ответа — предел размера и времени; JSON — без NaN, бесконечностей
 и чисел из тысяч цифр; каждое число проверяется на правдоподобие, тикер —
 только латиница и цифры. Снаружи модуль принимает лишь биржу из VENUES и
-номер страницы (page). Какой код допустим, проверяет tests/test_fund_policy.py.
+номер страницы (page) и запрос поиска монеты (find). Какой код допустим,
+проверяет tests/test_fund_policy.py.
 
 Модуль ни от чего в whale_api не зависит: сеть — через _fetch (тесты
 подменяют только её), часы — через _now.
@@ -93,6 +94,8 @@ USD_MAX = 1e13
 ROWS_MAX = 5000
 # Тикер — латиница и цифры: всё остальное до экрана не доходит.
 SYM = re.compile(r"[A-Z0-9]{1,20}")
+# Запрос поиска: латиница, цифры и то, чем биржи пишут пары («-», «_»).
+QUERY = re.compile(r"[A-Z0-9_-]{1,24}")
 # Строк на страницу доски и предел страницы по запросу.
 PAGE = 20
 LIMIT_MAX = 50
@@ -533,6 +536,24 @@ def page(ex: object, offset: object, limit: object) -> tuple[int, dict[str, obje
         part = rows[max(0, off):max(0, off) + lim]
         total = len(rows)
     return 200, {"ok": True, "ex": ex, "total": total, "rows": part}
+
+
+def find(q: object) -> tuple[int, dict[str, object]]:
+    """Ответ /api/fund?q=: монета на всех биржах — проверить её нынешний
+    фандинг (просьба владельца 20.12.2026). Запрос приводится так же, как
+    тикеры бирж (sym: «btc», «BTC-USD» и «1000PEPE» — это BTC и PEPE).
+    Тикеры, которые начинаются с запроса, — по алфавиту, внутри тикера — по
+    биржам в порядке VENUES; точное совпадение так само выходит первым.
+    Только из готовых досок: поиск наружу не ходит. Не латиница и цифры — 400."""
+    raw = q.strip().upper() if isinstance(q, str) else ""
+    # Заглавными до sym: «kaito» — это KAITO, а не «k» множителя у AITO.
+    want = sym(raw) if QUERY.fullmatch(raw) else ""
+    if not want:
+        return 400, {"ok": False, "error": "bad_q"}
+    with _lock:
+        rows = [r for ex in VENUES for r in _st.full.get(ex) or [] if r["sym"].startswith(want)]
+    rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))
+    return 200, {"ok": True, "q": want, "rows": rows[:LIMIT_MAX]}
 
 
 def _int(v: object, default: int) -> int:

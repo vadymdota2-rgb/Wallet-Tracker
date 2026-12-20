@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow, validPage, validRows,
+  FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow, validPage, validRows,
 } from "../src/lib/fund.ts";
 
 const SEED = 0xf0_4d;
@@ -124,3 +124,14 @@ test("сколько до выплаты: раскладка без потерь
   }
 });
 
+
+test("запрос поиска: всегда тикер (латиница и цифры, до 20), повторная чистка ничего не меняет", () => {
+  const r = rng(SEED + 4);
+  const chars = "abcXYZ019 -_<>/\\'\"бтк٥ßıİ😀\u0000";
+  for (let i = 0; i < CASES; i++) {
+    const s = Array.from({ length: Math.floor(r() * 40) }, () => chars[Math.floor(r() * chars.length)]).join("");
+    const q = cleanQuery(s);
+    assert.match(q, /^[A-Z0-9]{0,20}$/, `случай ${i}: ${JSON.stringify(s)}`);
+    assert.equal(cleanQuery(q), q, `случай ${i}`);
+  }
+});

@@ -75,6 +75,8 @@ interface Opts {
   fundN?: Record<string, unknown>;
   /** Ответ /api/fund по смещению; нет — {"ok":false}. */
   pages?: Record<string, unknown>;
+  /** Ответ поиска /api/fund?q= по запросу; нет — {"ok":false}. */
+  finds?: Record<string, unknown>;
 }
 interface Opened { ctx: BrowserContext; page: Page; errors: string[]; asked: string[] }
 
@@ -97,6 +99,11 @@ async function open(o: Opts = {}): Promise<Opened> {
     ok: true, live: true, me: { plan: "premium" }, wallets: [], ...boots[Math.min(boot++, boots.length - 1)] }) }));
   await ctx.route(`${base}/api/fund?**`, (r) => {
     const u = new URL(r.request().url());
+    const q = u.searchParams.get("q");
+    if (q !== null) {
+      asked.push(`q:${q}`);
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify(o.finds?.[q] ?? { ok: false }) });
+    }
     asked.push(`${u.searchParams.get("ex")}:${u.searchParams.get("offset")}`);
     const body = o.pages?.[`${u.searchParams.get("ex")}:${u.searchParams.get("offset")}`] ?? { ok: false };
     return r.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
@@ -325,6 +332,56 @@ test("значки бирж — свои файлы, не CoinGecko, резки�
     // На ×3 нужно втрое больше точек, чем места на экране; вектор — всегда резкий.
     if (g.src.endsWith(".png")) assert.ok(g.w >= g.shown * 3, `${g.src}: ${g.w} точек на ${g.shown}px`);
   }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("поиск монеты: на всех биржах сразу, запрос — после паузы в наборе, крестик возвращает доску", async () => {
+  const hype = FX.fund["hl"]![0]!;
+  const btc = FX.fund["dydx"]![0]!;
+  const { ctx, page, errors, asked } = await open({ finds: {
+    HYPE: { ok: true, q: "HYPE", rows: [hype, { ...hype, ex: "okx", sym: "OKXONLY" }] },
+    // Сервер сам снимает «USD»: на «BTCUSD» отвечает монетой BTC.
+    BTCUSD: { ok: true, q: "BTC", rows: [{ ...btc, ex: "hl" }, btc] },
+  } });
+  const box = page.locator(".fund-find input");
+  assert.equal(await box.getAttribute("aria-label"), tr("fund_find"));
+  await box.pressSequentially("hype", { delay: 40 });
+  await page.locator(".fund-rows", { hasText: "HYPE" }).waitFor();
+  assert.deepEqual(asked, ["q:HYPE"]);  // не на каждую букву
+  assert.equal(await page.locator(".reel").count(), 0);  // вместо доски — найденное
+  assert.equal(await page.locator(".fund-rows > *").count(), 1);  // чужая биржа — мимо
+  // «btc-usd» — в запрос уходит тикер; строки обеих бирж, у каждой — своя метка.
+  await box.fill("btc-usd");
+  await page.locator(".fund-rows", { hasText: "dYdX" }).waitFor();
+  assert.deepEqual(asked, ["q:HYPE", "q:BTCUSD"]);
+  assert.deepEqual((await page.locator(".fund-rows .row-badge").allInnerTexts()).map(sp), ["Hyperliquid", "dYdX"]);
+  await page.locator(".fund-find-x").click();
+  await page.locator(".reel").waitFor();
+  assert.equal(await page.locator(".fund-find-x").count(), 0);
+  assert.equal(await box.inputValue(), "");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("поиск монеты: нет такой — так и написано; сбой — «не удалось» и «ещё раз», без выдуманных строк", async () => {
+  const { ctx, page, errors, asked } = await open({ finds: { DOGE: { ok: true, q: "DOGE", rows: [] } } });
+  const box = page.locator(".fund-find input");
+  await box.fill("doge");
+  await page.getByText(sp(tr("fund_find_none").replace("{q}", "DOGE"))).waitFor();
+  assert.equal(await page.locator(".fund-rows").count(), 0);
+  await box.fill("zzz");
+  await page.getByText(tr("fund_fail")).waitFor();
+  assert.equal(await page.locator(".fund-rows").count(), 0);
+  await page.locator(".lq-retry").click();
+  const zzz = () => asked.filter((x) => x === "q:ZZZ").length;
+  for (let i = 0; i < 50 && zzz() < 2; i++) await page.waitForTimeout(100);
+  assert.equal(zzz(), 2);  // «ещё раз» — новый запрос
+  await page.getByText(tr("fund_fail")).waitFor();
+  // Кириллица и знаки — не тикер: в запрос не уходит ничего, доска на месте.
+  await box.fill("бтк");
+  await page.locator(".reel").waitFor();
+  assert.equal(asked.filter((x) => x.startsWith("q:")).length, 3);
   assert.deepEqual(errors, []);
   await ctx.close();
 });

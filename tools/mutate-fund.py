@@ -28,7 +28,7 @@ TS = [
     ("oi < 0 || ", "", "интерес не отрицательный"),
     (" || !Number.isInteger(next)", "", "время выплаты — целое"),
     ("return { sym, ex, rate, day, per, oi, vol, next };", "return r as unknown as FundRow;", "на экран — только поля договора"),
-    ('r["ok"] !== true || ', "", "страница — только при ok"),
+    ('r["ok"] !== true || !isNum(r["total"])', '!isNum(r["total"])', "страница — только при ok"),
     (' || !Number.isInteger(r["total"])', "", "всего строк — целое"),
     ("Math.max(Math.floor(n), first)", "Math.floor(n)", "всего — не меньше первой страницы"),
     ("Math.max(1, Math.ceil(Math.max(0, total) / size))", "Math.ceil(Math.max(0, total) / size)", "хотя бы одна страница"),
@@ -43,6 +43,12 @@ TS = [
     ("sec = since < PAY_NOW ? 0 : step - since;", "sec = step - since;", "наступившая выплата — минуту «сейчас»"),
     ("  if (late >= 0) {", "  if (late >= PAY_NOW) {", "первую минуту после выплаты — не в минус"),
     ("const step = everyHours(per) * 3600;", "const step = 3600;", "следующая — по шагу биржи"),
+    # Поиск монеты (просьба владельца 20.12.2026).
+    ('s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)', 's.toUpperCase().slice(0, 20)', "поиск: запрос — только тикер"),
+    ('s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)', 's.replace(/[^A-Za-z0-9]/g, "").slice(0, 20)', "поиск: заглавными"),
+    ('if (r["ok"] !== true || typeof q !== "string" || !SYM.test(q)) return null;',
+     'if (typeof q !== "string") return null;', "поиск: ответ — только ok и тикер"),
+    ("validRows(r[\"rows\"]).slice(0, FIND_MAX)", "validRows(r[\"rows\"])", "поиск: строк — не больше FIND_MAX"),
 ]
 PY = [
     # Правило владельца 19.12.2026: только децентрализованные биржи; решение
@@ -120,6 +126,15 @@ PY = [
     ('re.fullmatch(r"-?[0-9]{1,9}", v)', 're.fullmatch(r"-?[0-9]+", v)', "число запроса — не длиннее 9 знаков"),
     ("        return len(_st.got)", "        return len(_st.got) + 1", "сколько бирж ответило"),
     ('            if r["sym"] not in seen:\n', '            if True:\n', "одна монета — одна строка"),
+    # Поиск монеты (просьба владельца 20.12.2026).
+    ('if r["sym"].startswith(want)]', 'if want in r["sym"]]', "поиск: тикеры, начинающиеся с запроса"),
+    ('return 200, {"ok": True, "q": want, "rows": rows[:LIMIT_MAX]}',
+     'return 200, {"ok": True, "q": want, "rows": rows}', "поиск: строк — не больше LIMIT_MAX"),
+    ('QUERY = re.compile(r"[A-Z0-9_-]{1,24}")', 'QUERY = re.compile(r".{1,240}")', "поиск: запрос — латиница, цифры, «-» и «_»"),
+    ("    raw = q.strip().upper() if isinstance(q, str) else \"\"", "    raw = q.strip() if isinstance(q, str) else \"\"",
+     "поиск: заглавными до sym"),
+    ('rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))', "pass", "поиск: по тикеру, потом по бирже"),
+    ('rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))', 'rows.sort(key=lambda r: r["sym"])', "поиск: одна монета — биржи по порядку"),
     # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
     # биржа молчит дольше STALE, её доски нет.
     ("for ex, (t, rows) in _st.got.items() if t >= cut}", "for ex, (t, rows) in _st.got.items()}", "старая доска пропадает"),

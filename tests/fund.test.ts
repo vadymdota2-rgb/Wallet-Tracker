@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow,
+  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFind, validFundRow,
   validPage, validRows, venueName, type FundRow,
 } from "../src/lib/fund.ts";
 
@@ -107,4 +107,19 @@ test("как часто платят и сколько до выплаты", () 
   // Сутки и больше назад — строка старая, отсчёта нет.
   assert.deepEqual(leftParts(T, T + PAY_OLD - 1, 24), { h: 0, m: 0, s: 1 });
   assert.equal(leftParts(T, T + PAY_OLD, 24), null);
+});
+
+test("поиск монеты: запрос — тикер, ответ проверяется (просьба владельца 20.12.2026)", () => {
+  assert.equal(cleanQuery("btc"), "BTC");
+  assert.equal(cleanQuery(" Eth-usd "), "ETHUSD");
+  assert.equal(cleanQuery("бтк <b>"), "B");
+  assert.equal(cleanQuery("бтк"), "");
+  assert.equal(cleanQuery("x".repeat(40)), "X".repeat(20));
+  assert.deepEqual(validFind({ ok: true, q: "BTC", rows: [ROW, { ...ROW, ex: "okx" }, "x"] }), { q: "BTC", rows: [ROW] });
+  assert.deepEqual(validFind({ ok: true, q: "DOGE", rows: [] }), { q: "DOGE", rows: [] });
+  assert.equal(validFind({ ok: true, q: "DOGE", rows: "x" })?.rows.length, 0);
+  for (const bad of [null, "x", { ok: false, error: "bad_q" }, { ok: true, q: "<b>", rows: [] }, { ok: true, q: 5, rows: [] },
+    { ok: true, rows: [] }]) assert.equal(validFind(bad), null, JSON.stringify(bad));
+  const many = Array.from({ length: 80 }, (_, i) => ({ ...ROW, sym: `C${i}` }));
+  assert.equal(validFind({ ok: true, q: "C", rows: many })?.rows.length, 50);
 });

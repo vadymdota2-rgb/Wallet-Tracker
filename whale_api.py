@@ -16321,9 +16321,13 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 return
             if path in ("/fund", "/api/fund"):
-                # Из готовых досок (wt_fund), а не с биржи: листание наружу не ходит.
-                code, body = wt_fund.page((qs.get("ex", [""])[0] or "").strip(),
-                                          qs.get("offset", ["0"])[0], qs.get("limit", [""])[0])
+                # Из готовых досок (wt_fund), а не с биржи: ни листание, ни поиск
+                # монеты (q) наружу не ходят.
+                if "q" in qs:
+                    code, body = wt_fund.find(qs["q"][0])
+                else:
+                    code, body = wt_fund.page((qs.get("ex", [""])[0] or "").strip(),
+                                              qs.get("offset", ["0"])[0], qs.get("limit", [""])[0])
                 self._json(code, body)
                 return
             if path in ("/rot", "/api/rot"):

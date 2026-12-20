@@ -2285,6 +2285,9 @@ say("перекосы фандинга на уровне халвинга: св�
     # (правило владельца 20.12.2026).
     and '_PULL = {"hl": _hl, "dydx": _dydx, "lighter": _lighter}' in _wfund and "def fund_hl_rows(" not in api
     and "MIN_VOL" not in _wfund and "правило владельца 20.12.2026" in _wfund
+    # Поиск монеты (просьба владельца 20.12.2026): по готовым доскам, запрос — тикер.
+    and "def find(q: object)" in _wfund and 'wt_fund.find(qs["q"][0])' in api
+    and "function FundFound(" in _fscr and "setGot(validFind(r))" in _fscr
     and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
     and '<Boundary name="fund"' in _fscr
     and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])

@@ -22,11 +22,11 @@ import { fundingSideKey, showSym } from "../lib/labels";
 import { Boundary } from "../components/Boundary";
 import { CoinIcon } from "../components/CoinIcon";
 import { Card, Chips, Empty, Row, SectionTitle, Skeleton, VenueReel } from "../components/ui";
-import { fetchFund } from "../lib/api";
+import { fetchFund, fetchFundFind } from "../lib/api";
 import { syncNow } from "../lib/sync";
 import {
-  FUND_PAGE, FUND_VENUES, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validPage, validRows,
-  venueName, type FundRow,
+  FUND_PAGE, FUND_VENUES, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFind,
+  validPage, validRows, venueName, type FundFind, type FundRow,
 } from "../lib/fund";
 import { Frame } from "./Screen";
 
@@ -254,7 +254,6 @@ function FundWaiting() {
  */
 function FundBody() {
   const lang = useApp((s) => s.lang);
-  const open = useApp((s) => s.open);
   const fund = useLive((s) => s.fund);
   const counts = useLive((s) => s.fundN);
   /* Деньги в строках считаются с объёма позиции: биржа берёт фандинг с него,
@@ -317,11 +316,17 @@ function FundBody() {
     setPage(to);
   };
 
+  /* Поиск монеты (просьба владельца 20.12.2026): запрос — как тикер; пока
+     он не пуст, вместо доски биржи — эта монета на всех биржах. */
+  const [q, setQ] = useState("");
+  const query = cleanQuery(q);
+
   if (!have.length) return <FundWaiting />;
 
   return (
     <>
-      <VenueReel<string>
+      <FundFindBar value={q} onChange={setQ} />
+      {query ? null : <VenueReel<string>
         value={ex}
         onChange={setEx}
         label={t(lang, "fund_title")}
@@ -332,8 +337,9 @@ function FundBody() {
           ic: <CoinIcon sym={v.name} icon={[v.logo]} size={28} />,
           label: v.name,
         }))}
-      />
+      />}
       <FundCalcBar />
+      {query ? <FundFound q={query} amount={amount} /> : <>
       {busy && !rows.length ? <Skeleton rows={4} /> : null}
       {!busy && rows.length === 0 ? (
         pageErr ? (
@@ -342,73 +348,7 @@ function FundBody() {
           } />
         ) : <Empty text={t(lang, "fund_empty")} />
       ) : (
-        /* Подписи здесь переносятся, а не обрезаются многоточием, как в
-           остальных списках: в них стоит объяснение числа — сколько платят и
-           как часто, — и обрубок «0,0749% каж…» не объясняет ничего. */
-        <div className="fund-rows">{rows.map((f) => (
-          <Row
-            key={`${f.ex}-${f.sym}`}
-            icon={<CoinIcon sym={f.sym} size={30} />}
-            title={showSym(f.sym)}
-            /* Биржа — меткой у названия: на общей доске одна монета стоит
-               несколькими строками, и различает их только она. */
-            badge={venueName(f.ex)}
-            /* Кто кому платит и откуда взялся суточный процент: ставка за
-               выплату и то, как часто её платят. */
-            /* Введена сумма — на месте ставки за выплату стоят деньги за ту
-               же выплату: это она и есть, только в долларах, и держать рядом
-               оба числа значит занимать строку дважды одним и тем же. */
-            sub={
-              /* Разделители — промежутки, а не точки в тексте: подпись здесь
-                 переносится, и точка оставалась висеть в конце обрывка.
-                 Число с частотой — одним куском: перенос между «4» и «ч»
-                 рвал именно то, ради чего эта подпись и стоит. */
-              <span className="fund-sub">
-                <i>{t(lang, fundingSideKey(f.rate))}</i>
-                <i className={amount > 0 ? "nb calc-pay" : "nb"}>
-                  {amount > 0
-                    ? `${usd(payAmount(amount, f))}${everyShort(lang, f.per)}`
-                    : `${payRate(f.rate)} ${everyLabel(lang, f.per)}`}
-                </i>
-              </span>
-            }
-            /* Ликвидность второй строкой, а не в одну с первой: вместе они
-               обрывались на многоточии ровно там, где стояла сумма. Биржа
-               отдаёт что-то одно — открытый интерес или оборот. */
-            sub2={
-              <span className="fund-sub">
-                {/* Суточные деньги — тоже слева, а не под процентом справа:
-                    правый столбец от них разъезжался, и подписи слева
-                    оставалось меньше ста пикселей. */}
-                {amount > 0 ? (
-                  <i className="nb calc-pay">
-                    {usd(dayAmount(amount, f))} {t(lang, "fund_daily")}
-                  </i>
-                ) : null}
-                {/* Монеты с малым оборотом на доске тоже (правило владельца
-                    20.12.2026) — по этой строке и видно, насколько рынок
-                    живой. Биржа не дала ни того, ни другого — не пишем
-                    ничего, а не «$0»: ноль здесь значил бы «не знаем». */}
-                {f.oi > 0 || f.vol > 0 ? (
-                  <i className="nb">
-                    {f.oi > 0
-                      ? `${t(lang, "fund_oi")} ${usd(f.oi)}`
-                      : `${t(lang, "fund_vol")} ${usd(f.vol)}`}
-                  </i>
-                ) : null}
-                {/* Когда спишут следующую: до неё ставка ещё может уйти в
-                    другую сторону, и через минуту заплатят не то, что тут
-                    написано. Без этого числа строка про «в сутки» обещает
-                    больше, чем знает. */}
-                {f.next ? <FundCountdown at={f.next} per={f.per} /> : null}
-              </span>
-            }
-            value={pct(f.day, 2)}
-            tone={f.day >= 0 ? "up" : "dn"}
-            valueSub={t(lang, "fund_daily")}
-            onClick={() => open("coin", f.sym)}
-          />
-        ))}</div>
+        <FundLines rows={rows} amount={amount} />
       )}
 
       {pages > 1 ? (
@@ -420,9 +360,155 @@ function FundBody() {
                   aria-label={t(lang, "ui_show_more")}>→</button>
         </nav>
       ) : null}
+      </>}
       {/* Источник — под досками всегда: открытые данные децентрализованных
           бирж (права — wt_fund.py). */}
       <p className="note dim fund-src">{t(lang, "fund_src")}</p>
     </>
   );
+}
+
+/**
+ * Строки доски — и для листания, и для поиска монеты: одинаково в обоих.
+ * Подписи здесь переносятся, а не обрезаются многоточием, как в остальных
+ * списках: в них стоит объяснение числа — сколько платят и как часто, — и
+ * обрубок «0,0749% каж…» не объясняет ничего.
+ */
+function FundLines({ rows, amount }: { rows: FundRow[]; amount: number }) {
+  const lang = useApp((s) => s.lang);
+  const open = useApp((s) => s.open);
+  return (
+    <div className="fund-rows">{rows.map((f) => (
+      <Row
+        key={`${f.ex}-${f.sym}`}
+        icon={<CoinIcon sym={f.sym} size={30} />}
+        title={showSym(f.sym)}
+        /* Биржа — меткой у названия: на общей доске одна монета стоит
+           несколькими строками, и различает их только она. */
+        badge={venueName(f.ex)}
+        /* Кто кому платит и откуда взялся суточный процент: ставка за
+           выплату и то, как часто её платят. */
+        /* Введена сумма — на месте ставки за выплату стоят деньги за ту
+           же выплату: это она и есть, только в долларах, и держать рядом
+           оба числа значит занимать строку дважды одним и тем же. */
+        sub={
+          /* Разделители — промежутки, а не точки в тексте: подпись здесь
+             переносится, и точка оставалась висеть в конце обрывка.
+             Число с частотой — одним куском: перенос между «4» и «ч»
+             рвал именно то, ради чего эта подпись и стоит. */
+          <span className="fund-sub">
+            <i>{t(lang, fundingSideKey(f.rate))}</i>
+            <i className={amount > 0 ? "nb calc-pay" : "nb"}>
+              {amount > 0
+                ? `${usd(payAmount(amount, f))}${everyShort(lang, f.per)}`
+                : `${payRate(f.rate)} ${everyLabel(lang, f.per)}`}
+            </i>
+          </span>
+        }
+        /* Ликвидность второй строкой, а не в одну с первой: вместе они
+           обрывались на многоточии ровно там, где стояла сумма. Биржа
+           отдаёт что-то одно — открытый интерес или оборот. */
+        sub2={
+          <span className="fund-sub">
+            {/* Суточные деньги — тоже слева, а не под процентом справа:
+                правый столбец от них разъезжался, и подписи слева
+                оставалось меньше ста пикселей. */}
+            {amount > 0 ? (
+              <i className="nb calc-pay">
+                {usd(dayAmount(amount, f))} {t(lang, "fund_daily")}
+              </i>
+            ) : null}
+            {/* Монеты с малым оборотом на доске тоже (правило владельца
+                20.12.2026) — по этой строке и видно, насколько рынок
+                живой. Биржа не дала ни того, ни другого — не пишем
+                ничего, а не «$0»: ноль здесь значил бы «не знаем». */}
+            {f.oi > 0 || f.vol > 0 ? (
+              <i className="nb">
+                {f.oi > 0
+                  ? `${t(lang, "fund_oi")} ${usd(f.oi)}`
+                  : `${t(lang, "fund_vol")} ${usd(f.vol)}`}
+              </i>
+            ) : null}
+            {/* Когда спишут следующую: до неё ставка ещё может уйти в
+                другую сторону, и через минуту заплатят не то, что тут
+                написано. Без этого числа строка про «в сутки» обещает
+                больше, чем знает. */}
+            {f.next ? <FundCountdown at={f.next} per={f.per} /> : null}
+          </span>
+        }
+        value={pct(f.day, 2)}
+        tone={f.day >= 0 ? "up" : "dn"}
+        valueSub={t(lang, "fund_daily")}
+        onClick={() => open("coin", f.sym)}
+      />
+    ))}</div>);
+}
+
+/**
+ * Строка поиска монеты. Набирают как угодно — «btc», «Eth-usd»: в запрос
+ * уходит тикер (cleanQuery). Крестик — очистить и вернуться к доске.
+ */
+function FundFindBar({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const lang = useApp((s) => s.lang);
+  return (
+    <div className="fund-find">
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 24))}
+        placeholder={t(lang, "fund_find")}
+        aria-label={t(lang, "fund_find")}
+        enterKeyHint="search"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      {value ? (
+        <button type="button" className="fund-find-x" aria-label={t(lang, "fund_find_clear")}
+                onClick={() => { haptic("select"); onChange(""); }}>×</button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Пока набирают, сервер не спрашиваем на каждую букву. */
+const FIND_WAIT = 300;
+
+/**
+ * Монета на всех биржах — её нынешний фандинг. Ищет сервер по готовым доскам
+ * (/api/fund?q=): первой — точное совпадение, потом тикеры, что с него
+ * начинаются. Нет такой — так и пишем; сбой сети — «не удалось» и «ещё раз»,
+ * а не «нет монеты».
+ */
+function FundFound({ q, amount }: { q: string; amount: number }) {
+  const lang = useApp((s) => s.lang);
+  /* undefined — ждём ответа, null — сбой. */
+  const [got, setGot] = useState<FundFind | null | undefined>(undefined);
+  const [again, setAgain] = useState(0);
+
+  useEffect(() => {
+    let gone = false;
+    setGot(undefined);
+    const id = setTimeout(() => {
+      void fetchFundFind(q).then((r) => {
+        if (!gone) setGot(validFind(r));
+      });
+    }, FIND_WAIT);
+    return () => {
+      gone = true;
+      clearTimeout(id);
+    };
+  }, [q, again]);
+
+  if (got === undefined) return <Skeleton rows={3} />;
+  if (got === null) {
+    return (
+      <Empty text={t(lang, "fund_fail")} hint={
+        <button type="button" className="lq-retry" onClick={() => setAgain((n) => n + 1)}>{t(lang, "ui_retry")}</button>
+      } />
+    );
+  }
+  if (!got.rows.length) return <Empty text={t(lang, "fund_find_none", { q: got.q })} />;
+  return <FundLines rows={got.rows} amount={amount} />;
 }

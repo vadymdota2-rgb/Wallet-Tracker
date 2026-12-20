@@ -194,6 +194,10 @@ export const fetchFund = (ex: string, offset = 0, limit = 20) =>
     TTL.board,
   );
 
+/** Поиск монеты в досках фандинга: она на всех биржах сразу. */
+export const fetchFundFind = (q: string) =>
+  cachedGet<{ ok?: boolean; q?: string; rows?: FundRow[] }>(`/api/fund?q=${encodeURIComponent(q)}`, TTL.board);
+
 /**
  * Страница столбцов ротации. Первая приходит с общей выгрузкой, остальные —
  * отсюда: монет в окне сотни, и возить их все каждому запуску незачем.

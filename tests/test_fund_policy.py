@@ -112,12 +112,14 @@ class ServerPolicyTest(unittest.TestCase):
             with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                 self.assertIsNone(BANNED_SOURCES.search(strip_comments(f.read())), path)
 
-    def test_route_takes_only_venue_and_page(self):
+    def test_route_takes_only_venue_page_and_query(self):
         self.assertEqual(list(inspect.signature(wf.page).parameters), ["ex", "offset", "limit"])
+        self.assertEqual(list(inspect.signature(wf.find).parameters), ["q"])
         with open(os.path.join(ROOT, "whale_api.py"), encoding="utf-8") as f:
             src = f.read()
         route = src.split('if path in ("/fund", "/api/fund"):')[1].split("return\n")[0]
         self.assertIn("wt_fund.page(", route)
+        self.assertIn('wt_fund.find(qs["q"][0])', route)
         for bad in ("get_json(", "pull", "boards("):
             self.assertNotIn(bad, route, bad)
 
@@ -154,7 +156,7 @@ class ServerPolicyTest(unittest.TestCase):
                 for k, v in zip(n.keys, n.values, strict=True):
                     if isinstance(k, ast.Constant) and k.value == "error" and isinstance(v, ast.Constant):
                         lits.add(v.value)
-        self.assertEqual(lits, {"bad_venue"})
+        self.assertEqual(lits, {"bad_venue", "bad_q"})
 
     def test_rights_are_written_down(self):
         doc = ast.get_docstring(server_tree()) or ""
@@ -181,6 +183,9 @@ class ClientPolicyTest(unittest.TestCase):
         self.assertIn("validRows(fund[v.id])", code)
         self.assertIn("const first = validRows(fund[ex]);", code)
         self.assertIn("const got = validPage(r);", code)
+        self.assertIn("if (!gone) setGot(validFind(r));", code)  # поиск — тоже только проверенные строки
+        self.assertIn("fetchFundFind(q)", code)
+        self.assertIn("const query = cleanQuery(q);", code)
         self.assertNotIn("r.rows", code)
         self.assertIn('t(lang, "fund_src")', code)  # источник — на экране
 

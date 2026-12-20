@@ -134,6 +134,13 @@ class FuzzTest(unittest.TestCase):
                 self.assertEqual(n[ex], len(wf.full()[ex]))
                 days = [abs(x["day"]) for x in wf.full()[ex]]
                 self.assertEqual(days, sorted(days, reverse=True))
+            q = r.choice(["", "B", "btc", "ETH-USD", "1000PEPE", "<b>", "Б", "x" * 30, "\x00", None, *COINS])
+            code, body = wf.find(q)
+            self.assertIn(code, (200, 400))
+            if code == 200:
+                self.assertLessEqual(len(body["rows"]), wf.LIMIT_MAX)
+                self.assertRegex(body["q"], SYM)
+                self.assertTrue(all(x["sym"].startswith(body["q"]) for x in body["rows"]))
             off = r.choice(["0", "5", "-1", "x", "999999"])
             code, body = wf.page(r.choice([*wf.VENUES, "okx", None]), off, r.choice(["1", "50", "0", "", "1000"]))
             self.assertIn(code, (200, 400))
