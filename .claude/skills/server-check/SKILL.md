@@ -1,6 +1,6 @@
 ---
 name: server-check
-description: Проверка Wallet-Tracker на боевом сервере — только чтение: выкат дошёл ли (автовыкат), служба whale-api и nginx, карта ликвидаций по docs/check-liqmap-server.md, журнал API; разбор отчёта сервера в сессии разработки. Автоторговля — по docs/check-autotrade-server.md в WhaleScanner. Использовать, когда владелец просит «проверь на сервере» или присылает отчёт сервера.
+description: Проверка Wallet-Tracker на боевом сервере — только чтение: выкат дошёл ли (автовыкат), служба whale-api и nginx, карта ликвидаций по docs/check-liqmap-server.md, перекосы фандинга по docs/check-fund-server.md, журнал API; разбор отчёта сервера в сессии разработки. Автоторговля — по docs/check-autotrade-server.md в WhaleScanner. Использовать, когда владелец просит «проверь на сервере» или присылает отчёт сервера.
 ---
 
 # Проверка на сервере — только чтение
@@ -13,6 +13,7 @@ description: Проверка Wallet-Tracker на боевом сервере �
 | Что | Документ |
 |---|---|
 | Карта ликвидаций | `docs/check-liqmap-server.md` (здесь) |
+| Перекосы фандинга (доски, поиск, значки, тесты модуля) | `docs/check-fund-server.md` (здесь) |
 | Автоторговля (служба, вкладка, ключи, Bitget) | `docs/check-autotrade-server.md` в WhaleScanner и его навык `server-check` |
 | Сканер биткоина (потоки и крупные ордера BTC) | `docs/check-btc-server.md` в WhaleScanner |
 | Выкат, служба API, nginx | раздел ниже |
