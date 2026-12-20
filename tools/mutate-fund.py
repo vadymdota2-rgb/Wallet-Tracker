@@ -133,8 +133,8 @@ PY = [
     ('QUERY = re.compile(r"[A-Z0-9_-]{1,24}")', 'QUERY = re.compile(r".{1,240}")', "поиск: запрос — латиница, цифры, «-» и «_»"),
     ("    raw = q.strip().upper() if isinstance(q, str) else \"\"", "    raw = q.strip() if isinstance(q, str) else \"\"",
      "поиск: заглавными до sym"),
-    ('rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))', "pass", "поиск: по тикеру, потом по бирже"),
-    ('rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))', 'rows.sort(key=lambda r: r["sym"])', "поиск: одна монета — биржи по порядку"),
+    ('rows.sort(key=lambda r: r["sym"])', "pass", "поиск: по тикеру, внутри — по биржам"),
+    ("rows = [r for ex in VENUES for r in", "rows = [r for ex in reversed(VENUES) for r in", "поиск: одна монета — биржи по порядку"),
     # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
     # биржа молчит дольше STALE, её доски нет.
     ("for ex, (t, rows) in _st.got.items() if t >= cut}", "for ex, (t, rows) in _st.got.items()}", "старая доска пропадает"),

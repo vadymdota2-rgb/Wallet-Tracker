@@ -552,7 +552,8 @@ def find(q: object) -> tuple[int, dict[str, object]]:
         return 400, {"ok": False, "error": "bad_q"}
     with _lock:
         rows = [r for ex in VENUES for r in _st.full.get(ex) or [] if r["sym"].startswith(want)]
-    rows.sort(key=lambda r: (r["sym"], VENUES.index(r["ex"])))
+    # Сортировка устойчивая: внутри тикера остаётся порядок сборки — VENUES.
+    rows.sort(key=lambda r: r["sym"])
     return 200, {"ok": True, "q": want, "rows": rows[:LIMIT_MAX]}
 
 
