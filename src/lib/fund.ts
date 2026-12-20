@@ -123,13 +123,32 @@ export const payAmount = (size: number, f: FundRow): number => (size * Math.abs(
 /** Деньги в сутки с позиции size, $. */
 export const dayAmount = (size: number, f: FundRow): number => (size * Math.abs(f.day)) / 100;
 
+/** Выплата наступила — столько секунд пишем «сейчас»: деньги в эти секунды и списывают. */
+export const PAY_NOW = 60;
+/** Выплата прошла давно — сутки и больше: строка из старой выгрузки, отсчёта нет. */
+export const PAY_OLD = 86_400;
+
 /**
- * Сколько до выплаты: часы, минуты, секунды (уже наступила — нули); время
- * выплаты неизвестно — null. До часа экран пишет минуты с секундами, дальше —
- * часы с минутами.
+ * Сколько до выплаты: часы, минуты, секунды; время выплаты неизвестно — null.
+ * До часа экран пишет минуты с секундами, дальше — часы с минутами.
+ *
+ * Выплата наступила (первые PAY_NOW секунд после неё) — нули, «сейчас». Дальше — до
+ * следующей по расписанию: биржа платит каждые 24/per часов, и следующая
+ * выплата известна точно, а сервер пришлёт новую доску не сразу (круг —
+ * десять минут). Раньше здесь до прихода доски стояло «сейчас», хотя выплата
+ * уже прошла. Прошла сутки назад и больше — строка старая, отсчёта нет: не
+ * знаем — не показываем.
  */
-export function leftParts(next: number, now: number): { h: number; m: number; s: number } | null {
+export function leftParts(next: number, now: number, per: number): { h: number; m: number; s: number } | null {
   if (!next) return null;
-  const sec = Math.max(0, Math.floor(next - now));
+  const late = Math.floor(now - next);
+  if (late >= PAY_OLD) return null;
+  let sec = Math.floor(next - now);
+  if (late >= 0) {
+    // Прошла: сколько от последней по расписанию — и до следующей.
+    const step = everyHours(per) * 3600;
+    const since = late % step;
+    sec = since < PAY_NOW ? 0 : step - since;
+  }
   return { h: Math.floor(sec / 3600), m: Math.floor((sec % 3600) / 60), s: sec % 60 };
 }

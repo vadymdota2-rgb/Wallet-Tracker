@@ -97,6 +97,14 @@ LIMIT_MAX = 50
 
 # Круг опроса бирж — раз в TTL, с. Ставки меняются раз в час-восемь.
 TTL = 600.0
+# Срок годности доски, с. Правило владельца (CLAUDE.md): приложение не
+# показывает того, чего не знает. Биржа молчит дольше часа (шесть кругов
+# подряд) — её доски нет, а не вчерашние ставки под видом нынешних: почти все
+# здесь платят каждый час, и часовая ставка через час — уже прошлая.
+STALE = 3600.0
+# Hyperliquid из базы бота: строки часа (hour_ts — начало часа) годны, пока
+# час не старше HL_AGE — текущий и прошлый, пока бот не записал новый.
+HL_AGE = HOUR + int(STALE)
 # Бюджет круга и предел одного запроса, с.
 BUDGET = 25.0
 HOP = 20.0
@@ -392,6 +400,8 @@ def parse_lighter(rates: object, books: object, now: int) -> list[Row]:
             mk[m["market_id"]] = m
     out: list[Row] = []
     for r in (fr if isinstance(fr, list) else [])[:ROWS_MAX * 4]:
+        if len(out) >= ROWS_MAX:
+            break
         if not isinstance(r, dict) or r.get("exchange") != "lighter":
             continue
         mid = r.get("market_id")
@@ -405,8 +415,6 @@ def parse_lighter(rates: object, books: object, now: int) -> list[Row]:
                 _num(m.get("daily_quote_token_volume")), ex="lighter", now=now, nxt=_hour_next(now))
         if x:
             out.append(x)
-        if len(out) >= ROWS_MAX:
-            break
     return out
 
 
@@ -415,11 +423,11 @@ def hl_board(rows: Iterable[tuple[object, float, float, float]], now: int, known
     known — в старой базе нет столбцов ликвидности: тогда по ней не отсеиваем."""
     out: list[Row] = []
     for coin, rate, oi, vol in rows:
+        if len(out) >= ROWS_MAX:
+            break
         x = row(sym(coin), rate, 24.0, oi, vol, ex="hl", now=now, nxt=_hour_next(now), known=known)
         if x:
             out.append(x)
-        if len(out) >= ROWS_MAX:
-            break
     return out
 
 
@@ -457,8 +465,8 @@ _lock = threading.Lock()
 
 def pull(ex: str) -> bool:
     """Сходить на биржу и положить её ставки в кэш. Пустой или сломанный ответ
-    прошлый не затирает: ставки живут часами, и вчерашний перекос ближе к
-    правде, чем пустота. True — свежие ставки пришли."""
+    прошлый не затирает: один пропущенный круг — не повод гасить доску. Но
+    не дольше STALE: дальше доска пропадает (boards). True — свежие ставки."""
     fn = _PULL.get(ex)
     if fn is None:
         return False
@@ -495,9 +503,11 @@ def pull_all() -> int:
 def boards(hl: list[Row]) -> tuple[dict[str, list[Row]], dict[str, int]]:
     """Первые страницы досок по биржам и сколько строк в каждой. Полные
     доски — для листания (page) и дайджеста (full). Биржа без строк не
-    появляется: пустая вкладка с её именем выглядела бы поломкой у нас."""
+    появляется: пустая вкладка с её именем выглядела бы поломкой у нас.
+    Доска старше STALE — тоже: ставки в ней уже прошлые."""
+    cut = time.monotonic() - STALE
     with _lock:
-        got = {ex: rows for ex, (_t, rows) in _st.got.items()}
+        got = {ex: rows for ex, (t, rows) in _st.got.items() if t >= cut}
     got["hl"] = hl
     full: dict[str, list[Row]] = {}
     for ex in VENUES:

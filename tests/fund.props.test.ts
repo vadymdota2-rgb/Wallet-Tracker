@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FUND_VENUES, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow, validPage, validRows,
+  FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow, validPage, validRows,
 } from "../src/lib/fund.ts";
 
 const SEED = 0xf0_4d;
@@ -101,17 +101,26 @@ test("страницы и деньги: монотонны и без NaN", () =>
   }
 });
 
-test("сколько до выплаты: раскладка без потерь, не в минус", () => {
+test("сколько до выплаты: раскладка без потерь, не в минус, не дальше шага, после выплаты — по расписанию", () => {
   const r = rng(SEED + 3);
   for (let i = 0; i < CASES; i++) {
     const now = 1_797_700_000 + Math.floor(r() * 1e6);
-    const next = r() < 0.05 ? 0 : now + Math.floor((r() - 0.1) * 3 * 86_400);
-    const left = leftParts(next, now);
-    if (!next) { assert.equal(left, null); continue; }
+    const per = [24, 24, 3, 6, 1, 0.5, 30][Math.floor(r() * 7)]!;
+    const next = r() < 0.05 ? 0 : now + Math.floor((r() - 0.4) * 3 * 86_400);
+    const left = leftParts(next, now, per);
+    const late = now - next;
+    if (!next || late >= PAY_OLD) { assert.equal(left, null, `случай ${i}`); continue; }
     assert.ok(left, `случай ${i}`);
-    const sec = Math.max(0, next - now);
-    assert.equal(left.h * 3600 + left.m * 60 + left.s, sec, `случай ${i}`);
     assert.ok(left.m < 60 && left.s < 60 && left.h >= 0, `случай ${i}`);
+    const sec = left.h * 3600 + left.m * 60 + left.s;
+    if (late <= 0) {
+      assert.equal(sec, next - now, `случай ${i}`);  // впереди — ровно столько
+    } else {
+      const step = everyHours(per) * 3600;
+      assert.ok(sec <= step, `случай ${i}`);           // не дальше одного шага
+      // Следующая выплата — на сетке расписания от прошлой, или «сейчас» у её начала.
+      assert.ok(sec === 0 ? late % step < PAY_NOW : (late + sec) % step === 0, `случай ${i}`);
+    }
   }
 });
 

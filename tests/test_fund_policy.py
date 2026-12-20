@@ -181,6 +181,25 @@ class ClientPolicyTest(unittest.TestCase):
         self.assertNotIn("r.rows", code)
         self.assertIn('t(lang, "fund_src")', code)  # источник — на экране
 
+    def test_screen_body_is_behind_a_fuse(self):
+        """Тело экрана — в предохранителе (Boundary): упадёт — исчезнет список,
+        а не всё приложение."""
+        with open(os.path.join(ROOT, "src/screens/FundingScreen.tsx"), encoding="utf-8") as f:
+            code = strip_comments(f.read())
+        self.assertRegex(code, r'<Boundary name="fund" fallback=\{<Empty text=\{t\(lang, "fund_fail"\)\} />\}>\s*'
+                               r'<FundBody />\s*</Boundary>')
+        self.assertEqual(code.count("<FundBody />"), 1)
+
+    def test_old_rates_are_not_shown(self):
+        """Не знаем — не показываем: доска бирж и Hyperliquid — со сроком
+        годности, отсчёт по старой строке — нет."""
+        with open(os.path.join(ROOT, "wt_fund.py"), encoding="utf-8") as f:
+            srv = f.read()
+        with open(os.path.join(ROOT, "src/lib/fund.ts"), encoding="utf-8") as f:
+            app = f.read()
+        self.assertIn("if t >= cut}", srv)
+        self.assertIn("if (late >= PAY_OLD) return null;", app)
+
 
 if __name__ == "__main__":
     unittest.main()

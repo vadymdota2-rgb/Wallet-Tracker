@@ -308,6 +308,11 @@ class ParseAttackTest(unittest.TestCase):
                 self.assertLess(time.monotonic() - t0, 1.0, raw[:30])
             self.assertTrue(got is None or got == "\ud800", raw[:30])
 
+    def test_ordinary_numbers_still_parse(self):
+        self.assertEqual(wf._parse(b'{"a":1.5,"b":-2,"c":[0,1e3]}'), {"a": 1.5, "b": -2, "c": [0, 1000.0]})
+        self.assertIsNone(wf._parse(b""))
+        self.assertIsNone(wf._parse(None))
+
     def test_source_text_never_reaches_the_screen(self):
         # Тикер — латиница и цифры, биржа — наша, остальное — числа.
         markets = {"<img src=x>-USD": {"status": "ACTIVE", "oraclePrice": "1", "nextFundingRate": "0.0001",

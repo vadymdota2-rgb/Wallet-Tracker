@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  FUND_PAGE, FUND_VENUES, boardTotal, dayAmount, everyHours, leftParts, longsPay, pageCount, payAmount, validFundRow,
+  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, longsPay, pageCount, payAmount, validFundRow,
   validPage, validRows, venueName, type FundRow,
 } from "../src/lib/fund.ts";
 
@@ -91,8 +91,18 @@ test("деньги с позиции: за выплату и в сутки, по
 
 test("как часто платят и сколько до выплаты", () => {
   assert.deepEqual([24, 3, 6, 1, 0].map(everyHours), [1, 8, 4, 24, 24]);
-  assert.deepEqual(leftParts(1000 + 3 * 3600 + 5 * 60 + 7, 1000), { h: 3, m: 5, s: 7 });
-  assert.deepEqual(leftParts(1000 + 59, 1000), { h: 0, m: 0, s: 59 });
-  assert.deepEqual(leftParts(1000, 1500), { h: 0, m: 0, s: 0 });  // уже наступила
-  assert.equal(leftParts(0, 1000), null);                          // не знаем
+  const T = 1_797_706_800;  // начало часа
+  assert.deepEqual(leftParts(T + 3 * 3600 + 5 * 60 + 7, T, 3), { h: 3, m: 5, s: 7 });
+  assert.deepEqual(leftParts(T + 59, T, 24), { h: 0, m: 0, s: 59 });
+  assert.equal(leftParts(0, T, 24), null);                                  // не знаем
+  // Наступила: минуту — «сейчас» (нули), потом — до следующей по расписанию.
+  assert.deepEqual(leftParts(T, T, 24), { h: 0, m: 0, s: 0 });
+  assert.deepEqual(leftParts(T, T + PAY_NOW - 1, 24), { h: 0, m: 0, s: 0 });
+  assert.deepEqual(leftParts(T, T + PAY_NOW, 24), { h: 0, m: 59, s: 0 });
+  assert.deepEqual(leftParts(T, T + 600, 3), { h: 7, m: 50, s: 0 });       // раз в восемь часов
+  assert.deepEqual(leftParts(T, T + 3600 + 30, 24), { h: 0, m: 0, s: 0 });  // следующая тоже наступила
+  assert.deepEqual(leftParts(T, T + 2 * 3600 + 61, 24), { h: 0, m: 58, s: 59 });
+  // Сутки и больше назад — строка старая, отсчёта нет.
+  assert.deepEqual(leftParts(T, T + PAY_OLD - 1, 24), { h: 0, m: 0, s: 1 });
+  assert.equal(leftParts(T, T + PAY_OLD, 24), null);
 });

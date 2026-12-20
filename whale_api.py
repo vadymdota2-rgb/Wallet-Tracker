@@ -7551,7 +7551,9 @@ def _fnum(v) -> float:
 def fund_hl_rows(hl: sqlite3.Connection | None) -> list:
     """Hyperliquid — из своей базы (её наполняет бот, ходить некуда): строки
     доски wt_fund. Старая база без столбцов ликвидности её не знает — тогда
-    по ней не отсеиваем, иначе Hyperliquid исчез бы из раздела целиком."""
+    по ней не отсеиваем, иначе Hyperliquid исчез бы из раздела целиком.
+    Бот не писал ставки дольше wt_fund.HL_AGE — доски нет: прошлые ставки
+    под видом нынешних хуже пустоты."""
     if not hl or not table_exists(hl, "hl_funding_rate"):
         return []
     cset = cols(hl, "hl_funding_rate")
@@ -7561,7 +7563,8 @@ def fund_hl_rows(hl: sqlite3.Connection | None) -> list:
     try:
         rows = hl.execute(
             f"SELECT coin, rate_nanos, {oi_sel} oi, {vol_sel} vol FROM hl_funding_rate "
-            "WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate)"
+            "WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ?",
+            (now() - wt_fund.HL_AGE,),
         ).fetchall()
     except sqlite3.Error:
         return []

@@ -60,6 +60,17 @@ after(async () => {
 interface Opts {
   lang?: string;
   width?: number;
+  height?: number;
+  dpr?: number;
+  forcedColors?: boolean;
+  /** Крупный системный шрифт (Android: 130–200 %) — увеличение всего экрана. */
+  zoom?: number;
+  /** Свои часы браузера (clock.install): время идёт только по runFor. */
+  clock?: boolean;
+  /** Ответы выгрузки по очереди (последний — дальше); нет — одна выгрузка с fund. */
+  boots?: Record<string, unknown>[];
+  /** Чего ждать после открытия раздела. */
+  wait?: string;
   fund?: Record<string, unknown>;
   fundN?: Record<string, unknown>;
   /** Ответ /api/fund по смещению; нет — {"ok":false}. */
@@ -69,17 +80,21 @@ interface Opened { ctx: BrowserContext; page: Page; errors: string[]; asked: str
 
 async function open(o: Opts = {}): Promise<Opened> {
   const lang = o.lang ?? "ru";
-  const ctx = await browser.newContext({ viewport: { width: o.width ?? 360, height: 900 }, timezoneId: "UTC",
+  const ctx = await browser.newContext({ viewport: { width: o.width ?? 360, height: o.height ?? 900 }, timezoneId: "UTC",
+    deviceScaleFactor: o.dpr ?? 1, forcedColors: o.forcedColors ? "active" : "none",
     locale: lang === "ar" ? "ar" : "ru-RU" });
   const page = await ctx.newPage();
   const errors: string[] = [];
   const asked: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.clock.setFixedTime(FX.now * 1000);
+  if (o.clock) await page.clock.install({ time: FX.now * 1000 });
+  else await page.clock.setFixedTime(FX.now * 1000);
   await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
   await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
+  const boots = o.boots ?? [{ fund: o.fund ?? FX.fund, fundN: o.fundN ?? FX.fundN }];
+  let boot = 0;
   await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({
-    ok: true, live: true, me: { plan: "premium" }, wallets: [], fund: o.fund ?? FX.fund, fundN: o.fundN ?? FX.fundN }) }));
+    ok: true, live: true, me: { plan: "premium" }, wallets: [], ...boots[Math.min(boot++, boots.length - 1)] }) }));
   await ctx.route(`${base}/api/fund?**`, (r) => {
     const u = new URL(r.request().url());
     asked.push(`${u.searchParams.get("ex")}:${u.searchParams.get("offset")}`);
@@ -95,9 +110,10 @@ async function open(o: Opts = {}): Promise<Opened> {
   await page.goto(`${base}/#tgWebAppData=${encodeURIComponent(`user=${encodeURIComponent('{"id":1}')}&hash=x`)}`);
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({ content: "#sp{display:none!important}" });
+  if (o.zoom) await page.addStyleTag({ content: `html{zoom:${o.zoom}}` });
   await page.locator(".burger").click();
   await page.locator(".drawer-row", { hasText: tr("ui_tab_funding", lang) }).evaluate((el: HTMLElement) => el.click());
-  await page.locator(".fund-src").waitFor();
+  await page.locator(o.wait ?? ".fund-src").waitFor();
   return { ctx, page, errors, asked };
 }
 
@@ -163,3 +179,126 @@ test("16 языков на 320 точках: подпись источника �
   }
 });
 
+
+/** Что вылезло за край: экран шире окна или элемент раздела шире своей строки. */
+async function overflow(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const bad: string[] = [];
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) bad.push("страница шире окна");
+    const box = document.querySelector(".sheet .card")?.getBoundingClientRect();
+    if (!box) return ["нет карточки"];
+    for (const el of document.querySelectorAll<HTMLElement>(".sheet .card *")) {
+      if (el.closest(".reel")) continue;  // лента листается сама, её края — за экраном нарочно
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      if (r.left < box.left - 1 || r.right > box.right + 1) bad.push(`${el.className || el.tagName}: ${Math.round(r.left)}–${Math.round(r.right)}`);
+    }
+    return bad.slice(0, 5);
+  });
+}
+
+test("ширины 320–1280, плотность ×1–×3, крупный шрифт 130–200 %: ничего не за краем", async () => {
+  const many = { dydx: DYDX.slice(0, 20).map((r, i) => ({ ...r, sym: `LONGCOIN${i}`, oi: 9.9e12, next: FX.now + 36_000 })) };
+  for (const [width, dpr, zoom] of [[320, 3, 0], [360, 2, 0], [414, 3, 0], [768, 1, 0], [1280, 1, 0],
+    [320, 2, 1.3], [360, 2, 1.6], [360, 3, 2]] as const) {
+    const { ctx, page, errors } = await open({ width, dpr, zoom: zoom || undefined, fund: many, fundN: { dydx: 45 } });
+    // Введённая сумма — строки длиннее: деньги за выплату и в сутки.
+    await page.locator(".calc-in input").first().fill("100000");
+    await page.locator(".calc-in input").last().fill("100");
+    assert.deepEqual(await overflow(page), [], `${width}px ×${dpr} шрифт ${zoom || 1}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("арабский — справа налево, ничего не за краем", async () => {
+  const { ctx, page, errors } = await open({ lang: "ar", width: 320 });
+  assert.equal(await page.evaluate(() => document.documentElement.dir), "rtl");
+  assert.deepEqual(await overflow(page), []);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("высокая контрастность: сторона перекоса видна не только цветом", async () => {
+  const { ctx, page, errors } = await open({ forcedColors: true });
+  const vals = await page.locator(".fund-rows .row-val b").allInnerTexts();
+  const subs = await page.locator(".fund-rows small.row-sub:first-of-type .fund-sub > i:first-child").allInnerTexts();
+  assert.ok(subs.length > 0 && subs.length === vals.length);
+  // Сторона — словами («лонги платят» / «шорты платят»), знак — у числа.
+  for (const t of subs) assert.ok([tr("fund_longs_pay"), tr("fund_shorts_pay")].map(sp).includes(sp(t)), t);
+  assert.ok(vals.length > 0 && vals.every((v) => /^[+\-−]/.test(sp(v))), vals.join());
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("отсчёт до выплаты: идёт; прошла — до следующей; старая строка — без отсчёта", async () => {
+  const hype = FX.fund["hl"]![0]!;
+  const { ctx, page, errors } = await open({ clock: true, fund: { hl: [
+    { ...hype, sym: "AHEAD", next: FX.now + 3725 },          // через 1 ч 2 мин
+    { ...hype, sym: "PAST", next: FX.now - 600 },     // прошла 10 мин назад, платят каждый час
+    { ...hype, sym: "OLD", next: FX.now - 90_000 },  // прошла больше суток назад
+  ] } });
+  assert.equal(await page.locator(".fund-rows > *").count(), 3);
+  const left = async (sym: string) => page.locator(".fund-rows > *", { hasText: sym }).locator(".fund-left").allInnerTexts();
+  assert.deepEqual((await left("AHEAD")).map(sp), [sp(tr("fund_in").replace("{t}", `1${tr("unit_hour")} 02${tr("unit_min")}`))]);
+  assert.deepEqual((await left("PAST")).map(sp), [sp(tr("fund_in").replace("{t}", "50:00"))]);
+  assert.deepEqual(await left("OLD"), []);
+  await page.clock.runFor(5_000);
+  assert.deepEqual((await left("PAST")).map(sp), [sp(tr("fund_in").replace("{t}", "49:55"))]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("медленный сервер: заглушка, сам переспрашивает и показывает доски; молчит минуту — «не удалось» и «ещё раз»", async () => {
+  {
+    const { ctx, page, errors } = await open({ clock: true, wait: ".fund-wait", boots: [{ fund: {} }, { fund: {} }, { fund: FX.fund, fundN: FX.fundN }] });
+    assert.equal(sp(await page.locator(".fund-wait").innerText()), sp(tr("fund_wait")));
+    await page.clock.runFor(20_000);
+    await page.locator(".fund-src").waitFor();
+    assert.deepEqual(await tabs(page), ["Hyperliquid", "dYdX", "Paradex", "Lighter"]);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors } = await open({ clock: true, wait: ".fund-wait", boots: [{ fund: {} }] });
+    for (let i = 0; i < 8; i++) await page.clock.runFor(20_000);
+    await page.getByText(tr("fund_fail")).waitFor();
+    assert.equal(await page.locator(".lq-retry").count(), 1);
+    assert.equal(await page.locator(".fund-rows").count(), 0);  // ни одной выдуманной строки
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("поломка внутри раздела: исчезает только список, приложение живо", async () => {
+  const { ctx, page, errors } = await open({ clock: true });
+  // Ломаем отрисовку отсчёта: падает строка внутри FundBody.
+  await page.evaluate(() => {
+    const pad = String.prototype.padStart;
+    String.prototype.padStart = function (...a: [number, string?]) {
+      if ((window as unknown as { boom?: boolean }).boom) throw new Error("boom");
+      return pad.apply(this, a);
+    };
+    (window as unknown as { boom?: boolean }).boom = true;
+  });
+  await page.clock.runFor(2_000);
+  await page.locator(".sheet").getByText(tr("fund_fail")).waitFor();
+  assert.equal(await page.locator(".fund-rows").count(), 0);
+  assert.ok(await page.locator(".sheet").isVisible());  // экран и заголовок на месте
+  assert.ok(await page.locator(".dock .tabs").isVisible());
+  assert.ok(errors.length === 0 || errors.every((e) => e.includes("boom")), errors.join());
+  await ctx.close();
+});
+
+test("доступность: вкладки бирж, кнопки страниц и поля суммы подписаны", async () => {
+  const { ctx, page, errors } = await open({ fund: { dydx: DYDX.slice(0, 20) }, fundN: { dydx: 45 } });
+  const sel = page.locator('.reel [role=tab][aria-selected="true"]');
+  assert.equal(await sel.count(), 1);
+  assert.equal(await page.locator(".reel").getAttribute("role"), "tablist");
+  assert.equal(sp(await page.locator(".reel").getAttribute("aria-label")), sp(tr("fund_title")));
+  for (const b of await page.locator(".pager button").all()) assert.ok(await b.getAttribute("aria-label"));
+  for (const i of await page.locator(".calc-in input").all()) assert.ok(await i.getAttribute("aria-label"));
+  assert.ok(await page.locator(".pager").getAttribute("aria-label"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});

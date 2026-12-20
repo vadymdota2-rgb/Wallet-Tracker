@@ -16,7 +16,7 @@ TS = [
     ('  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n];',
      '  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n  { id: "okx", name: "OKX", logo: "" },\n];',
      "приложение: только децентрализованные биржи"),
-    ("const SYM = /^[A-Z0-9]{1,20}$/;", "const SYM = /^.{1,40}$/;", "тикер — латиница и цифры"),
+    ("const SYM = /^[A-Z0-9]{1,20}$/;", "const SYM = /^.{1,40}$/;", "приложение: тикер — латиница и цифры"),
     ("!known(ex)", 'typeof ex !== "string"', "чужая биржа — нет строки"),
     ("rate === 0 || ", "", "нулевая ставка — нет строки"),
     ("Math.abs(rate) > RATE_MAX", "Math.abs(rate) > 50", "ставка — до 5 % за выплату"),
@@ -33,7 +33,13 @@ TS = [
     ("(size * Math.abs(f.day)) / 100", "(size * Math.abs(f.rate)) / 100", "деньги в сутки — по суточной ставке"),
     ("24 / (per || 1)", "24 / per", "нет выплат — не деление на ноль"),
     ("  if (!next) return null;\n", "", "время выплаты неизвестно — нет отсчёта"),
-    ("Math.max(0, Math.floor(next - now))", "Math.floor(next - now)", "прошедшая выплата — нули, а не минус"),
+    # Отсчёт после выплаты: минуту «сейчас», дальше — до следующей по
+    # расписанию; сутки назад и больше — строка старая, отсчёта нет.
+    ("  if (late >= PAY_OLD) return null;\n", "", "старая строка — без отсчёта"),
+    ("sec = since < PAY_NOW ? 0 : step - since;", "sec = 0;", "прошедшая выплата — до следующей, а не «сейчас»"),
+    ("sec = since < PAY_NOW ? 0 : step - since;", "sec = step - since;", "наступившая выплата — минуту «сейчас»"),
+    ("  if (late >= 0) {", "  if (late >= PAY_NOW) {", "первую минуту после выплаты — не в минус"),
+    ("const step = everyHours(per) * 3600;", "const step = 3600;", "следующая — по шагу биржи"),
 ]
 PY = [
     # Правило владельца 19.12.2026: только децентрализованные биржи.
@@ -62,14 +68,14 @@ PY = [
     ("if isinstance(v, bool) or not", "if not", "True — не число"),
     ('_NUM = re.compile(r"-?[0-9]{1,20}', '_NUM = re.compile(r"[-+]?[0-9_]{1,20}', "число строкой — без + и _"),
     ("0 <= v <= USD_MAX", "v <= USD_MAX", "интерес и оборот не отрицательные"),
-    ('    return s if SYM.fullmatch(s) else ""', "    return s", "тикер — латиница и цифры"),
+    ('    return s if SYM.fullmatch(s) else ""', "    return s", "сервер: тикер — латиница и цифры"),
     ('s = "BTC" if s == "XBT" else s', "s = s", "XBT — это BTC"),
     ('(mul != "K" or raw.startswith("k"))', "True", "K в начале — только у kPEPE"),
     ("now - 60 <= n <= now + 2 * 86400", "n > 0", "следующая выплата правдоподобна"),
     # Строка доски.
     ("0 < abs(rate) <= MAX_RATE", "abs(rate) <= MAX_RATE", "нулевая ставка — не перекос"),
     ("0 < abs(rate) <= MAX_RATE", "0 < abs(rate)", "ставка больше MAX_RATE — сбой"),
-    ("1 <= per <= 24", "0 < per", "выплат в сутки — от 1 до 24"),
+    ("1 <= per <= 24", "0 < per", "сервер: выплат в сутки — от 1 до 24"),
     ("if known and vol < MIN_VOL and oi < MIN_OI:", "if known and vol < MIN_VOL:", "ликвидность: интерес тоже считается"),
     ("if known and vol < MIN_VOL and oi < MIN_OI:", "if vol < MIN_VOL and oi < MIN_OI:", "ликвидность неизвестна — не отсеиваем"),
     ('"day": rate * per * 100', '"day": rate * 24 * 100', "суточная — по шагу биржи"),
@@ -100,7 +106,18 @@ PY = [
     ("part = rows[max(0, off):max(0, off) + lim]", "part = rows[off:off + lim]", "смещение не отрицательное"),
     ('re.fullmatch(r"-?[0-9]{1,9}", v)', 're.fullmatch(r"-?[0-9]+", v)', "число запроса — не длиннее 9 знаков"),
     ("        return len(_st.got)", "        return len(_st.got) + 1", "сколько бирж ответило"),
+    # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
+    # биржа молчит дольше STALE, её доски нет.
+    ("for ex, (t, rows) in _st.got.items() if t >= cut}", "for ex, (t, rows) in _st.got.items()}", "старая доска пропадает"),
+    ("STALE = 3600.0", "STALE = 86400.0", "срок годности доски — час"),
+    ("HL_AGE = HOUR + int(STALE)", "HL_AGE = 10 * HOUR", "Hyperliquid из базы — не старше двух часов"),
     ("return {ex: list(rows) for ex, rows in _st.full.items()}", "return dict(_st.full)", "доски наружу — копией"),
+]
+
+API = [
+    ('"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ?",',
+     '"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ? - 86400",',
+     "Hyperliquid: бот замолчал — доски нет"),
 ]
 
 
@@ -134,7 +151,9 @@ if __name__ == "__main__":
     # бы в срок проверки CI; фаззинг идёт в обычных тестах.
     a2 = run(f"{ROOT}/wt_fund.py", [sys.executable, "-m", "unittest", "tests.test_fund_api", "tests.test_fund_security",
                                     "tests.test_fund_policy"], PY)
-    alive = a1 + a2
-    total = len(TS) + len(PY) - len(EQUIV)
+    # Подключение в whale_api: Hyperliquid из базы бота — со сроком годности.
+    a3 = run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_fund_api.ServerWiringTest"], API)
+    alive = a1 + a2 + a3
+    total = len(TS) + len(PY) + len(API) - len(EQUIV)
     print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")
     sys.exit(1 if alive else 0)

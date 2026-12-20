@@ -5,6 +5,7 @@
 dYdX, Paradex, Lighter; централизованных, Orderly и обхода через CoinGecko
 нет. Сеть подменена: _json / _fetch.
 """
+import gc
 import io
 import json
 import math
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -150,6 +152,19 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(got[0]["day"], -0.3)
         self.assertEqual(len(wf.hl_board([("THIN", 0.0001, 0, 0)], NOW, known=False)), 1)
 
+    def test_long_boards_are_capped(self):
+        many = [(f"C{i}", 0.0001, 1e9, 1e9) for i in range(wf.ROWS_MAX + 5)]
+        self.assertEqual(len(wf.hl_board(many, NOW)), wf.ROWS_MAX)
+        rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001}
+                                   for i in range(wf.ROWS_MAX + 5)]}
+        books = {"order_book_details": [{"market_id": i, "symbol": f"C{i}", "market_type": "perp", "mark_price": "1",
+                                         "open_interest": 1e9, "daily_quote_token_volume": 1e9}
+                                        for i in range(wf.ROWS_MAX + 5)]}
+        self.assertEqual(len(wf.parse_lighter(rates, books, NOW)), wf.ROWS_MAX)
+
+    def test_clock_is_wall_time(self):
+        self.assertLessEqual(abs(wf._now() - time.time()), 2)
+
     def test_numbers_as_exchanges_write_them(self):
         for v, ok in (("0.0000254", True), ("-5.5e-05", True), ("340", True), (3.5, True), (2, True),
                       ("+5", False), ("1_0", False), ("nan", False), ("inf", False), (" 5", False), ("٥", False),
@@ -193,6 +208,25 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(wf.page("paradex", "0", "5"), (200, {"ok": True, "ex": "paradex", "total": 0, "rows": []}))
         for bad in ("okx", "binance", "orderly", "aster", "", None, 5, "DYDX"):
             self.assertEqual(wf.page(bad, "0", "5"), (400, {"ok": False, "error": "bad_venue"}), bad)
+
+    def test_board_older_than_stale_is_gone(self):
+        """Правило владельца (CLAUDE.md): не показывать того, чего не знаешь.
+        Биржа молчит дольше STALE — её доски нет ни в выгрузке, ни в листании,
+        ни в дайджесте; ответила снова — доска вернулась."""
+        t0 = time.monotonic()
+        wf._st.got["dydx"] = (t0 - wf.STALE + 5, [self.mk("BTC", 0.1)])
+        wf._st.got["lighter"] = (t0 - wf.STALE - 5, [self.mk("ETH", 0.2, "lighter")])
+        first, n = wf.boards([])
+        self.assertEqual((list(first), n), (["dydx"], {"dydx": 1}))
+        self.assertEqual(list(wf.full()), ["dydx"])
+        self.assertEqual(wf.page("lighter", "0", "5")[1]["total"], 0)
+        self.put("lighter", [self.mk("ETH", 0.2, "lighter")])
+        self.assertEqual(list(wf.boards([])[0]), ["dydx", "lighter"])
+
+    def test_stale_limit_is_about_six_rounds(self):
+        self.assertEqual(wf.STALE, 3600.0)
+        self.assertGreaterEqual(wf.STALE / wf.TTL, 5)
+        self.assertEqual(wf.HL_AGE, 2 * 3600)
 
     def test_full_is_a_copy(self):
         self.put("dydx", [self.mk("BTC", 0.1)])
@@ -267,6 +301,47 @@ class PullTest(unittest.TestCase):
         self.assertEqual(wf.NET, ("dydx", "paradex", "lighter"))
 
 
+class LitterTest(unittest.TestCase):
+    """Не засоряет сервер: сотни кругов опроса и десятки тысяч страниц —
+    память, потоки и кэш те же. Растёт — значит модуль копит, и за месяцы
+    работы сервер бы «засорился»."""
+
+    def setUp(self):
+        wf._st = wf._State()
+
+    def test_memory_threads_and_cache_do_not_grow(self):
+        books = lighter_books(*[(i, f"C{i}", "perp", "2", 1e6, 5e6) for i in range(150)])
+        rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001 * (i % 7 - 3) or 0.0005}
+                                   for i in range(150)]}
+        dydx_ans = {"markets": {f"C{i}-USD": dydx() for i in range(150)}}
+        pullers = {"dydx": lambda: wf.parse_dydx(dydx_ans, NOW), "paradex": list,
+                   "lighter": lambda: wf.parse_lighter(rates, books, NOW)}
+        hl = wf.hl_board([(f"H{i}", 0.0001, 1e9, 1e9) for i in range(150)], NOW)
+        threads = threading.active_count()
+        with mock.patch.dict(wf._PULL, pullers), mock.patch.object(wf, "_log", lambda _m: None):
+            # Память считается с начала разогрева: доски каждого круга
+            # заменяют прошлые, и замена нетрассированных выглядела бы ростом.
+            tracemalloc.start()
+            for _ in range(30):  # разогрев: кэши самого Python
+                wf.pull_all()
+                wf.boards(hl)
+            gc.collect()
+            before = tracemalloc.get_traced_memory()[0]
+            for i in range(20_000):
+                wf.page(wf.VENUES[i % 4], str(i % 200), "20")
+                if i % 50 == 0:
+                    wf.pull_all()
+                    wf.boards(hl)
+                    wf.full()
+            gc.collect()
+            grown = tracemalloc.get_traced_memory()[0] - before
+            tracemalloc.stop()
+        self.assertLess(grown, 64 * 1024, f"память выросла на {grown} байт")
+        self.assertLessEqual(threading.active_count(), threads)  # потоки круга закончились
+        self.assertEqual(set(wf._st.got), {"dydx", "lighter"})  # по одной доске на биржу
+        self.assertEqual(wf.counts(), {"hl": 150, "dydx": 150, "lighter": 150})
+
+
 class ServerWiringTest(unittest.TestCase):
     def setUp(self):
         wf._st = wf._State()
@@ -277,12 +352,19 @@ class ServerWiringTest(unittest.TestCase):
         try:
             con = sqlite3.connect(path)
             con.execute("CREATE TABLE hl_funding_rate (coin TEXT, hour_ts INTEGER, rate_nanos INTEGER, oi_nanos INTEGER, day_vlm_nanos INTEGER)")
+            hour = NOW // 3600 * 3600
             con.executemany("INSERT INTO hl_funding_rate VALUES (?,?,?,?,?)",
-                            [("HYPE", 2, -125_000, 1_250_000_000 * 10**9, 480_000_000 * 10**9),
-                             ("BTC", 1, 99_000, 10**18, 10**18)])  # прошлый час — мимо
+                            [("HYPE", hour, -125_000, 1_250_000_000 * 10**9, 480_000_000 * 10**9),
+                             ("BTC", hour - 3600, 99_000, 10**18, 10**18)])  # прошлый час — мимо
             con.commit()
             con.row_factory = sqlite3.Row
-            rows = api.fund_hl_rows(con)
+            with mock.patch.object(api, "now", lambda: NOW):
+                rows = api.fund_hl_rows(con)
+            # Бот замолчал: последний записанный час старше HL_AGE — доски нет.
+            with mock.patch.object(api, "now", lambda: hour + wf.HL_AGE):
+                self.assertEqual(len(api.fund_hl_rows(con)), 1)  # ровно на краю — ещё годен
+            with mock.patch.object(api, "now", lambda: hour + wf.HL_AGE + 1):
+                self.assertEqual(api.fund_hl_rows(con), [])
             con.close()
         finally:
             os.unlink(path)

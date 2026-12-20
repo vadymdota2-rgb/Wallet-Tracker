@@ -2261,7 +2261,7 @@ say("ликвидации с 11 бирж, фандинг-история с 22, �
 _wfund = read(f"{APP}/wt_fund.py")
 # Правило владельца 19.12.2026: перекосы фандинга — только децентрализованные
 # биржи (Hyperliquid, dYdX, Paradex, Lighter), отдельный модуль на уровне халвинга.
-say("перекосы фандинга на уровне халвинга: свой модуль wt_fund (только DEX: Hyperliquid, dYdX, Paradex, Lighter — без централизованных, Orderly, Aster и CoinGecko; права в начале модуля), проверка строк в приложении (lib/fund.ts без импортов), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», атаки, правила кода, браузер (16 языков), мутации и строгий TS — в CI; источник подписан на экране",
+say("перекосы фандинга на уровне халвинга: свой модуль wt_fund (только DEX: Hyperliquid, dYdX, Paradex, Lighter — без централизованных, Orderly, Aster и CoinGecko; права в начале модуля), проверка строк в приложении (lib/fund.ts без импортов), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», атаки, правила кода, браузер (16 языков, ширины, крупный шрифт, RTL, контраст, предохранитель), покрытие 100 %, мутации и строгий TS — в CI; источник подписан на экране; старые ставки не показываются",
     'VENUES = ("hl", "dydx", "paradex", "lighter")' in _wfund and "Права (проверено 19.12.2026" in _wfund
     and "import wt_fund" in api and "def fund_binance(" not in api and "def fund_cg(" not in api and "FUND_FETCH" not in api
     and all(os.path.isfile(f"{APP}/tests/{f}") for f in ("fund.test.ts", "fund.props.test.ts", "e2e/fund.e2e.test.ts",
@@ -2271,7 +2271,13 @@ say("перекосы фандинга на уровне халвинга: св�
     and "npm run typecheck:fund" in read(f"{APP}/.github/workflows/tests.yml")
     and '"typecheck:fund": "node tools/typecheck-fund.mjs"' in read(f"{APP}/package.json")
     and not re.search(r"^\s*import\b", read(f"{APP}/src/lib/fund.ts"), re.M)
-    and 't(lang, "fund_src")' in _fscr and "validRows(fund[v.id])" in _fscr)
+    and 't(lang, "fund_src")' in _fscr and "validRows(fund[v.id])" in _fscr
+    # Старое не показывается (правило владельца из CLAUDE.md): доска — до
+    # часа, Hyperliquid из базы — до двух, отсчёт по суточной давности — нет.
+    and "STALE = 3600.0" in _wfund and "if t >= cut}" in _wfund and "AND hour_ts >= ?" in api
+    and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
+    and '<Boundary name="fund"' in _fscr
+    and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])
 say("календарь: макро Nasdaq на недели вперёд, опционы и в первой сборке после запуска",
     "def _cal_nasdaq_macro(" in api and "api.nasdaq.com/api/calendar/economicevents" in api
     and "time.gmtime(day + 86400)" in pybody(api, "def _cal_nasdaq_macro(")

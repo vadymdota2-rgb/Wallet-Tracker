@@ -5,6 +5,10 @@
  * Раньше он был плиткой «Аналитики», но по смыслу ближе к карте: и то и
  * другое — про фьючерсы и плечо, про то, кто и сколько платит за позицию.
  * Доступ — с Премиумом, как и всё приложение.
+ *
+ * Модуль целиком (сервер wt_fund.py, расчёт lib/fund.ts, тесты, права) —
+ * в README, раздел «Фандинг». Тело экрана — в предохранителе: упадёт оно,
+ * исчезнет только список, а не всё приложение.
  */
 import { useEffect, useState } from "react";
 import { useApp } from "../store/app";
@@ -15,6 +19,7 @@ import { haptic } from "../lib/telegram";
 import { useNow } from "../lib/tick";
 import { num, pct, usd } from "../lib/format";
 import { fundingSideKey, showSym } from "../lib/labels";
+import { Boundary } from "../components/Boundary";
 import { CoinIcon } from "../components/CoinIcon";
 import { Card, Chips, Empty, Row, SectionTitle, Skeleton, VenueReel } from "../components/ui";
 import { fetchFund } from "../lib/api";
@@ -34,7 +39,9 @@ export function FundingScreen() {
             «Экстремальные ставки» рвалось посреди слова. */}
         <SectionTitle help={["q_fund_1", "q_fund_2"]}>{t(lang, "fund_title")}</SectionTitle>
         <p className="note dim">{t(lang, "fund_hint")}</p>
-        <FundBody />
+        <Boundary name="fund" fallback={<Empty text={t(lang, "fund_fail")} />}>
+          <FundBody />
+        </Boundary>
       </Card>
     </Frame>
   );
@@ -59,9 +66,10 @@ const payRate = (v: number) => pct(Math.abs(v), Math.abs(v) < 0.1 ? 4 : 2, false
  * минутами: секунды на третьем часу никому не нужны, а в последние минуты
  * именно они и нужны.
  */
-function leftTime(lang: LangCode, next: number, now: number): string {
-  const left = leftParts(next, now);
-  if (!left || (left.h === 0 && left.m === 0 && left.s === 0)) return t(lang, "flow_now");
+function leftTime(lang: LangCode, next: number, now: number, per: number): string | null {
+  const left = leftParts(next, now, per);
+  if (!left) return null;
+  if (left.h === 0 && left.m === 0 && left.s === 0) return t(lang, "flow_now");
   const { h, m, s: ss } = left;
   const body = h > 0
     ? `${h}${t(lang, "unit_hour")} ${String(m).padStart(2, "0")}${t(lang, "unit_min")}`
@@ -74,10 +82,11 @@ function leftTime(lang: LangCode, next: number, now: number): string {
  * подписи: раз в секунду перерисовывается только он, а не сорок строк со
  * значками монет.
  */
-function FundCountdown({ at }: { at: number }) {
+function FundCountdown({ at, per }: { at: number; per: number }) {
   const lang = useApp((s) => s.lang);
   const now = useNow();
-  return <i className="nb fund-left">{leftTime(lang, at, now)}</i>;
+  const text = leftTime(lang, at, now, per);
+  return text ? <i className="nb fund-left">{text}</i> : null;
 }
 
 /**
@@ -227,7 +236,8 @@ function FundWaiting() {
  * Фандинг: где сейчас перекос и на какую сторону.
  *
  * Раздел был про одну биржу — Hyperliquid, — и её значок стоял уголком
- * плитки. Бирж теперь несколько, поэтому уголка нет, а выбор площадки стоит
+ * плитки. Бирж теперь четыре, все децентрализованные (правило владельца
+ * 19.12.2026), поэтому уголка нет, а выбор площадки стоит
  * внутри раздела первой строкой. Биржи выбирают по одной: общая доска со
  * всех сразу оказалась перечнем повторов — одна монета стояла в ней по разу
  * на биржу, и биржа была единственным, чем строки различались.
@@ -236,8 +246,8 @@ function FundWaiting() {
  * страницами, первая приходит с общей выгрузкой, остальные — запросом.
  *
  * Сравнивать ставки между биржами можно только приведя их к одному сроку:
- * Hyperliquid платит каждый час, остальные — раз в четыре или восемь, и одна
- * и та же цифра означает у них разное. Срок этот — сутки: в годовых те же
+ * Hyperliquid, dYdX и Lighter платят каждый час, Paradex — раз в восемь, и
+ * одна и та же цифра означает у них разное. Срок этот — сутки: в годовых те же
  * ставки дают «-1971%», а это не перекос, а бессмыслица — ставка держится
  * часы, а не год. Поэтому главное число строки — процент в сутки, а ставка
  * за выплату и её частота стоят подписью: по ним видно, откуда он взялся.
@@ -380,7 +390,7 @@ function FundBody() {
                     другую сторону, и через минуту заплатят не то, что тут
                     написано. Без этого числа строка про «в сутки» обещает
                     больше, чем знает. */}
-                {f.next ? <FundCountdown at={f.next} /> : null}
+                {f.next ? <FundCountdown at={f.next} per={f.per} /> : null}
               </span>
             }
             value={pct(f.day, 2)}
