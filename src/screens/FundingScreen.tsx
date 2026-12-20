@@ -38,7 +38,7 @@ export function FundingScreen() {
         {/* Подсказка — под заголовком, а не сбоку: рядом с ней длинное
             «Экстремальные ставки» рвалось посреди слова. */}
         <SectionTitle help={["q_fund_1", "q_fund_2"]}>{t(lang, "fund_title")}</SectionTitle>
-        <p className="note dim">{t(lang, "fund_hint")}</p>
+        <p className="note">{t(lang, "fund_hint")}</p>
         <Boundary name="fund" fallback={<Empty text={t(lang, "fund_fail")} />}>
           <FundBody />
         </Boundary>
@@ -368,7 +368,7 @@ function FundBody() {
       </>}
       {/* Источник — под досками всегда: открытые данные децентрализованных
           бирж (права — wt_fund.py). */}
-      <p className="note dim fund-src">{t(lang, "fund_src")}</p>
+      <p className="note fund-src">{t(lang, "fund_src")}</p>
     </>
   );
 }

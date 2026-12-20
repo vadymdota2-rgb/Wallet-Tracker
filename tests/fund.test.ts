@@ -95,6 +95,11 @@ test("как часто платят и сколько до выплаты", () 
   assert.deepEqual([24, 3, 6, 1, 0].map(everyHours), [1, 8, 4, 24, 24]);
   const T = 1_797_706_800;  // начало часа
   assert.deepEqual(leftParts(T + 3 * 3600 + 5 * 60 + 7, T, 3), { h: 3, m: 5, s: 7 });
+  // Часы телефона отстают: до выплаты «дольше шага» — не знаем, отсчёта нет.
+  assert.deepEqual(leftParts(T + 3600, T, 24), { h: 1, m: 0, s: 0 });
+  assert.equal(leftParts(T + 3601, T, 24), null);
+  assert.equal(leftParts(T + 10 * 86_400, T, 24), null);
+  assert.deepEqual(leftParts(T + 8 * 3600, T, 3), { h: 8, m: 0, s: 0 });
   assert.deepEqual(leftParts(T + 59, T, 24), { h: 0, m: 0, s: 59 });
   assert.equal(leftParts(0, T, 24), null);                                  // не знаем
   // Наступила: минуту — «сейчас» (нули), потом — до следующей по расписанию.

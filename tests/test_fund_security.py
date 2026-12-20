@@ -53,6 +53,14 @@ class Evil(BaseHTTPRequestHandler):
                     self.wfile.write(b"1")
                     self.wfile.flush()
                     time.sleep(0.05)
+        elif self.path == "/slowhead":
+            # Заголовки по байту: тайм-аут сокета — на каждый кусок, и без
+            # срока на всё соединение поток ждал бы сколько угодно.
+            with contextlib.suppress(OSError):
+                for b in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"a" * 1000:
+                    self.wfile.write(bytes([b]))
+                    self.wfile.flush()
+                    time.sleep(0.05)
         elif self.path == "/huge":
             self.send_response(200)
             self.end_headers()
@@ -140,6 +148,85 @@ class NetworkTest(unittest.TestCase):
             self.assertIsNone(wf._fetch(f"{self.base}/drip", 10_000))
             self.assertLess(time.monotonic() - t0, 1.5)
 
+    # Сеть — как у халвинга (ревизия 20.12.2026).
+
+    def test_slow_headers_are_cut_by_the_deadline(self):
+        logs = []
+        with self.local(), mock.patch.object(wf, "HOP", 0.4), mock.patch.object(wf, "_log", logs.append):
+            t0 = time.monotonic()
+            self.assertIsNone(wf._fetch(f"{self.base}/slowhead", 10_000))
+            # Заголовки шли бы 50 секунд; срок — 0,4 с на весь запрос.
+            self.assertLess(time.monotonic() - t0, 1.5)
+        self.assertTrue(logs)
+        self.assertIsNone(wf._dl.cuts)  # сторож снят, копия сокета закрыта
+
+    def test_silent_dns_is_cut_by_the_deadline(self):
+        def hang(*_a, **_k):
+            time.sleep(5)
+            raise OSError("поздно")
+        logs = []
+        with self.local(), mock.patch.object(wf, "HOP", 0.3), mock.patch.object(wf.socket, "getaddrinfo", hang), \
+                mock.patch.object(wf, "_log", logs.append):
+            t0 = time.monotonic()
+            self.assertIsNone(wf._fetch(f"{self.base}/ok", 100))
+            self.assertLess(time.monotonic() - t0, 1.0)
+        self.assertIn("DNS", " ".join(logs))
+
+    def test_address_without_socket_support_moves_to_the_next(self):
+        real = wf.socket.socket
+        made = []
+
+        def flaky(*a, **k):
+            made.append(a)
+            if len(made) == 1:
+                raise OSError(97, "Address family not supported by protocol")
+            return real(*a, **k)
+
+        addr = (wf.socket.AF_INET, wf.socket.SOCK_STREAM, 6, "", ("127.0.0.1", self.srv.server_address[1]))
+        with self.local(), mock.patch.object(wf.socket, "getaddrinfo", lambda *a, **k: [addr, addr]), \
+                mock.patch.object(wf.socket, "socket", flaky):
+            self.assertEqual(wf._fetch(f"{self.base}/ok", 100), b"secret")
+        self.assertGreaterEqual(len(made), 2)
+
+    def test_watch_is_released_after_a_good_answer(self):
+        socks, watches = [], []
+        real = wf._watch
+
+        def spy(sock, end):
+            real(sock, end)
+            socks.append(sock)
+            watches.append(wf._dl.cuts[-1][1])
+        with self.local(), mock.patch.object(wf, "_watch", spy):
+            self.assertEqual(wf._fetch(f"{self.base}/ok", 100), b"secret")
+        self.assertIsNone(wf._dl.cuts)
+        # Копия сокета для сторожа закрыта явно, само соединение — тоже.
+        self.assertEqual((len(socks), len(watches)), (1, 1))
+        self.assertEqual((watches[0].fileno(), socks[0].fileno()), (-1, -1))
+
+    def test_closed_port_is_just_no_data(self):
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()
+        with self.local(), mock.patch.object(wf, "_log", lambda _m: None):
+            self.assertIsNone(wf._fetch(f"http://127.0.0.1:{port}/", 100))
+
+    def test_log_never_breaks_the_module(self):
+        dead = io.StringIO()
+        dead.close()
+        with mock.patch("sys.stderr", dead):
+            wf._log("журнал закрыт")  # не падает
+
+    def test_thread_start_failure_does_not_stick(self):
+        # Потоков у процесса не осталось: круг не падает, биржа ждёт следующего.
+        logs = []
+        wf._jobs.clear()
+        with mock.patch.object(wf.threading.Thread, "start", side_effect=RuntimeError("no threads")), \
+                mock.patch.object(wf, "_log", logs.append):
+            self.assertEqual(wf.pull_all(), 0)
+        self.assertEqual(wf._jobs, {})
+        self.assertIn("hl: поток не запустился: no threads", logs)
+
     def test_huge_body_is_rejected_not_cut(self):
         with self.local():
             self.assertIsNone(wf._fetch(f"{self.base}/huge", 100_000))
@@ -197,7 +284,7 @@ class NetworkTest(unittest.TestCase):
                 mock.patch.object(wf, "_log", logs.append):
             self.assertIsNone(wf._fetch(wf.LIGHTER_RATES_URL, 4096))
         self.assertEqual(logs, ["mainnet.zklighter.elliot.ai: ответ больше 4096 байт"])
-        clock = iter([0.0, 0.0, 100.0])
+        clock = iter([0.0, 100.0])  # начало запроса; конец ответа — уже после срока
         logs = []
         with mock.patch.object(wf._opener, "open", lambda req, timeout=0: Resp(b"x" * 10)), \
                 mock.patch.object(wf.time, "monotonic", lambda: next(clock, 100.0)), \
@@ -291,12 +378,19 @@ class ConnectTest(unittest.TestCase):
 
     def test_no_time_left_no_more_tries(self):
         Sock, made = self.fake({"10.0.0.1", "10.0.0.2", "10.0.0.3"})
-        clock = iter([0.0, 0.0, 10.0, 10.0])  # конец бюджета, первая попытка, после неё — времени нет
+        # Конец бюджета, ожидание DNS, первая попытка, после неё — времени нет.
+        clock = iter([0.0, 0.0, 0.0, 10.0])
         with mock.patch.object(wf.socket, "getaddrinfo", return_value=self.infos("10.0.0.1", "10.0.0.2", "10.0.0.3")), \
                 mock.patch.object(wf.socket, "socket", Sock), \
                 mock.patch.object(wf.time, "monotonic", lambda: next(clock, 10.0)), self.assertRaises(OSError):
             wf._connect(("indexer.dydx.trade", 443), 5.0)
         self.assertEqual(len(made), 1)
+
+    def test_dns_error_is_passed_on_as_is(self):
+        # Имени нет (NXDOMAIN) — та же ошибка, что и без отдельного потока DNS.
+        err = socket.gaierror(-2, "Name or service not known")
+        with mock.patch.object(wf.socket, "getaddrinfo", side_effect=err), self.assertRaises(socket.gaierror):
+            wf._connect(("indexer.dydx.trade", 443), 1.0)
 
     def test_only_known_hosts(self):
         with mock.patch.object(wf.socket, "getaddrinfo", side_effect=AssertionError("в DNS не ходим")), \

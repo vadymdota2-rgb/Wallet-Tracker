@@ -160,16 +160,21 @@ export const PAY_OLD = 86_400;
  * выплата известна точно, а сервер пришлёт новую доску не сразу (круг —
  * десять минут). Раньше здесь до прихода доски стояло «сейчас», хотя выплата
  * уже прошла. Прошла сутки назад и больше — строка старая, отсчёта нет: не
- * знаем — не показываем.
+ * знаем — не показываем. До выплаты дольше шага биржи — часы телефона
+ * отстают: тоже не показываем.
  */
 export function leftParts(next: number, now: number, per: number): { h: number; m: number; s: number } | null {
   if (!next) return null;
   const late = Math.floor(now - next);
   if (late >= PAY_OLD) return null;
+  const step = everyHours(per) * 3600;
   let sec = Math.floor(next - now);
+  /* До выплаты дольше одного шага биржи не бывает: значит, часы телефона
+     отстают (ревизия 20.12.2026 — на 10 дней отсчёт показал бы «240ч»).
+     Не знаем, сколько на самом деле, — не показываем. */
+  if (sec > step) return null;
   if (late >= 0) {
     // Прошла: сколько от последней по расписанию — и до следующей.
-    const step = everyHours(per) * 3600;
     const since = late % step;
     sec = since < PAY_NOW ? 0 : step - since;
   }

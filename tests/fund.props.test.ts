@@ -109,10 +109,12 @@ test("сколько до выплаты: раскладка без потерь
     const next = r() < 0.05 ? 0 : now + Math.floor((r() - 0.4) * 3 * 86_400);
     const left = leftParts(next, now, per);
     const late = now - next;
-    if (!next || late >= PAY_OLD) { assert.equal(left, null, `случай ${i}`); continue; }
+    const stepOf = everyHours(per) * 3600;
+    if (!next || late >= PAY_OLD || next - now > stepOf) { assert.equal(left, null, `случай ${i}`); continue; }
     assert.ok(left, `случай ${i}`);
     assert.ok(left.m < 60 && left.s < 60 && left.h >= 0, `случай ${i}`);
     const sec = left.h * 3600 + left.m * 60 + left.s;
+    assert.ok(sec <= stepOf, `случай ${i}`);  // никогда не дольше одного шага биржи
     if (late <= 0) {
       assert.equal(sec, next - now, `случай ${i}`);  // впереди — ровно столько
     } else {

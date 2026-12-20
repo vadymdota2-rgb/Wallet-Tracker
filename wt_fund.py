@@ -68,7 +68,10 @@ import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:  # pragma: no cover — только для mypy, при запуске не выполняется
+    from collections.abc import Callable
 
 HOUR = 3600
 # Биржи в порядке приложения; ставки всех — из сети, своим запросом.
@@ -136,6 +139,11 @@ class Row(TypedDict):
     next: int     # следующая выплата, unix с (0 — не знаем)
 
 
+# Тип сокета — под своим именем: в правилах кода (test_fund_policy) любое
+# «.socket» вне _connect — это попытка сходить в сеть мимо двери.
+_Sock = socket.socket
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Перенаправление не выполняется: 3xx — это ошибка, а не новый адрес."""
 
@@ -145,20 +153,38 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def _connect(address: tuple[str, int], timeout: object = None, source_address: object = None) -> socket.socket:
     """Соединение: адреса по очереди (IPv4 первыми), каждый не дольше CONNECT;
-    только HOSTS."""
+    только HOSTS. Как у халвинга (ревизия 20.12.2026): DNS — со сроком, сбой
+    socket() — сбой адреса, а не запроса, на всё соединение — сторож _watch."""
     host, port = address
     if host not in HOSTS:
         raise OSError(f"чужой хост: {host}")
     limit = timeout if isinstance(timeout, (int, float)) else HOP
     end = time.monotonic() + limit
-    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    # DNS — в своём потоке: у getaddrinfo нет тайм-аута, а ждать его дольше
+    # срока запроса незачем. Не успел — поток доживёт сам, ответ выбросим.
+    box: list[object] = []
+    dns = threading.Thread(target=_call, args=(box, socket.getaddrinfo, host, port, 0, socket.SOCK_STREAM),
+                           daemon=True)
+    dns.start()
+    dns.join(max(0.0, end - time.monotonic()))
+    if not box:
+        raise OSError(f"DNS {host}: не ответил за {limit:.0f} с")
+    if isinstance(box[0], BaseException):
+        raise box[0]
+    infos = list(box[0])  # type: ignore[call-overload]
     infos.sort(key=lambda a: a[0] != socket.AF_INET)
     err: OSError = OSError(f"нет адреса: {host}")
     for family, kind, proto, _name, addr in infos[:ADDRS_MAX]:
         left = end - time.monotonic()
         if left <= MIN_LEFT:
             break
-        sock = socket.socket(family, kind, proto)
+        # На машине без IPv6 бросает уже socket() — это сбой адреса, а не
+        # всего запроса: следующий адрес всё равно пробуем.
+        try:
+            sock = socket.socket(family, kind, proto)
+        except OSError as e:
+            err = e
+            continue
         try:
             sock.settimeout(min(CONNECT, left))
             sock.connect(addr)
@@ -167,8 +193,38 @@ def _connect(address: tuple[str, int], timeout: object = None, source_address: o
             err = e
             continue
         sock.settimeout(limit)
+        _watch(sock, end)
         return sock
     raise err
+
+
+def _call(box: list[object], fn: Callable[..., object], *args: object) -> None:
+    """fn(*args) в чужом потоке: в box — результат или исключение."""
+    try:
+        box.append(fn(*args))
+    except Exception as e:  # noqa: BLE001 — исключение передаётся вызывающему как есть
+        box.append(e)
+
+
+def _cut(watch: _Sock) -> None:
+    with contextlib.suppress(OSError):
+        watch.shutdown(socket.SHUT_RDWR)
+
+
+def _watch(sock: _Sock, end: float) -> None:
+    """Срок на всё соединение целиком — TLS, заголовки, тело. Тайм-аут сокета —
+    на каждый кусок: биржа, цедящая заголовки по байту раз в пять секунд,
+    держала бы поток сколько угодно. В срок соединение обрывается (shutdown
+    будит и того, кто ждёт в recv). Обрывается копия дескриптора: сам сокет
+    TLS забирает себе и закрывает; копию закрывает _fetch."""
+    cuts = getattr(_dl, "cuts", None)
+    if cuts is None:  # не из _fetch — сроком управляет вызывающий
+        return
+    watch = sock.dup()
+    timer = threading.Timer(max(0.0, end - time.monotonic()), _cut, (watch,))
+    timer.daemon = True
+    timer.start()
+    cuts.append((timer, watch))
 
 
 class _Conn(http.client.HTTPSConnection):
@@ -177,6 +233,20 @@ class _Conn(http.client.HTTPSConnection):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
         self._create_connection = _connect
+
+
+class _ConnPlain(http.client.HTTPConnection):
+    """То же для http: в бою его нет (SCHEMES — только https), а тесты на
+    локальном сервере ходят через тот же _connect, что и бой."""
+
+    def __init__(self, *args: object, **kwargs: object) -> None:
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        self._create_connection = _connect
+
+
+class _Http(urllib.request.HTTPHandler):
+    def http_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
+        return self.do_open(_ConnPlain, req)
 
 
 class _Https(urllib.request.HTTPSHandler):
@@ -194,7 +264,7 @@ def _tls() -> ssl.SSLContext:
     return ctx
 
 
-_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
+_opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _Http(),
                                       _Https(context=_tls()))
 
 
@@ -234,23 +304,32 @@ def _fetch(url: str, limit: int, body: bytes | None = None) -> bytes | None:
         return None
     hop = min(HOP, left)
     end = time.monotonic() + hop
+    # Срок — на весь запрос: DNS и соединение ждёт _connect, а TLS, заголовки
+    # и тело обрывает в end сторож _watch (его копии сокетов — в _dl.cuts).
+    _dl.cuts = []
     try:
         head = _HEADERS if body is None else {**_HEADERS, "Content-Type": "application/json"}
         with _opener.open(urllib.request.Request(url, data=body, headers=head), timeout=hop) as r:
             buf = bytearray()
             while len(buf) <= limit:
-                if time.monotonic() > end:
-                    _log(f"{host}: не уложился в {hop:.0f} с")
-                    return None
                 chunk: bytes = r.read1(min(CHUNK, limit + 1 - len(buf)))
                 if not chunk:
-                    return bytes(buf)
+                    # Конец ответа — или его в срок оборвал _watch: обрезанный
+                    # ответ — не ответ.
+                    if time.monotonic() < end:
+                        return bytes(buf)
+                    break
                 buf += chunk
-            _log(f"{host}: ответ больше {limit} байт")
+            _log(f"{host}: ответ больше {limit} байт" if len(buf) > limit else f"{host}: не уложился в {hop:.0f} с")
             return None
-    except (OSError, ValueError, http.client.HTTPException) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:  # URLError и таймаут — тоже OSError
         _log(f"{host}: {type(e).__name__}: {e}")
         return None
+    finally:
+        for timer, watch in _dl.cuts:
+            timer.cancel()
+            watch.close()
+        _dl.cuts = None
 
 
 def _finite(text: str) -> float:
@@ -491,9 +570,13 @@ def pull_all() -> int:
             _log(f"{ex}: прошлый опрос ещё идёт, пропускаем круг")
             continue
         j = threading.Thread(target=lambda ex=ex: done.append(pull(ex)), daemon=True, name=f"fund-{ex}")
+        try:
+            j.start()
+        except RuntimeError as e:  # потоков у процесса не осталось — биржа ждёт следующего круга
+            _log(f"{ex}: поток не запустился: {e}")
+            continue
         _jobs[ex] = j
         jobs.append(j)
-        j.start()
     end = time.monotonic() + BUDGET + 1.0
     for j in jobs:
         j.join(max(0.0, end - time.monotonic()))

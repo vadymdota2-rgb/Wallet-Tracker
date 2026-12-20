@@ -67,6 +67,8 @@ interface Opts {
   zoom?: number;
   /** Свои часы браузера (clock.install): время идёт только по runFor. */
   clock?: boolean;
+  /** Время в браузере, если не FX.now (часы телефона сбиты). */
+  clockAt?: number;
   /** Ответы выгрузки по очереди (последний — дальше); нет — одна выгрузка с fund. */
   boots?: Record<string, unknown>[];
   /** Чего ждать после открытия раздела. */
@@ -89,8 +91,8 @@ async function open(o: Opts = {}): Promise<Opened> {
   const errors: string[] = [];
   const asked: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  if (o.clock) await page.clock.install({ time: FX.now * 1000 });
-  else await page.clock.setFixedTime(FX.now * 1000);
+  if (o.clock) await page.clock.install({ time: (o.clockAt ?? FX.now) * 1000 });
+  else await page.clock.setFixedTime((o.clockAt ?? FX.now) * 1000);
   await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
   await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
   const boots = o.boots ?? [{ fund: o.fund ?? FX.fund, fundN: o.fundN ?? FX.fundN }];
@@ -205,7 +207,7 @@ async function overflow(page: Page): Promise<string[]> {
 }
 
 test("ширины 320–1280, плотность ×1–×3, крупный шрифт 130–200 %: ничего не за краем", async () => {
-  const many = { dydx: DYDX.slice(0, 20).map((r, i) => ({ ...r, sym: `LONGCOIN${i}`, oi: 9.9e12, next: FX.now + 36_000 })) };
+  const many = { dydx: DYDX.slice(0, 20).map((r, i) => ({ ...r, sym: `LONGCOIN${i}`, oi: 9.9e12, next: FX.now + 3500 })) };
   for (const [width, dpr, zoom] of [[320, 3, 0], [360, 2, 0], [414, 3, 0], [768, 1, 0], [1280, 1, 0],
     [320, 2, 1.3], [360, 2, 1.6], [360, 3, 2]] as const) {
     const { ctx, page, errors } = await open({ width, dpr, ...(zoom ? { zoom } : {}), fund: many, fundN: { dydx: 45 } });
@@ -241,7 +243,8 @@ test("высокая контрастность: сторона перекоса
 test("отсчёт до выплаты: идёт; прошла — до следующей; старая строка — без отсчёта", async () => {
   const hype = FX.fund["hl"]![0]!;
   const { ctx, page, errors } = await open({ clock: true, fund: { hl: [
-    { ...hype, sym: "AHEAD", next: FX.now + 3725 },          // через 1 ч 2 мин
+    // Через 1 ч 2 мин — у площадки, что платит раз в восемь часов (у часовой столько не бывает).
+    { ...hype, sym: "AHEAD", per: 3, day: hype.rate * 3, next: FX.now + 3725 },
     { ...hype, sym: "PAST", next: FX.now - 600 },     // прошла 10 мин назад, платят каждый час
     { ...hype, sym: "OLD", next: FX.now - 90_000 },  // прошла больше суток назад
   ] } });
@@ -398,4 +401,78 @@ test("доска стала короче, пока листали: пустая 
   assert.ok(!(await page.locator(".sheet").innerText()).includes("аномал"));
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+// Как у доминации, страха и жадности, ETF (ревизия 20.12.2026).
+
+test("весь текст карточки читается: контраст не ниже 4,5:1 (WCAG AA)", async () => {
+  const { ctx, page, errors } = await open({ fund: { dydx: DYDX.slice(0, 20).map((r) => ({ ...r, next: FX.now + 900 })),
+    hl: [{ ...FX.fund["hl"]![0]!, next: FX.now + 900 }] }, fundN: { dydx: 45 } });
+  await page.locator(".calc-in input").first().fill("100");
+  const low = await page.evaluate(() => {
+    const lum = (m: number[]) => {
+      const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(m[0]!) + 0.7152 * f(m[1]!) + 0.0722 * f(m[2]!);
+    };
+    const bgOf = (el: Element | null): number[] => {
+      for (let e = el; e; e = e.parentElement) {
+        const m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number);
+        if (m && (m.length < 4 || m[3]! > 0.5)) return m;
+      }
+      return [5, 10, 22];
+    };
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(".sheet .card *")) {
+      // Буква в кружке значка, пока картинка грузится, — украшение (aria-hidden,
+      // как текст логотипа): норма WCAG его не касается.
+      if (el.closest(".reel, [aria-hidden='true']")) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim())) continue;
+      const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
+      const b = lum(bgOf(el));
+      const k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (k < 4.5) out.push(`${el.tagName}.${el.className} «${(el.textContent ?? "").trim().slice(0, 20)}» ${k.toFixed(2)}`);
+    }
+    return out;
+  });
+  assert.deepEqual(low, []);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("экраны ×1, ×2, ×3: место для пальца — кнопки и поля не меньше 32 px", async () => {
+  for (const dpr of [1, 2, 3]) {
+    const { ctx, page } = await open({ dpr, fund: { dydx: DYDX.slice(0, 20) }, fundN: { dydx: 45 } });
+    await page.locator(".fund-find input").fill("b");
+    await page.locator(".fund-find input").fill("");
+    const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".sheet .card button, .sheet .card input")]
+      .map((el) => ({ el, b: el.getBoundingClientRect() }))
+      .filter(({ b }) => b.width > 0 && (b.width < 32 || b.height < 32))
+      .map(({ el, b }) => `${el.className || el.tagName} «${(el.textContent ?? "").slice(0, 8)}» ${Math.round(b.width)}×${Math.round(b.height)}`));
+    assert.deepEqual(small, [], `×${dpr}`);
+    await ctx.close();
+  }
+});
+
+test("часы телефона отстают на 10 дней: строки на месте, ложного отсчёта «240ч» нет", async () => {
+  const { ctx, page, errors } = await open({ clockAt: FX.now - 10 * 86_400 });
+  assert.ok((await page.locator(".fund-rows").innerText()).includes("HYPE"));
+  assert.equal(await page.locator(".fund-left").count(), 0);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("16 языков: ни ключей вместо текста, ни незаполненных подстановок {q} {t} {h}", async () => {
+  for (const lang of LANGS) {
+    const { ctx, page } = await open({ lang, fund: { hl: [{ ...FX.fund["hl"]![0]!, next: FX.now + 900 }], dydx: [{ ...FX.fund["dydx"]![0]!, per: 3,
+      day: FX.fund["dydx"]![0]!.rate * 3, next: FX.now + 4000 }] } });
+    await page.locator(".calc-in input").first().fill("100");
+    const text = await page.locator(".sheet").innerText();
+    assert.doesNotMatch(text, /\b(fund|calc|q_fund)_[a-z_]+\b/, lang);
+    assert.doesNotMatch(text, /\{[a-z]+\}/, lang);
+    await page.locator(".fund-find input").fill("zzz");
+    await page.locator(".fund-find-x").waitFor();
+    const found = await page.locator(".sheet").innerText();
+    assert.doesNotMatch(found, /\{[a-z]+\}|\b(fund|calc)_[a-z_]+\b/, lang);
+    await ctx.close();
+  }
 });

@@ -43,6 +43,7 @@ TS = [
     ("sec = since < PAY_NOW ? 0 : step - since;", "sec = step - since;", "наступившая выплата — минуту «сейчас»"),
     ("  if (late >= 0) {", "  if (late >= PAY_NOW) {", "первую минуту после выплаты — не в минус"),
     ("const step = everyHours(per) * 3600;", "const step = 3600;", "следующая — по шагу биржи"),
+    ("  if (sec > step) return null;\n", "", "часы телефона отстают — отсчёта нет"),
     # Поиск монеты (просьба владельца 20.12.2026).
     ('s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)', 's.toUpperCase().slice(0, 20)', "поиск: запрос — только тикер"),
     ('s.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20)', 's.replace(/[^A-Za-z0-9]/g, "").slice(0, 20)', "поиск: заглавными"),
@@ -69,10 +70,13 @@ PY = [
     ("build_opener(urllib.request.ProxyHandler({}), ", "build_opener(", "прокси из окружения не берётся"),
     ("    ctx.minimum_version = ssl.TLSVersion.TLSv1_2\n", "", "TLS не старше 1.2"),
     ("    if host not in HOSTS:\n        raise OSError", "    if False:\n        raise OSError", "соединение: только HOSTS"),
-    ("        self._create_connection = _connect\n", "", "запросы — через _connect"),
+    ('    """HTTPS-соединение через _connect (вместо socket.create_connection)."""\n\n    def __init__(self, *args: object, **kwargs: object) -> None:\n        super().__init__(*args, **kwargs)  # type: ignore[arg-type]\n        self._create_connection = _connect\n',
+     '    """HTTPS-соединение через _connect (вместо socket.create_connection)."""\n\n    def __init__(self, *args: object, **kwargs: object) -> None:\n        super().__init__(*args, **kwargs)  # type: ignore[arg-type]\n',
+     "запросы — через _connect"),
     ("    if left <= MIN_LEFT:\n        return None\n    hop", "    hop", "бюджет кончился — в сеть не идём"),
     ('        _log(f"{host}: {type(e).__name__}: {e}")\n', "", "причина сбоя — в журнал"),
-    ('            _log(f"{host}: ответ больше {limit} байт")\n', "", "слишком большой ответ — в журнал"),
+    ('_log(f"{host}: ответ больше {limit} байт" if len(buf) > limit else f"{host}: не уложился в {hop:.0f} с")',
+     '_log(f"{host}: не уложился в {hop:.0f} с")', "слишком большой ответ — в журнал своими словами"),
     ('clean = "".join(c if c.isprintable() else "?" for c in msg)', "clean = msg", "журнал без управляющих знаков"),
     ("{clean[:LOG_MAX]}", "{clean}", "строка журнала — не длиннее LOG_MAX"),
     ("_DECODER = json.JSONDecoder(parse_float=_finite, parse_int=_short_int, parse_constant=_no_constant)",
@@ -139,6 +143,13 @@ PY = [
      "круг опроса сам пересобирает доски"),
     (' and m.get("status") == "active"', "", "Lighter: только действующие рынки"),
     ("        if old is not None and old.is_alive():", "        if False:", "зависшей бирже — не больше одного потока"),
+    # Сеть — как у халвинга (ревизия 20.12.2026).
+    ("    if not box:\n", "    if False:\n", "DNS — со сроком"),
+    ("        _watch(sock, end)\n        return sock", "        return sock", "сторож срока на всё соединение"),
+    ("        try:\n            sock = socket.socket(family, kind, proto)\n        except OSError as e:\n            err = e\n            continue\n",
+     "        sock = socket.socket(family, kind, proto)\n", "сбой socket() — следующий адрес"),
+    ("            timer.cancel()\n            watch.close()\n", "            timer.cancel()\n", "копия сокета сторожа закрывается"),
+    ('            _log(f"{ex}: поток не запустился: {e}")\n            continue\n', "            raise\n", "поток не запустился — круг не падает"),
     ("rows = [r for ex in VENUES for r in", "rows = [r for ex in reversed(VENUES) for r in", "поиск: одна монета — биржи по порядку"),
     # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
     # биржа молчит дольше STALE, её доски нет.

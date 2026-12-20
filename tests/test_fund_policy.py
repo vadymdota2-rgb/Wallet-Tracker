@@ -165,6 +165,52 @@ class ServerPolicyTest(unittest.TestCase):
             self.assertIn(must.lower(), doc.lower(), must)
 
 
+class LimitsTest(unittest.TestCase):
+    """Как у доминации и ETF (ревизия 20.12.2026): пределы сервера и приложения
+    — одни и те же, темп опроса — разумный, модуль ни от чего не зависит."""
+
+    def test_limits_are_the_same_on_both_sides(self):
+        with open(os.path.join(ROOT, "src/lib/fund.ts"), encoding="utf-8") as f:
+            lib = f.read()
+        # Годный ответ сервера приложение принимает целиком, и не больше.
+        self.assertIn(f"export const FUND_PAGE = {wf.PAGE};", lib)
+        self.assertIn(f"const FIND_MAX = {wf.LIMIT_MAX};", lib)
+        self.assertIn(f"const RATE_MAX = {wf.MAX_RATE * 100:g};", lib)
+        self.assertIn(f"const USD_MAX = {wf.USD_MAX:.0e}".replace("e+", "e") + ";", lib)
+        self.assertIn(f"const ROWS_MAX = {wf.ROWS_MAX};", lib)
+        self.assertEqual(wf.SYM.pattern, "[A-Z0-9]{1,20}")
+        self.assertIn("const SYM = /^[A-Z0-9]{1,20}$/;", lib)
+        self.assertIn('.replace(/[^A-Z0-9]/g, "").slice(0, 20)', lib)  # запрос поиска — не длиннее тикера
+        for v in wf.VENUES:
+            self.assertIn(f'{{ id: "{v}", ', lib)
+        with open(os.path.join(ROOT, "src/lib/api.ts"), encoding="utf-8") as f:
+            api_ts = f.read()
+        self.assertIn("/api/fund?q=", api_ts)
+        self.assertIn("/api/fund?ex=", api_ts)
+
+    def test_pace_and_limits_are_sane(self):
+        # Круг — раз в 10 минут; бюджет круга меньше круга, запрос — меньше
+        # бюджета; доска живёт не меньше пяти кругов (один пропуск не гасит
+        # её) и не дольше часа (часовая ставка через час — уже прошлая).
+        self.assertEqual(wf.TTL, 600.0)
+        self.assertLess(wf.BUDGET, wf.TTL)
+        self.assertLessEqual(wf.HOP, wf.BUDGET)
+        self.assertLess(wf.CONNECT, wf.HOP)
+        self.assertGreaterEqual(wf.STALE, 5 * wf.TTL)
+        self.assertLessEqual(wf.STALE, 3600.0)
+        self.assertLessEqual(wf.PAGE, wf.LIMIT_MAX)
+        # Hyperliquid даёт адресу 1200 «весов» в минуту на всех; metaAndAssetCtxs
+        # — 20 раз в 10 минут: 2 в минуту, бот и другие модули не теснятся.
+        self.assertLess(20 * 60 / wf.TTL, 10)
+
+    def test_independent_of_bot_database_and_api(self):
+        with open(os.path.join(ROOT, "wt_fund.py"), encoding="utf-8") as f:
+            code = f.read()
+        for word in ("import sqlite3", "import whale_api", "from whale_api", "subprocess", "hl_funding_rate"):
+            self.assertNotIn(word, code, word)
+        self.assertIsNone(re.search(r"(?<![\w.])open\(", code))  # ни файлов, ни базы — только сеть через _opener
+
+
 class ClientPolicyTest(unittest.TestCase):
     def test_no_html_injection_eval_or_side_network(self):
         for path in CLIENT:
