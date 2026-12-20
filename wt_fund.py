@@ -522,6 +522,11 @@ class _State:
     got: dict[str, tuple[float, list[Row]]] = field(default_factory=dict)
     # Полные доски для листания (boards), отсортированные от крайней ставки.
     full: dict[str, list[Row]] = field(default_factory=dict)
+    # Для часовой сводки (hourly): с какого момента считаем, сколько кругов
+    # и сколько раз ответила каждая биржа.
+    since: float = field(default_factory=time.monotonic)
+    rounds: int = 0
+    ok: dict[str, int] = field(default_factory=dict)
 
 
 _st = _State()
@@ -550,6 +555,7 @@ def pull(ex: str) -> bool:
         return False
     with _lock:
         _st.got[ex] = (time.monotonic(), rows)
+        _st.ok[ex] = _st.ok.get(ex, 0) + 1
     return True
 
 
@@ -581,7 +587,33 @@ def pull_all() -> int:
     for j in jobs:
         j.join(max(0.0, end - time.monotonic()))
     boards()
+    with _lock:
+        _st.rounds += 1
     return sum(done)
+
+
+# Сводка в журнал — раз в час (как строка нагрузки API): при удаче модуль
+# иначе молчит, и на сервере «молчит, потому что всё хорошо» не отличить от
+# «молчит, потому что поток опроса умер». Нашёл Claude на сервере 20.12.2026:
+# имена потоков ОС на Python 3.13 не видит, проверять было нечем.
+REPORT = 3600.0
+
+
+def hourly() -> str | None:
+    """Строка сводки, если с прошлой прошёл REPORT, иначе None: сколько было
+    кругов, сколько раз ответила каждая биржа и сколько строк в досках
+    сейчас. Счёт после строки — заново."""
+    now = time.monotonic()
+    with _lock:
+        if now - _st.since < REPORT:
+            return None
+        mins = (now - _st.since) / 60
+        rounds, ok = _st.rounds, dict(_st.ok)
+        rows = {ex: len(r) for ex, r in _st.full.items()}
+        _st.since, _st.rounds, _st.ok = now, 0, {}
+    said = ", ".join(f"{ex} {ok.get(ex, 0)}" for ex in VENUES)
+    have = ", ".join(f"{ex} {rows.get(ex, 0)}" for ex in VENUES)
+    return f"за {mins:.0f} мин: кругов {rounds}; ответили: {said}; строк в досках: {have}"
 
 
 def boards() -> tuple[dict[str, list[Row]], dict[str, int]]:

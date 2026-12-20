@@ -15,7 +15,8 @@
 
 ```bash
 cd ~/WalletTracker && git log --oneline -1 && systemctl is-active whale-api nginx wt-autodeploy.timer
-systemctl show whale-api -p ActiveEnterTimestamp -p NRestarts -p MainPID
+git log -1 --format='последний коммит *.py: %h %ci %s' -- ':(top,glob)*.py'
+systemctl show whale-api -p ActiveEnterTimestamp -p NRestarts
 grep -c 'VENUES = ("hl", "dydx", "lighter")' wt_fund.py
 grep -c '_PULL = {"hl": _hl, "dydx": _dydx, "lighter": _lighter}' wt_fund.py
 grep -c "def find(q: object)" wt_fund.py
@@ -24,18 +25,20 @@ grep -c "        _watch(sock, end)" wt_fund.py
 grep -c 'm.get("status") == "active"' wt_fund.py
 grep -c 'funding = take("funding", load_funding, {}, True)' whale_api.py
 grep -c "def _dg_fund(boards: dict) -> dict:" whale_api.py
+grep -c "def hourly() -> str | None:" wt_fund.py
 ls -l html/coins/venues/
 ```
 
-Ожидаю: коммит «Фандинг, браузерный тест: полпикселя допуска…» или новее;
-службы active; whale-api запущена ПОСЛЕ этого коммита; все восемь счётчиков —
-1; в `html/coins/venues/` — `hyperliquid.png`, `dydx.svg`, `lighter.png`, а
+Ожидаю: коммит «Фандинг: часовая сводка в журнал…» или новее; службы
+active; whale-api запущена ПОСЛЕ последнего коммита, менявшего `*.py` в
+корне (автовыкат перезапускает службу только на них — коммиты без `*.py`
+перезапуска не требуют); все девять счётчиков — 1; в `html/coins/venues/` — `hyperliquid.png`, `dydx.svg`, `lighter.png`, а
 `paradex.png` нет. Выкат не пришёл — так и напиши и остальное не делай.
 
 ## 2. Журнал службы: что пишет модуль
 
 ```bash
-journalctl -u whale-api --since -3h --no-pager | grep -E 'fund: |\[api\] фандинг' | tail -n 40
+journalctl -u whale-api --since -3h --no-pager | grep -E 'fund: |\[api\] фандинг' | grep -v 'фандинг за' | tail -n 40
 journalctl -u whale-api --since -24h --no-pager | grep -E 'fund: ' | sed -E 's/.*fund: ([a-z]+|[a-z.]+): .*/\1/' | sort | uniq -c
 journalctl -u whale-api --since -3h --no-pager | grep -E 'Traceback' -A3 | tail -n 20
 ```
@@ -50,17 +53,24 @@ journalctl -u whale-api --since -3h --no-pager | grep -E 'Traceback' -A3 | tail 
 
 Строки — дословно, с временем.
 
-## 3. Потоки модуля в работающей службе
+## 3. Опрос жив: часовая сводка модуля
+
+Имена потоков (`fund-hl` и др.) ОС на Python 3.13 не видит — в `/proc` все
+потоки службы зовутся `python3`, и короткий круг (меньше секунды) в строке
+нагрузки уходит в «завершившиеся». Поэтому модуль сам раз в час пишет
+строку сводки:
 
 ```bash
-PID=$(systemctl show -p MainPID --value whale-api)
-for t in /proc/$PID/task/*; do cat "$t/comm"; done 2>/dev/null | grep -c '^fund-'
-journalctl -u whale-api --since -2h --no-pager | grep '\[api\] нагрузка' | tail -n 2
+journalctl -u whale-api --since -3h --no-pager | grep '\[api\] фандинг за' | tail -n 3
 ```
 
-Ожидаю: потоков `fund-…` — 0 (между кругами) или до 3 (идёт круг, он
-короче 26 с). Больше трёх — поток завис: доложить. В строке нагрузки
-потоки `fund-hl`, `fund-dydx`, `fund-lighter` — доли процента CPU.
+Ожидаю: строка каждый час (первая — через час после запуска службы), вида
+`[api] фандинг за 60 мин: кругов 6; ответили: hl 6, dydx 6, lighter 6;
+строк в досках: hl 17x, dydx N, lighter 20x`. Кругов — 6 в час (раз в 10
+минут). Тревога, если строки нет дольше полутора часов после запуска
+(поток опроса умер), кругов меньше 5, у биржи «ответили» меньше кругов два
+часа подряд или у доски 0 строк. Служба запущена меньше часа назад — так и
+напиши, пункт не считается.
 
 ## 4. Тот же круг опроса — отдельным процессом (копия модуля)
 
@@ -132,7 +142,7 @@ test_fund_fuzz без node часть договора пропускается 
 
 1. Выкат: коммит, время запуска службы, счётчики.
 2. Журнал: строки `fund:` дословно с временем, счёт по биржам за сутки.
-3. Потоки `fund-…` и доля CPU из строки нагрузки.
+3. Строки `[api] фандинг за …` дословно с временем.
 4. Вывод скрипта круга целиком.
 5. Коды ответов и значки.
 6. Версии Python и OpenSSL, итог каждого теста.

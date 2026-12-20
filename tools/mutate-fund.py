@@ -143,6 +143,11 @@ PY = [
      "круг опроса сам пересобирает доски"),
     (' and m.get("status") == "active"', "", "Lighter: только действующие рынки"),
     ("        if old is not None and old.is_alive():", "        if False:", "зависшей бирже — не больше одного потока"),
+    # Часовая сводка в журнал (проверка на сервере 20.12.2026).
+    ("        _st.ok[ex] = _st.ok.get(ex, 0) + 1\n", "", "сводка: сколько раз ответила биржа"),
+    ("        _st.rounds += 1\n", "", "сводка: сколько кругов"),
+    ("        if now - _st.since < REPORT:\n            return None\n", "", "сводка — не чаще раза в час"),
+    ("        _st.since, _st.rounds, _st.ok = now, 0, {}\n", "", "сводка: счёт заново"),
     # Сеть — как у халвинга (ревизия 20.12.2026).
     ("    if not box:\n", "    if False:\n", "DNS — со сроком"),
     ("        _watch(sock, end)\n        return sock", "        return sock", "сторож срока на всё соединение"),
@@ -162,6 +167,7 @@ API = [
     ('funding = take("funding", load_funding, {}, True)',
      'funding = take("funding", load_funding, was.get("fund") or funding)',
      "выгрузка: при сбое — не прошлая сборка"),
+    ('            sys.stderr.write(f"[api] фандинг {line}\\n")\n', "", "сводка фандинга — в журнал API"),
     # Правило владельца 20.12.2026 («Да хочу»): малый оборот — и в посте канала.
     ('for ex, rows in boards.items() for r in rows]', 'for ex, rows in boards.items() for r in rows if r["oi"] >= 1e6 or r["vol"] >= 5e6]',
      "дайджест: малый оборот — не отсеиваем"),

@@ -7568,6 +7568,10 @@ def fund_refresher() -> None:
             wt_fund.pull_all()
         except Exception as e:  # noqa: BLE001 — поток опроса не должен умирать
             sys.stderr.write(f"[api] фандинг: {type(e).__name__}\n")
+        # Раз в час — строка сводки: на сервере видно, что опрос жив.
+        line = wt_fund.hourly()
+        if line:
+            sys.stderr.write(f"[api] фандинг {line}\n")
         if not _fund_ready.is_set():
             # Идущая сборка могла начаться до ставок — ждём её конца и
             # собираем свою. Метку снимаем, только когда ставки уже в кэше.

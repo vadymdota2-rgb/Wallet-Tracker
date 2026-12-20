@@ -511,6 +511,38 @@ class ServerWiringTest(unittest.TestCase):
             self.assertTrue(api._fund_ready.is_set())
         self.assertEqual(calls[:2], ["pull", "build"])
 
+    def test_refresher_writes_the_hourly_line(self):
+        err = io.StringIO()
+        with mock.patch.object(wf, "pull_all", lambda: 3), mock.patch.object(wf, "hourly", lambda: "за 60 мин: кругов 6"), \
+                mock.patch.object(api, "_fund_ready", threading.Event()), mock.patch.object(api.sys, "stderr", err), \
+                mock.patch.object(api, "_bg_refresh", lambda: None), mock.patch.object(wf, "fetched", lambda: 0), \
+                mock.patch.object(api.time, "sleep", side_effect=StopIteration), self.assertRaises(StopIteration):
+            api.fund_refresher()
+        self.assertIn("[api] фандинг за 60 мин: кругов 6\n", err.getvalue())
+
+
+class HourlyTest(unittest.TestCase):
+    """Раз в час — строка сводки в журнал: на сервере видно, что опрос жив
+    (нашёл Claude на сервере 20.12.2026: имена потоков ОС там не видит)."""
+
+    def setUp(self):
+        wf._st = wf._State()
+        wf._jobs.clear()
+
+    def test_line_once_an_hour_then_counts_anew(self):
+        self.assertIsNone(wf.hourly())  # час ещё не прошёл
+        one = {"sym": "BTC", "ex": "hl", "rate": 0.01, "day": 0.24, "per": 24.0, "oi": 1e6, "vol": 1e6, "next": 0}
+        pulls = {"hl": lambda: [one], "dydx": lambda: [{**one, "ex": "dydx"}], "lighter": list}
+        with mock.patch.dict(wf._PULL, pulls), mock.patch.object(wf, "_log", lambda _m: None):
+            for _ in range(6):
+                wf.pull_all()
+        wf._st.since -= wf.REPORT
+        self.assertEqual(wf.hourly(), "за 60 мин: кругов 6; ответили: hl 6, dydx 6, lighter 0; "
+                                      "строк в досках: hl 1, dydx 1, lighter 0")
+        self.assertIsNone(wf.hourly())  # счёт заново
+        self.assertEqual((wf._st.rounds, wf._st.ok), (0, {}))
+        self.assertEqual(wf.REPORT, 3600.0)
+
 
 class ContractTest(unittest.TestCase):
     def test_fixture_rows_are_what_the_server_makes(self):
