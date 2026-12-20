@@ -26,18 +26,6 @@
     "next": 1797706800
    }
   ],
-  "paradex": [
-   {
-    "sym": "ETH",
-    "ex": "paradex",
-    "rate": 0.0097,
-    "day": 0.0291,
-    "per": 3.0,
-    "oi": 5541368.0,
-    "vol": 3011281.0,
-    "next": 0
-   }
-  ],
   "lighter": [
    {
     "sym": "XTEN",
@@ -54,7 +42,6 @@
  "fundN": {
   "hl": 1,
   "dydx": 1,
-  "paradex": 1,
   "lighter": 1
  },
  "page": {

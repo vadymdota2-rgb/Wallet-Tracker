@@ -9340,8 +9340,12 @@ def build_public(cur: sqlite3.Connection, hl: sqlite3.Connection | None) -> dict
     with _pub_lock:
         was = _pub["data"] or {}
     # Фандинг — первым: он собирается из памяти (биржи опрашивает свой поток)
-    # и из одной таблицы Hyperliquid, и не должен ждать тяжёлых кусков.
-    funding = take("funding", lambda: load_funding(hl), was.get("fund") or funding)
+    # и из одной таблицы Hyperliquid, и не должен ждать тяжёлых кусков. Без
+    # пропуска по бюджету и без прошлой сборки при сбое: у досок свой срок
+    # годности (wt_fund.STALE), а прошлая сборка его обошла бы — сбой раз за
+    # разом держал бы в приложении ставки любой давности. Пусто — приложение
+    # честно пишет «ждём данные» и «не удалось».
+    funding = take("funding", lambda: load_funding(hl), {}, True)
     rank = take("rank", lambda: load_rank(cur, hl), rank, True)
     flow = take("flow", lambda: load_flow(cur), flow, True)
     trades = take("trades", lambda: load_trades(cur, hl), trades, True)

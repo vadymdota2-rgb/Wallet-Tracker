@@ -58,6 +58,10 @@ export function CoinIcon({
   icon?: string[];
 }) {
   const [step, setStep] = useState(0);
+  /* Какая картинка уже загрузилась. Пока её нет — в кружке буква; есть —
+     буквы нет: у прозрачных значков (Hyperliquid, многие монеты) она
+     просвечивала посередине тёмной чёрточкой. */
+  const [loaded, setLoaded] = useState("");
   const coins = useLive((s) => s.coins);
 
   const key = normalizeSym(sym);
@@ -159,13 +163,14 @@ export function CoinIcon({
 
   return (
     <span className="ci" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden="true">
-      <b>{letter}</b>
+      {src && loaded === src ? null : <b>{letter}</b>}
       {src ? (
         <img
           src={src}
           alt=""
           loading="lazy"
           decoding="async"
+          onLoad={() => setLoaded(src)}
           onError={() => setStep((n) => n + 1)}
         />
       ) : null}

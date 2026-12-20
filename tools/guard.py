@@ -865,8 +865,8 @@ say("доминация и альтсезон — только подписчи�
     and "test_dominance_and_altseason_are_for_subscribers_only" in read(f"{APP}/tests/test_dom_http.py"))
 
 _fs = read(f"{APP}/src/screens/FundingScreen.tsx")
-say("фандинг не пропадает: собирается первым, при сбое — прошлый; пока ставок нет — загрузка с переспросом, а не «нет аномалий»",
-    'funding = take("funding", lambda: load_funding(hl), was.get("fund") or funding)' in api
+say("фандинг собирается первым и всегда (без пропуска по бюджету); при сбое — пусто, а не прошлая сборка в обход срока годности досок; пока ставок нет — загрузка с переспросом, а не «нет аномалий»",
+    'funding = take("funding", lambda: load_funding(hl), {}, True)' in api
     and api.index('funding = take("funding"') < api.index('rank = take("rank"')
     and "function FundWaiting(" in _fs and "if (!have.length) return <FundWaiting />;" in _fs
     and "syncNow()" in _fs and '"fund_fail"' in _fs)
@@ -2260,9 +2260,14 @@ say("ликвидации с 11 бирж, фандинг-история с 22, �
     )
 _wfund = read(f"{APP}/wt_fund.py")
 # Правило владельца 19.12.2026: перекосы фандинга — только децентрализованные
-# биржи (Hyperliquid, dYdX, Paradex, Lighter), отдельный модуль на уровне халвинга.
-say("перекосы фандинга на уровне халвинга: свой модуль wt_fund (только DEX: Hyperliquid, dYdX, Paradex, Lighter — без централизованных, Orderly, Aster и CoinGecko; права в начале модуля), проверка строк в приложении (lib/fund.ts без импортов), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», атаки, правила кода, браузер (16 языков, ширины, крупный шрифт, RTL, контраст, предохранитель), покрытие 100 %, мутации и строгий TS — в CI; источник подписан на экране; старые ставки не показываются",
-    'VENUES = ("hl", "dydx", "paradex", "lighter")' in _wfund and "Права (проверено 19.12.2026" in _wfund
+# биржи, отдельный модуль на уровне халвинга. Решение владельца 20.12.2026:
+# без Paradex (их условия запрещают сбор данных и логотип без согласия).
+say("перекосы фандинга на уровне халвинга: свой модуль wt_fund (только DEX: Hyperliquid, dYdX, Lighter — без централизованных, Orderly, Paradex, Aster и CoinGecko; права в начале модуля), проверка строк в приложении (lib/fund.ts без импортов), тесты всех видов — расчёт, свойства, fuzz с договором «сервер ↔ приложение», атаки, правила кода, браузер (16 языков, ширины, крупный шрифт, RTL, контраст, предохранитель), покрытие 100 %, мутации и строгий TS — в CI; источник подписан на экране; старые ставки не показываются",
+    'VENUES = ("hl", "dydx", "lighter")' in _wfund and "Права (проверено 19.12.2026" in _wfund
+    and "paradex.trade" not in _wfund and "решение владельца 20.12.2026" in _wfund
+    # Значки бирж — свои файлы (официальные, резкие на ×3), не CoinGecko.
+    and all(os.path.isfile(f"{APP}/html/coins/venues/{f}") for f in ("hyperliquid.png", "dydx.svg", "lighter.png"))
+    and "/cglogo/" not in read(f"{APP}/src/lib/fund.ts")
     and "import wt_fund" in api and "def fund_binance(" not in api and "def fund_cg(" not in api and "FUND_FETCH" not in api
     and all(os.path.isfile(f"{APP}/tests/{f}") for f in ("fund.test.ts", "fund.props.test.ts", "e2e/fund.e2e.test.ts",
             "test_fund_api.py", "test_fund_fuzz.py", "test_fund_security.py", "test_fund_policy.py", "fixtures/fund.json"))

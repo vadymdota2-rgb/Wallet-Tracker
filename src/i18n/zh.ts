@@ -887,7 +887,7 @@ export const zh: Dict = {
   fund_longs_pay: "多头支付",
   fund_oi: "持仓",
   fund_shorts_pay: "空头支付",
-  fund_src: "费率来自去中心化交易所的公开数据：Hyperliquid、dYdX、Paradex、Lighter。不含交易量小的币种：它们的费率是随机的。",
+  fund_src: "费率来自去中心化交易所的公开数据：Hyperliquid、dYdX、Lighter。不含交易量小的币种：它们的费率是随机的。",
   fund_title: "极端费率",
   fund_vol: "成交额",
   fund_wait: "正在从各交易所收集资金费率,通常只需几秒。",

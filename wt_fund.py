@@ -9,8 +9,6 @@
   - Hyperliquid — ставки из своей базы (её наполняет бот), сюда приходят
     готовыми строками (hl_board);
   - dYdX — indexer.dydx.trade, один запрос;
-  - Paradex — api.prod.paradex.trade, один запрос (только бессрочные:
-    asset_kind=PERP, иначе ответ — 10 МБ опционов);
   - Lighter — mainnet.zklighter.elliot.ai, два запроса (ставки и рынки).
 
 Права (проверено 19.12.2026, тексты условий — в разговоре с владельцем):
@@ -20,15 +18,22 @@
     план — без коммерческой лицензии;
   - Orderly — нет: их условия запрещают использовать сервисы в
     коммерческих проектах без их одобрения (решение владельца 19.12.2026);
-  - dYdX (условия v4), Lighter (условия от 16.12.2026, раздел «API usage») —
-    ограничений на показ данных их открытых API нет; Hyperliquid и Paradex —
-    открытые данные их сетей, запретов не найдено (страница условий Paradex
-    на момент проверки не открывалась);
+  - Paradex — нет (решение владельца 20.12.2026): их условия от 15.02.2026
+    запрещают «сбор и извлечение данных» из сервисов, куда входит и API
+    (разд. 4.3), и название с логотипом без письменного согласия (разд. 4.4),
+    а медиакит — «не использовать в своих продуктах»;
+  - dYdX (условия от 12.03.2026), Lighter (условия от 16.12.2026, разделы 2
+    и 5) — ограничений на показ данных их открытых API нет; Hyperliquid —
+    открытые данные сети, страница условий на 20.12.2026 не читается (403);
+  - значки бирж — официальные, с их же сайтов, лежат у нас
+    (html/coins/venues/) и стоят только у названия биржи; у dYdX и Lighter
+    есть страницы со значками для скачивания (dydx.exchange/brand,
+    lighter.xyz/brand-kit) без условий для сторонних;
   - на экране под досками — источник: названия бирж.
 
 Ставки приводятся к суточным: Hyperliquid, dYdX и Lighter платят каждый
-час, Paradex — раз в восемь (шаг приходит в ответе), и только суточная
-ставка у них сравнима. Не годовые: ставка держится часы, а не год.
+час; суточная ставка — то, чем доски сравнимы между собой и с другими
+площадками. Не годовые: ставка держится часы, а не год.
 
 Монеты без ликвидности (оборот за сутки меньше MIN_VOL и интерес меньше
 MIN_OI) отсеяны: у мёртвого контракта ставка гуляет как угодно, и
@@ -66,16 +71,14 @@ if TYPE_CHECKING:  # pragma: no cover — только для mypy, при за�
 
 HOUR = 3600
 # Биржи в порядке приложения; ставки из сети — у всех, кроме Hyperliquid.
-VENUES = ("hl", "dydx", "paradex", "lighter")
-NET = ("dydx", "paradex", "lighter")
+VENUES = ("hl", "dydx", "lighter")
+NET = ("dydx", "lighter")
 DYDX_URL = "https://indexer.dydx.trade/v4/perpetualMarkets"
-PARADEX_URL = "https://api.prod.paradex.trade/v1/markets/summary?market=ALL&asset_kind=PERP"
 LIGHTER_RATES_URL = "https://mainnet.zklighter.elliot.ai/api/v1/funding-rates"
 LIGHTER_BOOKS_URL = "https://mainnet.zklighter.elliot.ai/api/v1/orderBookDetails"
-# Настоящие ответы (19.12.2026): dYdX — 0,17 МБ, Paradex — 0,04 МБ, ставки
-# Lighter — 0,05 МБ, рынки Lighter — 0,44 МБ. Предел — с запасом на рост.
+# Настоящие ответы (19.12.2026): dYdX — 0,17 МБ, ставки Lighter — 0,05 МБ,
+# рынки Lighter — 0,44 МБ. Предел — с запасом на рост.
 DYDX_MAX = 4 << 20
-PARADEX_MAX = 2 << 20
 LIGHTER_RATES_MAX = 2 << 20
 LIGHTER_BOOKS_MAX = 8 << 20
 
@@ -113,7 +116,7 @@ CONNECT = 4.0
 ADDRS_MAX = 8
 
 _HEADERS = {"User-Agent": "wallet-tracker/1.0", "Accept-Encoding": "identity"}
-HOSTS = frozenset({"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai"})
+HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
 SCHEMES = frozenset({"https"})
 LOG_MAX = 300
 CHUNK = 65_536
@@ -317,20 +320,13 @@ def sym(raw: object) -> str:
     return s if SYM.fullmatch(s) else ""
 
 
-def next_at(ts: float, now: int) -> int:
-    """Время следующей выплаты, если оно похоже на правду (не в прошлом и не
-    дальше двух суток); иначе 0 — обратный отсчёт в минус хуже, чем никакой."""
-    if not math.isfinite(ts):
-        return 0
-    n = int(ts)
-    return n if now - 60 <= n <= now + 2 * 86400 else 0
-
-
 def row(name: str, rate: float, per: float, oi: float, vol: float, *,  # noqa: PLR0913 — поля строки доски целиком
-        ex: str, now: int, nxt: float = 0, known: bool = True) -> Row | None:
+        ex: str, nxt: int = 0, known: bool = True) -> Row | None:
     """Строка доски, если она проходит отбор. rate — доля за одну выплату
-    (0,0001 = 0,01 %), per — выплат в сутки. known — знает ли биржа
-    ликвидность вообще: не знает — по ней не отсеиваем."""
+    (0,0001 = 0,01 %), per — выплат в сутки. nxt — следующая выплата (unix с;
+    0 — не знаем): её считаем сами — начало следующего часа у тех, кто платит
+    каждый час, — а не берём из ответа. known — знает ли биржа ликвидность
+    вообще: не знает — по ней не отсеиваем."""
     rate, per = float(rate), float(per)
     if not name or not math.isfinite(rate) or not (0 < abs(rate) <= MAX_RATE):
         return None
@@ -340,7 +336,7 @@ def row(name: str, rate: float, per: float, oi: float, vol: float, *,  # noqa: P
     if known and vol < MIN_VOL and oi < MIN_OI:
         return None
     return {"sym": name, "ex": ex, "rate": rate * 100, "day": rate * per * 100, "per": per,
-            "oi": oi, "vol": vol, "next": next_at(nxt, now)}
+            "oi": oi, "vol": vol, "next": nxt}
 
 
 def _hour_next(now: int) -> int:
@@ -359,31 +355,9 @@ def parse_dydx(got: object, now: int) -> list[Row]:
             continue
         px = _num(m.get("oraclePrice"))
         r = row(sym(t), _num(m.get("nextFundingRate")), 24.0, _num(m.get("openInterest")) * px,
-                _num(m.get("volume24H")), ex="dydx", now=now, nxt=_hour_next(now))
+                _num(m.get("volume24H")), ex="dydx", nxt=_hour_next(now))
         if r:
             out.append(r)
-    return out
-
-
-def parse_paradex(got: object, now: int) -> list[Row]:
-    """Paradex: ставка за выплату (funding_rate) и её шаг в минутах
-    (funding_interval_minutes, обычно 480 — раз в восемь часов); интерес — в
-    монетах (× марк), оборот — в долларах. Только «…-USD-PERP»."""
-    rows = got.get("results") if isinstance(got, dict) else None
-    out: list[Row] = []
-    for r in (rows if isinstance(rows, list) else [])[:ROWS_MAX]:
-        if not isinstance(r, dict):
-            continue
-        m = r.get("symbol")
-        if not isinstance(m, str) or not m.endswith("-USD-PERP"):
-            continue
-        step = _num(r.get("funding_interval_minutes"))
-        per = 1440.0 / step if math.isfinite(step) and step > 0 else 3.0
-        px = _num(r.get("mark_price"))
-        x = row(sym(m[:-9]), _num(r.get("funding_rate")), per, _num(r.get("open_interest")) * px,
-                _num(r.get("volume_24h")), ex="paradex", now=now)
-        if x:
-            out.append(x)
     return out
 
 
@@ -412,7 +386,7 @@ def parse_lighter(rates: object, books: object, now: int) -> list[Row]:
         if not (math.isfinite(px) and px > 0):
             px = _num(m.get("last_trade_price"))
         x = row(sym(r.get("symbol")), _num(r.get("rate")) / 8, 24.0, _num(m.get("open_interest")) * px,
-                _num(m.get("daily_quote_token_volume")), ex="lighter", now=now, nxt=_hour_next(now))
+                _num(m.get("daily_quote_token_volume")), ex="lighter", nxt=_hour_next(now))
         if x:
             out.append(x)
     return out
@@ -425,7 +399,7 @@ def hl_board(rows: Iterable[tuple[object, float, float, float]], now: int, known
     for coin, rate, oi, vol in rows:
         if len(out) >= ROWS_MAX:
             break
-        x = row(sym(coin), rate, 24.0, oi, vol, ex="hl", now=now, nxt=_hour_next(now), known=known)
+        x = row(sym(coin), rate, 24.0, oi, vol, ex="hl", nxt=_hour_next(now), known=known)
         if x:
             out.append(x)
     return out
@@ -435,10 +409,6 @@ def _dydx() -> list[Row]:
     return parse_dydx(_json(DYDX_URL, DYDX_MAX), _now())
 
 
-def _paradex() -> list[Row]:
-    return parse_paradex(_json(PARADEX_URL, PARADEX_MAX), _now())
-
-
 def _lighter() -> list[Row]:
     rates = _json(LIGHTER_RATES_URL, LIGHTER_RATES_MAX)
     if not isinstance(rates, dict):
@@ -446,7 +416,7 @@ def _lighter() -> list[Row]:
     return parse_lighter(rates, _json(LIGHTER_BOOKS_URL, LIGHTER_BOOKS_MAX), _now())
 
 
-_PULL = {"dydx": _dydx, "paradex": _paradex, "lighter": _lighter}
+_PULL = {"dydx": _dydx, "lighter": _lighter}
 
 
 @dataclass
@@ -511,7 +481,14 @@ def boards(hl: list[Row]) -> tuple[dict[str, list[Row]], dict[str, int]]:
     got["hl"] = hl
     full: dict[str, list[Row]] = {}
     for ex in VENUES:
-        rows = got.get(ex) or []
+        # Одна монета — одна строка: повтор в ответе биржи (сбой или XBT и BTC
+        # после sym) дал бы на доске две одинаковые строки. Остаётся первая.
+        seen: set[str] = set()
+        rows: list[Row] = []
+        for r in got.get(ex) or []:
+            if r["sym"] not in seen:
+                seen.add(r["sym"])
+                rows.append(r)
         if rows:
             full[ex] = sorted(rows, key=lambda r: (-abs(r["day"]), r["sym"]))
     with _lock:

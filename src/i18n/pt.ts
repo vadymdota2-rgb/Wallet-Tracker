@@ -887,7 +887,7 @@ export const pt: Dict = {
   fund_longs_pay: "longs pagam",
   fund_oi: "OI",
   fund_shorts_pay: "shorts pagam",
-  fund_src: "As taxas são dados abertos de corretoras descentralizadas: Hyperliquid, dYdX, Paradex, Lighter. Sem moedas com pouco volume: a taxa delas é aleatória.",
+  fund_src: "As taxas são dados abertos de corretoras descentralizadas: Hyperliquid, dYdX, Lighter. Sem moedas com pouco volume: a taxa delas é aleatória.",
   fund_title: "Taxas extremas",
   fund_vol: "vol",
   fund_wait: "Reunindo as taxas de financiamento das corretoras — costuma levar alguns segundos.",

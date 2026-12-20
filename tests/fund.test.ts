@@ -6,9 +6,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
-  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, longsPay, pageCount, payAmount, validFundRow,
+  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow,
   validPage, validRows, venueName, type FundRow,
 } from "../src/lib/fund.ts";
 
@@ -17,12 +17,16 @@ const FX = JSON.parse(readFileSync(new URL("./fixtures/fund.json", import.meta.u
 };
 const ROW: FundRow = { sym: "BTC", ex: "dydx", rate: 0.01, day: 0.24, per: 24, oi: 1e7, vol: 2e7, next: 1_797_706_800 };
 
-test("только децентрализованные биржи: Hyperliquid, dYdX, Paradex, Lighter (правило владельца 19.12.2026)", () => {
-  assert.deepEqual(FUND_VENUES.map((v) => v.id), ["hl", "dydx", "paradex", "lighter"]);
-  assert.deepEqual(FUND_VENUES.map((v) => v.name), ["Hyperliquid", "dYdX", "Paradex", "Lighter"]);
-  for (const v of FUND_VENUES) assert.match(v.logo, /^\/cglogo\/markets\/images\/\d+\/small\/[\w*.-]+$/);
+test("только децентрализованные биржи: Hyperliquid, dYdX, Lighter (правило владельца 19.12.2026; без Paradex — 20.12.2026)", () => {
+  assert.deepEqual(FUND_VENUES.map((v) => v.id), ["hl", "dydx", "lighter"]);
+  assert.deepEqual(FUND_VENUES.map((v) => v.name), ["Hyperliquid", "dYdX", "Lighter"]);
+  // Значки — свои файлы (официальные с сайтов бирж), не CoinGecko: резкие на ×3 и без чужого сервиса.
+  for (const v of FUND_VENUES) {
+    assert.match(v.logo, /^\/coins\/venues\/[a-z]+\.(png|svg)$/);
+    assert.ok(existsSync(new URL(`../html${v.logo}`, import.meta.url)), v.logo);
+  }
   assert.equal(venueName("dydx"), "dYdX");
-  for (const gone of ["binance", "bybit", "okx", "orderly", "aster", "deribit", "coinbase"]) assert.equal(venueName(gone), "");
+  for (const gone of ["binance", "bybit", "okx", "orderly", "aster", "deribit", "coinbase", "paradex"]) assert.equal(venueName(gone), "");
 });
 
 test("образец досок сервера проходит проверку целиком", () => {
@@ -85,8 +89,6 @@ test("деньги с позиции: за выплату и в сутки, по
   assert.equal(payAmount(500, neg), 0.1);
   assert.ok(Math.abs(dayAmount(500, neg) - 0.3) < 1e-12);
   assert.equal(payAmount(0, ROW), 0);
-  assert.equal(longsPay(ROW), true);
-  assert.equal(longsPay(neg), false);
 });
 
 test("как часто платят и сколько до выплаты", () => {

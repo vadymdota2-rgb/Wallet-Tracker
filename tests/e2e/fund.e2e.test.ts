@@ -119,12 +119,12 @@ async function open(o: Opts = {}): Promise<Opened> {
 
 const tabs = (page: Page) => page.locator(".reel [role=tab] > span:not(.v-ic)").allInnerTexts().then((x) => x.map(sp));
 
-test("только Hyperliquid, dYdX, Paradex и Lighter; источник подписан под досками", async () => {
+test("только Hyperliquid, dYdX и Lighter; источник подписан под досками", async () => {
   const { ctx, page, errors } = await open();
-  assert.deepEqual(await tabs(page), ["Hyperliquid", "dYdX", "Paradex", "Lighter"]);
+  assert.deepEqual(await tabs(page), ["Hyperliquid", "dYdX", "Lighter"]);
   assert.equal(sp(await page.locator(".fund-src").innerText()), sp(tr("fund_src")));
   const text = await page.locator("body").innerText();
-  for (const gone of ["Binance", "Bybit", "OKX", "Orderly", "Aster", "Deribit", "Coinbase", "CoinGecko"]) {
+  for (const gone of ["Binance", "Bybit", "OKX", "Orderly", "Aster", "Deribit", "Coinbase", "CoinGecko", "Paradex"]) {
     assert.ok(!text.includes(gone), gone);
   }
   assert.ok((await page.locator(".fund-rows").innerText()).includes("HYPE"));
@@ -255,7 +255,7 @@ test("медленный сервер: заглушка, сам переспра
     assert.equal(sp(await page.locator(".fund-wait").innerText()), sp(tr("fund_wait")));
     await page.clock.runFor(20_000);
     await page.locator(".fund-src").waitFor();
-    assert.deepEqual(await tabs(page), ["Hyperliquid", "dYdX", "Paradex", "Lighter"]);
+    assert.deepEqual(await tabs(page), ["Hyperliquid", "dYdX", "Lighter"]);
     assert.deepEqual(errors, []);
     await ctx.close();
   }
@@ -299,6 +299,32 @@ test("доступность: вкладки бирж, кнопки страни
   for (const b of await page.locator(".pager button").all()) assert.ok(await b.getAttribute("aria-label"));
   for (const i of await page.locator(".calc-in input").all()) assert.ok(await i.getAttribute("aria-label"));
   assert.ok(await page.locator(".pager").getAttribute("aria-label"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("значки бирж — свои файлы, не CoinGecko, резкие на экране ×3", async () => {
+  const { ctx, page, errors } = await open({ dpr: 3 });
+  const imgs = page.locator(".reel [role=tab] .v-ic img");
+  assert.equal(await imgs.count(), 3);
+  // Лента кольцевая, и часть значков — за краем экрана (грузятся лениво):
+  // размер файла проверяем отдельной загрузкой, место на экране — у кружка.
+  const got = await imgs.evaluateAll((els) => Promise.all(els.map((el) => new Promise<{ src: string; w: number; shown: number }>((ok) => {
+    const src = new URL((el as HTMLImageElement).src).pathname;
+    const shown = el.parentElement!.getBoundingClientRect().width;
+    const probe = new Image();
+    const done = () => ok({ src, w: probe.naturalWidth, shown });
+    probe.onload = done;
+    probe.onerror = done;
+    setTimeout(done, 5000);
+    probe.src = src;
+  }))));
+  for (const g of got) {
+    assert.match(g.src, /^\/coins\/venues\/[a-z]+\.(png|svg)$/, g.src);
+    assert.ok(g.w > 0, `${g.src} не загрузился`);
+    // На ×3 нужно втрое больше точек, чем места на экране; вектор — всегда резкий.
+    if (g.src.endsWith(".png")) assert.ok(g.w >= g.shown * 3, `${g.src}: ${g.w} точек на ${g.shown}px`);
+  }
   assert.deepEqual(errors, []);
   await ctx.close();
 });

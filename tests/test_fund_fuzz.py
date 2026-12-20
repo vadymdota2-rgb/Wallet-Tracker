@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from typing import ClassVar
 
@@ -59,16 +60,6 @@ def dydx(r: random.Random) -> object:
              "nextFundingRate": rate(r), "openInterest": num(r, 1e5), "volume24H": num(r, 3e6)}
         mk[f"{r.choice(COINS)}-USD" if r.random() > 0.05 else r.choice(COINS)] = m if r.random() > 0.03 else junk(r)
     return {"markets": mk if r.random() > 0.03 else junk(r)}
-
-
-def paradex(r: random.Random) -> object:
-    if r.random() < 0.05:
-        return junk(r)
-    rows = [{"symbol": f"{r.choice(COINS)}-USD-PERP" if r.random() > 0.1 else r.choice([junk(r), "ETH-USD-1JAN27-3000-C"]),
-             "mark_price": num(r, 2000.0), "funding_rate": rate(r), "open_interest": num(r, 500.0),
-             "volume_24h": num(r, 2e6), "funding_interval_minutes": r.choice([480, 60, 240, 0, -60, junk(r)])}
-            if r.random() > 0.03 else junk(r) for _ in range(r.randrange(0, 30))]
-    return {"results": rows if r.random() > 0.03 else junk(r)}
 
 
 def lighter(r: random.Random) -> tuple[object, object]:
@@ -114,8 +105,8 @@ class FuzzTest(unittest.TestCase):
         r = random.Random(SEED)  # noqa: S311 — нужна повторяемость, а не криптостойкость
         got: list = []
         for case in range(CASES):
-            rows = (wf.parse_dydx(dydx(r), NOW) + wf.parse_paradex(paradex(r), NOW)
-                    + wf.parse_lighter(*lighter(r), now=NOW) + wf.hl_board(hl(r), NOW))
+            rows = (wf.parse_dydx(dydx(r), NOW) + wf.parse_lighter(*lighter(r), now=NOW)
+                    + wf.hl_board(hl(r), NOW))
             for row in rows:
                 self.check(row, case)
             got += rows
@@ -127,9 +118,9 @@ class FuzzTest(unittest.TestCase):
         r = random.Random(SEED + 1)  # noqa: S311 — нужна повторяемость, а не криптостойкость
         for _case in range(60):
             wf._st = wf._State()
-            for ex, rows in (("dydx", wf.parse_dydx(dydx(r), NOW)), ("paradex", wf.parse_paradex(paradex(r), NOW))):
+            for ex, rows in (("dydx", wf.parse_dydx(dydx(r), NOW)), ("lighter", wf.parse_lighter(*lighter(r), now=NOW))):
                 if rows:
-                    wf._st.got[ex] = (0.0, rows)
+                    wf._st.got[ex] = (time.monotonic(), rows)
             first, n = wf.boards(wf.hl_board(hl(r), NOW))
             for ex, rows in first.items():
                 self.assertLessEqual(len(rows), wf.PAGE)

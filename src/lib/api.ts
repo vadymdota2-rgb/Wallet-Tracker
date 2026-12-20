@@ -188,7 +188,7 @@ export const peekLs = (win: string, q: string, offset = 0, side = "all", cls = "
  * Страница доски фандинга. Первая приходит с общей выгрузкой, остальные —
  * отсюда: перекосов на крупной бирже под тысячу.
  */
-export const fetchFund = (ex: string, offset = 0, limit = 20, _signal?: AbortSignal) =>
+export const fetchFund = (ex: string, offset = 0, limit = 20) =>
   cachedGet<{ ok?: boolean; ex?: string; rows?: FundRow[]; total?: number }>(
     `/api/fund?ex=${encodeURIComponent(ex)}&offset=${offset}&limit=${limit}`,
     TTL.board,

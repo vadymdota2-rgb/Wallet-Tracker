@@ -2,7 +2,8 @@
 подключение к серверу (npm test).
 
 Правило владельца 19.12.2026: только децентрализованные биржи — Hyperliquid,
-dYdX, Paradex, Lighter; централизованных, Orderly и обхода через CoinGecko
+dYdX, Lighter (Paradex убран 20.12.2026 — их условия запрещают); централизованных,
+Orderly и обхода через CoinGecko
 нет. Сеть подменена: _json / _fetch.
 """
 import gc
@@ -40,11 +41,6 @@ def dydx(**kw) -> dict:
     return m
 
 
-def paradex(**kw) -> dict:
-    r = {"symbol": "ETH-USD-PERP", "mark_price": "3500.5", "funding_rate": "0.000049976154",
-         "open_interest": "1583.2", "volume_24h": "3011281.4", "funding_interval_minutes": 480}
-    r.update(kw)
-    return r
 
 
 def lighter_books(*items) -> dict:
@@ -67,7 +63,7 @@ class SymTest(unittest.TestCase):
 
 class RowTest(unittest.TestCase):
     def row(self, rate=0.0001, per=24.0, oi=1e6, vol=2e6, **kw):
-        return wf.row("BTC", rate, per, oi, vol, ex=kw.pop("ex", "dydx"), now=NOW, **kw)
+        return wf.row("BTC", rate, per, oi, vol, ex=kw.pop("ex", "dydx"), **kw)
 
     def test_rate_per_payment_and_per_day_in_percent(self):
         r = self.row(rate=0.0001, per=3.0)
@@ -89,18 +85,20 @@ class RowTest(unittest.TestCase):
         self.assertIsNotNone(self.row(rate=-wf.MAX_RATE))
         for per in (0, 0.5, 25, math.nan):
             self.assertIsNone(self.row(per=per), per)
-        self.assertIsNone(wf.row("", 0.0001, 24, 1e9, 1e9, ex="dydx", now=NOW))
+        self.assertIsNone(wf.row("", 0.0001, 24, 1e9, 1e9, ex="dydx"))
 
     def test_money_out_of_range_is_zero(self):
         r = self.row(oi=-5, vol=wf.USD_MAX * 10, known=False)
         self.assertEqual((r["oi"], r["vol"]), (0.0, 0.0))
         self.assertEqual(self.row(oi=math.nan, vol=2e6)["oi"], 0.0)
 
-    def test_next_payment_only_when_plausible(self):
-        self.assertEqual(wf.next_at(NOW + 600, NOW), NOW + 600)
-        self.assertEqual(wf.next_at(NOW - 60, NOW), NOW - 60)
-        for bad in (0, NOW - 61, NOW + 2 * 86400 + 1, math.nan, math.inf):
-            self.assertEqual(wf.next_at(bad, NOW), 0, bad)
+    def test_next_payment_is_ours(self):
+        # Время выплаты считаем сами: каждый час — начало следующего часа;
+        # не знаем — 0, отсчёта нет.
+        self.assertEqual(self.row()["next"], 0)
+        self.assertEqual(self.row(nxt=HOUR_NEXT)["next"], HOUR_NEXT)
+        self.assertEqual(wf._hour_next(NOW), HOUR_NEXT)
+        self.assertEqual(wf._hour_next(HOUR_NEXT), HOUR_NEXT + 3600)  # ровно на часе — следующий
 
 
 class ParseTest(unittest.TestCase):
@@ -115,15 +113,6 @@ class ParseTest(unittest.TestCase):
         self.assertAlmostEqual(r["vol"], 11407587.2912)
         for bad in (None, [], {"markets": []}, {"markets": "x"}, "x"):
             self.assertEqual(wf.parse_dydx(bad, NOW), [], bad)
-
-    def test_paradex_step_from_the_answer(self):
-        got = wf.parse_paradex({"results": [paradex(), paradex(symbol="BTC-USD-PERP", funding_interval_minutes=60),
-                                            paradex(symbol="SOL-USD-PERP", funding_interval_minutes=None),
-                                            paradex(symbol="AAPL-USD-15JAN27-288-C"), paradex(symbol=5), "x"]}, NOW)
-        self.assertEqual([(r["sym"], r["per"]) for r in got], [("ETH", 3.0), ("BTC", 24.0), ("SOL", 3.0)])
-        self.assertAlmostEqual(got[0]["oi"], 1583.2 * 3500.5)
-        self.assertEqual(got[0]["next"], 0)  # время выплаты Paradex не отдаёт
-        self.assertEqual(wf.parse_paradex({"results": "x"}, NOW), [])
 
     def test_lighter_only_its_own_rates_hourly(self):
         rates = {"funding_rates": [
@@ -155,8 +144,9 @@ class ParseTest(unittest.TestCase):
     def test_long_boards_are_capped(self):
         many = [(f"C{i}", 0.0001, 1e9, 1e9) for i in range(wf.ROWS_MAX + 5)]
         self.assertEqual(len(wf.hl_board(many, NOW)), wf.ROWS_MAX)
-        rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001}
-                                   for i in range(wf.ROWS_MAX + 5)]}
+        # Каждый рынок — дважды: строк из ответа больше, чем рынков.
+        rates = {"funding_rates": [{"market_id": i % wf.ROWS_MAX, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001}
+                                   for i in range(2 * wf.ROWS_MAX)]}
         books = {"order_book_details": [{"market_id": i, "symbol": f"C{i}", "market_type": "perp", "mark_price": "1",
                                          "open_interest": 1e9, "daily_quote_token_volume": 1e9}
                                         for i in range(wf.ROWS_MAX + 5)]}
@@ -205,8 +195,8 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(len(wf.page("dydx", "x", "")[1]["rows"]), wf.PAGE)       # не число — по умолчанию
         self.assertEqual(wf.page("dydx", "-5", "5")[1]["rows"][0]["sym"], "C59")  # отрицательное — с начала
         self.assertEqual(wf.page("dydx", "9" * 30, "5")[1]["rows"][0]["sym"], "C59")  # огромное — по умолчанию
-        self.assertEqual(wf.page("paradex", "0", "5"), (200, {"ok": True, "ex": "paradex", "total": 0, "rows": []}))
-        for bad in ("okx", "binance", "orderly", "aster", "", None, 5, "DYDX"):
+        self.assertEqual(wf.page("lighter", "0", "5"), (200, {"ok": True, "ex": "lighter", "total": 0, "rows": []}))
+        for bad in ("okx", "binance", "orderly", "aster", "paradex", "", None, 5, "DYDX"):
             self.assertEqual(wf.page(bad, "0", "5"), (400, {"ok": False, "error": "bad_venue"}), bad)
 
     def test_board_older_than_stale_is_gone(self):
@@ -227,6 +217,12 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(wf.STALE, 3600.0)
         self.assertGreaterEqual(wf.STALE / wf.TTL, 5)
         self.assertEqual(wf.HL_AGE, 2 * 3600)
+
+    def test_one_coin_one_row(self):
+        self.put("dydx", [self.mk("BTC", 0.1), self.mk("ETH", 0.3), self.mk("BTC", 0.5)])
+        first, n = wf.boards([self.mk("HYPE", 0.1, "hl"), self.mk("HYPE", 0.2, "hl")])
+        self.assertEqual([(r["sym"], r["day"]) for r in first["dydx"]], [("ETH", 0.3), ("BTC", 0.1)])  # первая из повторов
+        self.assertEqual(n, {"hl": 1, "dydx": 2})
 
     def test_full_is_a_copy(self):
         self.put("dydx", [self.mk("BTC", 0.1)])
@@ -263,30 +259,28 @@ class PullTest(unittest.TestCase):
             time.sleep(5)
             return [{"sym": "X"}]
 
-        fast = {"dydx": lambda: [{"sym": "A"}], "paradex": slow, "lighter": lambda: [{"sym": "B"}]}
+        fast = {"dydx": lambda: [{"sym": "A"}], "lighter": slow}
         with mock.patch.dict(wf._PULL, fast), mock.patch.object(wf, "BUDGET", 0.3):
             t0 = time.monotonic()
             n = wf.pull_all()
             took = time.monotonic() - t0
-        self.assertEqual(n, 2)
+        self.assertEqual(n, 1)
         self.assertLess(took, 2.0)
-        self.assertEqual(set(wf._st.got), {"dydx", "lighter"})
+        self.assertEqual(set(wf._st.got), {"dydx"})
 
     def test_network_pullers_use_the_right_addresses_and_limits(self):
         asked = []
 
         def fake(url, limit):
             asked.append((url, limit))
-            return {"markets": {"BTC-USD": dydx()}} if "dydx" in url else {"results": [paradex()]} if "paradex" in url \
+            return {"markets": {"BTC-USD": dydx()}} if "dydx" in url \
                 else {"funding_rates": [{"market_id": 1, "exchange": "lighter", "symbol": "ETH", "rate": 0.0008}]} \
                 if "funding" in url else lighter_books((1, "ETH", "perp", "3500", 1000, 5e6))
         with mock.patch.object(wf, "_json", fake), mock.patch.object(wf, "_now", lambda: NOW):
             self.assertEqual([r["sym"] for r in wf._dydx()], ["BTC"])
-            self.assertEqual([r["sym"] for r in wf._paradex()], ["ETH"])
             self.assertEqual([r["sym"] for r in wf._lighter()], ["ETH"])
-        self.assertEqual(asked, [(wf.DYDX_URL, wf.DYDX_MAX), (wf.PARADEX_URL, wf.PARADEX_MAX),
+        self.assertEqual(asked, [(wf.DYDX_URL, wf.DYDX_MAX),
                                  (wf.LIGHTER_RATES_URL, wf.LIGHTER_RATES_MAX), (wf.LIGHTER_BOOKS_URL, wf.LIGHTER_BOOKS_MAX)])
-        self.assertIn("asset_kind=PERP", wf.PARADEX_URL)  # без опционов: 0,04 МБ, а не 10
         # Ставок Lighter нет — рынки не спрашиваем.
         asked.clear()
         with mock.patch.object(wf, "_json", lambda url, limit: asked.append(url)):
@@ -295,10 +289,11 @@ class PullTest(unittest.TestCase):
 
     def test_only_decentralized_venues(self):
         # Правило владельца 19.12.2026: централизованных бирж, Orderly и
-        # CoinGecko нет; Hyperliquid — из базы бота.
-        self.assertEqual(wf.VENUES, ("hl", "dydx", "paradex", "lighter"))
+        # CoinGecko нет; Hyperliquid — из базы бота. Решение владельца
+        # 20.12.2026: Paradex нет — их условия запрещают.
+        self.assertEqual(wf.VENUES, ("hl", "dydx", "lighter"))
         self.assertEqual(set(wf._PULL), set(wf.NET))
-        self.assertEqual(wf.NET, ("dydx", "paradex", "lighter"))
+        self.assertEqual(wf.NET, ("dydx", "lighter"))
 
 
 class LitterTest(unittest.TestCase):
@@ -317,7 +312,7 @@ class LitterTest(unittest.TestCase):
         rates = {"funding_rates": [{"market_id": i, "exchange": "lighter", "symbol": f"C{i}", "rate": 0.001 * (i % 7 - 3) or 0.0005}
                                    for i in range(150)]}
         dydx_ans = {"markets": {f"C{i}-USD": dydx() for i in range(150)}}
-        pullers = {"dydx": lambda: wf.parse_dydx(dydx_ans, NOW), "paradex": list,
+        pullers = {"dydx": lambda: wf.parse_dydx(dydx_ans, NOW),
                    "lighter": lambda: wf.parse_lighter(rates, books, NOW)}
         hl = wf.hl_board([(f"H{i}", 0.0001, 1e9, 1e9) for i in range(150)], NOW)
         threads = threading.active_count()
@@ -331,7 +326,7 @@ class LitterTest(unittest.TestCase):
             gc.collect()
             before = tracemalloc.get_traced_memory()[0]
             for i in range(20_000):
-                wf.page(wf.VENUES[i % 4], str(i % 200), "20")
+                wf.page(wf.VENUES[i % len(wf.VENUES)], str(i % 200), "20")
                 if i % 50 == 0:
                     wf.pull_all()
                     wf.boards(hl)
@@ -434,7 +429,7 @@ class ContractTest(unittest.TestCase):
             self.assertIn(ex, wf.VENUES)
             for r in rows:
                 self.assertEqual(set(r), set(wf.Row.__annotations__))
-                again = wf.row(r["sym"], r["rate"] / 100, r["per"], r["oi"], r["vol"], ex=ex, now=fx["now"], nxt=r["next"])
+                again = wf.row(r["sym"], r["rate"] / 100, r["per"], r["oi"], r["vol"], ex=ex, nxt=r["next"])
                 self.assertIsNotNone(again)
                 for k, v in r.items():
                     if isinstance(v, float):

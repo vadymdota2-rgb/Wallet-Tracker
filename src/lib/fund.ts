@@ -4,15 +4,15 @@
  * без сети и без импортов: всё проверяется тестами (tests/fund.test.ts,
  * tests/fund.props.test.ts).
  *
- * Только децентрализованные биржи (правило владельца 19.12.2026). Главное
- * число строки — ставка в сутки: Hyperliquid, dYdX и Lighter платят каждый
- * час, Paradex — раз в восемь, и сравнимы они только в сутки.
+ * Только децентрализованные биржи (правило владельца 19.12.2026; Paradex
+ * убран 20.12.2026 — их условия запрещают). Главное число строки — ставка в
+ * сутки: так она сравнима с любой площадкой, как бы часто та ни платила.
  */
 
 /** Строка доски — тот же договор, что Row в wt_fund.py и tests/fixtures/fund.json. */
 export interface FundRow {
   sym: string;
-  /** Биржа: hl, dydx, paradex, lighter. */
+  /** Биржа: hl, dydx, lighter. */
   ex: string;
   /** Ставка за одну выплату, %. */
   rate: number;
@@ -36,14 +36,16 @@ export interface FundPage {
 
 /**
  * Биржи — порядок и названия здесь, а не на сервере: сервер отдаёт только
- * собравшиеся доски, и кнопки есть ровно у них. Значок — с той же копии
- * значков, что у монет; не пришёл — буква в кружке.
+ * собравшиеся доски, и кнопки есть ровно у них. Значок — свой файл
+ * (html/coins/venues/): официальный значок биржи с её же сайта (180–256 px
+ * или вектор — резкий и на экранах ×3, где на 28 px нужно 84 точки), только
+ * чтобы назвать биржу; не с CoinGecko — там 50 px, и это чужой сервис. Не
+ * пришёл — буква в кружке.
  */
 export const FUND_VENUES: readonly { id: string; name: string; logo: string }[] = [
-  { id: "hl", name: "Hyperliquid", logo: "/cglogo/markets/images/1571/small/PFP.png" },
-  { id: "dydx", name: "dYdX", logo: "/cglogo/markets/images/1451/small/dydx.png" },
-  { id: "paradex", name: "Paradex", logo: "/cglogo/markets/images/1310/small/paradex.jpg" },
-  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },
+  { id: "hl", name: "Hyperliquid", logo: "/coins/venues/hyperliquid.png" },
+  { id: "dydx", name: "dYdX", logo: "/coins/venues/dydx.svg" },
+  { id: "lighter", name: "Lighter", logo: "/coins/venues/lighter.png" },
 ];
 
 /** Строк на странице доски (сервер кладёт столько же в общую выгрузку). */
@@ -110,9 +112,6 @@ export function boardTotal(counts: Record<string, unknown> | undefined, ex: stri
 export function pageCount(total: number, size = FUND_PAGE): number {
   return Math.max(1, Math.ceil(Math.max(0, total) / size));
 }
-
-/** Платит ли длинная сторона: плюс — лонги шортам, минус — наоборот. */
-export const longsPay = (f: FundRow): boolean => f.rate > 0;
 
 /** Часов между выплатами: 1 — каждый час, 8 — раз в восемь. */
 export const everyHours = (per: number): number => Math.max(1, Math.round(24 / (per || 1)));

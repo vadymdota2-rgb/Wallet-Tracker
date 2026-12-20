@@ -28,7 +28,7 @@ BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", 
 # Биржи и сервисы, которых в разделе нет (условия запрещают показывать их
 # данные или не проверены) — ни в коде сервера, ни в коде экрана.
 BANNED_SOURCES = re.compile(r"(?i)\b(binance|bybit|okx|coinbase|coingecko|deribit|orderly|aster|asterdex|bitget|bingx|"
-                            r"kucoin|mexc|gate|gateio|kraken|htx|hbdm|woo|woox|backpack|delta|bitmex|bitfinex)\b")
+                            r"kucoin|mexc|gate|gateio|kraken|htx|hbdm|woo|woox|backpack|delta|bitmex|bitfinex|paradex)\b")
 CLIENT = ["src/lib/fund.ts", "src/screens/FundingScreen.tsx"]
 CLIENT_BANNED = [r"innerHTML", r"outerHTML", r"dangerouslySetInnerHTML", r"insertAdjacentHTML", r"document\.write",
                  r"\beval\s*\(", r"new\s+Function\b", r"\bfetch\s*\(", r"XMLHttpRequest", r"WebSocket", r"\bimport\s*\(",
@@ -91,21 +91,21 @@ class ServerPolicyTest(unittest.TestCase):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"(?i)[a-z][a-z0-9+.-]*://", n.value)]
         self.assertFalse([n for n in ast.walk(server_tree()) if isinstance(n, ast.JoinedStr)
                           and any("://" in str(getattr(v, "value", "")) for v in n.values)], "адрес с подстановкой")
-        self.assertEqual(sorted(urls), sorted([wf.DYDX_URL, wf.PARADEX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL]))
+        self.assertEqual(sorted(urls), sorted([wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL]))
         for u in urls:
             self.assertTrue(wf._allowed(u), u)
             self.assertRegex(u, r"^https://[a-z.]+/")
-        self.assertEqual(set(wf.HOSTS), {"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai"})
+        self.assertEqual(set(wf.HOSTS), {"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})
 
     def test_only_decentralized_venues_in_code(self):
-        # Правило владельца 19.12.2026. Имена исключённых бирж — только в
-        # пояснениях (почему их нет), не в коде.
+        # Правило владельца 19.12.2026 (и решение 20.12.2026: без Paradex).
+        # Имена исключённых бирж — только в пояснениях (почему их нет), не в коде.
         tree = server_tree()
         skip = docstrings(tree)
         bad = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
                and id(n) not in skip and BANNED_SOURCES.search(n.value)]
         self.assertEqual(bad, [])
-        self.assertEqual(wf.VENUES, ("hl", "dydx", "paradex", "lighter"))
+        self.assertEqual(wf.VENUES, ("hl", "dydx", "lighter"))
         for path in CLIENT:
             with open(os.path.join(ROOT, path), encoding="utf-8") as f:
                 self.assertIsNone(BANNED_SOURCES.search(strip_comments(f.read())), path)
@@ -156,7 +156,8 @@ class ServerPolicyTest(unittest.TestCase):
 
     def test_rights_are_written_down(self):
         doc = ast.get_docstring(server_tree()) or ""
-        for must in ("Права", "правило владельца 19.12.2026", "Orderly", "CoinGecko", "dYdX", "Lighter", "Paradex"):
+        for must in ("Права", "правило владельца 19.12.2026", "Orderly", "CoinGecko", "dYdX", "Lighter", "Paradex",
+                     "решение владельца 20.12.2026", "значки бирж"):
             self.assertIn(must.lower(), doc.lower(), must)
 
 
@@ -199,6 +200,11 @@ class ClientPolicyTest(unittest.TestCase):
             app = f.read()
         self.assertIn("if t >= cut}", srv)
         self.assertIn("if (late >= PAY_OLD) return null;", app)
+        # Общая выгрузка не подставляет прошлую сборку в обход срока годности.
+        with open(os.path.join(ROOT, "whale_api.py"), encoding="utf-8") as f:
+            api = f.read()
+        self.assertIn('funding = take("funding", lambda: load_funding(hl), {}, True)', api)
+        self.assertNotIn('was.get("fund")', api)
 
 
 if __name__ == "__main__":

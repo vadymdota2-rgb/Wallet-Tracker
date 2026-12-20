@@ -16,8 +16,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # строка оставлена, чтобы «не знаем» читалось прямо.
 EQUIV: set[str] = {"время выплаты неизвестно — нет отсчёта"}
 TS = [
-    ('  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n];',
-     '  { id: "lighter", name: "Lighter", logo: "/cglogo/markets/images/22097/small/lighter.jpg" },\n  { id: "okx", name: "OKX", logo: "" },\n];',
+    ('  { id: "lighter", name: "Lighter", logo: "/coins/venues/lighter.png" },\n];',
+     '  { id: "lighter", name: "Lighter", logo: "/coins/venues/lighter.png" },\n  { id: "okx", name: "OKX", logo: "" },\n];',
      "приложение: только децентрализованные биржи"),
     ("const SYM = /^[A-Z0-9]{1,20}$/;", "const SYM = /^.{1,40}$/;", "приложение: тикер — латиница и цифры"),
     ("!known(ex)", 'typeof ex !== "string"', "чужая биржа — нет строки"),
@@ -45,12 +45,16 @@ TS = [
     ("const step = everyHours(per) * 3600;", "const step = 3600;", "следующая — по шагу биржи"),
 ]
 PY = [
-    # Правило владельца 19.12.2026: только децентрализованные биржи.
-    ('VENUES = ("hl", "dydx", "paradex", "lighter")', 'VENUES = ("hl", "dydx", "paradex", "lighter", "okx")', "только DEX: биржи"),
-    ('HOSTS = frozenset({"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai"})',
-     'HOSTS = frozenset({"indexer.dydx.trade", "api.prod.paradex.trade", "mainnet.zklighter.elliot.ai", "api.orderly.org"})',
+    # Правило владельца 19.12.2026: только децентрализованные биржи; решение
+    # владельца 20.12.2026: без Paradex (их условия запрещают).
+    ('VENUES = ("hl", "dydx", "lighter")', 'VENUES = ("hl", "dydx", "lighter", "okx")', "только DEX: биржи"),
+    ('VENUES = ("hl", "dydx", "lighter")', 'VENUES = ("hl", "dydx", "paradex", "lighter")', "без Paradex: биржи"),
+    ('HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
+     'HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.orderly.org"})',
      "только DEX: адреса"),
-    ('&asset_kind=PERP"', '"', "Paradex: только бессрочные (без 10 МБ опционов)"),
+    ('HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai"})',
+     'HOSTS = frozenset({"indexer.dydx.trade", "mainnet.zklighter.elliot.ai", "api.prod.paradex.trade"})',
+     "без Paradex: адреса"),
     # Сеть.
     ("    return u.scheme in SCHEMES and u.hostname in HOSTS and not u.username and not u.password",
      "    return u.scheme in SCHEMES and u.hostname in HOSTS", "адрес без логина и пароля"),
@@ -74,7 +78,7 @@ PY = [
     ('    return s if SYM.fullmatch(s) else ""', "    return s", "сервер: тикер — латиница и цифры"),
     ('s = "BTC" if s == "XBT" else s', "s = s", "XBT — это BTC"),
     ('(mul != "K" or raw.startswith("k"))', "True", "K в начале — только у kPEPE"),
-    ("now - 60 <= n <= now + 2 * 86400", "n > 0", "следующая выплата правдоподобна"),
+    ("    return (now // HOUR + 1) * HOUR", "    return (now // HOUR) * HOUR", "следующая выплата — начало следующего часа"),
     # Строка доски.
     ("0 < abs(rate) <= MAX_RATE", "abs(rate) <= MAX_RATE", "нулевая ставка — не перекос"),
     ("0 < abs(rate) <= MAX_RATE", "0 < abs(rate)", "ставка больше MAX_RATE — сбой"),
@@ -87,9 +91,10 @@ PY = [
     ('_num(m.get("openInterest")) * px,', '_num(m.get("openInterest")),', "dYdX: интерес — монеты × цена"),
     ("        if len(out) >= ROWS_MAX:\n            break\n        if not isinstance(m, dict)", "        if not isinstance(m, dict)",
      "строк биржи — не больше ROWS_MAX"),
-    ("per = 1440.0 / step if math.isfinite(step) and step > 0 else 3.0", "per = 3.0", "Paradex: шаг выплат из ответа"),
-    ("per = 1440.0 / step if math.isfinite(step) and step > 0 else 3.0", "per = 1440.0 / step if math.isfinite(step) and step > 0 else 24.0",
-     "Paradex: без шага — раз в восемь часов"),
+    ("        if len(out) >= ROWS_MAX:\n            break\n        if not isinstance(r, dict)", "        if not isinstance(r, dict)",
+     "Lighter: строк — не больше ROWS_MAX"),
+    ("        if len(out) >= ROWS_MAX:\n            break\n        x = row(sym(coin)", "        x = row(sym(coin)",
+     "Hyperliquid: строк — не больше ROWS_MAX"),
     ('r.get("exchange") != "lighter"', 'r.get("exchange") is None', "Lighter: чужие биржи их списка — мимо"),
     ('_num(r.get("rate")) / 8', '_num(r.get("rate"))', "Lighter: ставка списка — за восемь часов"),
     ('m.get("market_type") == "perp" and ', "", "Lighter: только бессрочные"),
@@ -109,6 +114,7 @@ PY = [
     ("part = rows[max(0, off):max(0, off) + lim]", "part = rows[off:off + lim]", "смещение не отрицательное"),
     ('re.fullmatch(r"-?[0-9]{1,9}", v)', 're.fullmatch(r"-?[0-9]+", v)', "число запроса — не длиннее 9 знаков"),
     ("        return len(_st.got)", "        return len(_st.got) + 1", "сколько бирж ответило"),
+    ('            if r["sym"] not in seen:\n', '            if True:\n', "одна монета — одна строка"),
     # Правило владельца (CLAUDE.md): не показывать того, чего не знаешь —
     # биржа молчит дольше STALE, её доски нет.
     ("for ex, (t, rows) in _st.got.items() if t >= cut}", "for ex, (t, rows) in _st.got.items()}", "старая доска пропадает"),
@@ -121,6 +127,9 @@ API = [
     ('"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ?",',
      '"WHERE hour_ts=(SELECT MAX(hour_ts) FROM hl_funding_rate) AND hour_ts >= ? - 86400",',
      "Hyperliquid: бот замолчал — доски нет"),
+    ('funding = take("funding", lambda: load_funding(hl), {}, True)',
+     'funding = take("funding", lambda: load_funding(hl), was.get("fund") or funding)',
+     "выгрузка: при сбое — не прошлая сборка"),
 ]
 
 
@@ -155,7 +164,8 @@ if __name__ == "__main__":
     a2 = run(f"{ROOT}/wt_fund.py", [sys.executable, "-m", "unittest", "tests.test_fund_api", "tests.test_fund_security",
                                     "tests.test_fund_policy"], PY)
     # Подключение в whale_api: Hyperliquid из базы бота — со сроком годности.
-    a3 = run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_fund_api.ServerWiringTest"], API)
+    a3 = run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_fund_api.ServerWiringTest",
+             "tests.test_fund_policy"], API)
     alive = a1 + a2 + a3
     total = len(TS) + len(PY) + len(API) - len(EQUIV)
     print(f"ИТОГ: убито {total - len(alive)} из {total}; выжили: {alive}")

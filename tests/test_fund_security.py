@@ -1,6 +1,6 @@
 """Атаки на модуль перекосов фандинга (wt_fund.py): npm test.
 
-Модель угрозы — как у халвинга и страха и жадности: биржа (dYdX, Paradex,
+Модель угрозы — как у халвинга и страха и жадности: биржа (dYdX,
 Lighter) взломана или ответ подменён. Она не должна: увести сервер на чужой
 или внутренний адрес (SSRF), уронить разбор или сжечь процессор хитрым
 JSON, держать поток дольше бюджета, подделать журнал, протащить свой текст
@@ -24,7 +24,8 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import wt_fund as wf  # noqa: E402 — модуль лежит в корне репозитория
+import whale_api as api  # noqa: E402 — модули лежат в корне репозитория
+import wt_fund as wf  # noqa: E402
 
 NOW = 1_797_705_282
 
@@ -90,17 +91,18 @@ class NetworkTest(unittest.TestCase):
         wf._dl.at = 0.0
 
     def local(self):
-        """Пустить модуль на локальный злой сервер (в бою — только https и три адреса)."""
+        """Пустить модуль на локальный злой сервер (в бою — только https и два адреса)."""
         return mock.patch.multiple(wf, HOSTS=frozenset({"127.0.0.1"}), SCHEMES=frozenset({"http"}))
 
     def test_only_https_to_known_hosts(self):
-        for url in (wf.DYDX_URL, wf.PARADEX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL):
+        for url in (wf.DYDX_URL, wf.LIGHTER_RATES_URL, wf.LIGHTER_BOOKS_URL):
             self.assertTrue(wf._allowed(url), url)
         for url in ("http://indexer.dydx.trade/v4/perpetualMarkets", "https://169.254.169.254/latest/meta-data/",
                     "https://127.0.0.1/", "https://localhost/", "https://[::1]/", "https://dydx.trade/",
                     "https://indexer.dydx.trade.evil.com/", "https://evil.com/indexer.dydx.trade",
-                    "https://evil.com#@indexer.dydx.trade", "https://user@api.prod.paradex.trade/",
-                    "https://user:pw@mainnet.zklighter.elliot.ai/", "file:///etc/passwd", "ftp://api.prod.paradex.trade/",
+                    "https://evil.com#@indexer.dydx.trade", "https://user@indexer.dydx.trade/",
+                    "https://user:pw@mainnet.zklighter.elliot.ai/", "file:///etc/passwd", "ftp://indexer.dydx.trade/",
+                    "https://api.prod.paradex.trade/v1/markets/summary?market=ALL",
                     "https://fapi.binance.com/fapi/v1/premiumIndex", "https://www.okx.com/api/v5/public/funding-rate",
                     "https://api.coingecko.com/api/v3/derivatives", "https://api.orderly.org/v1/public/futures",
                     "https://fapi.asterdex.com/fapi/v1/premiumIndex", "https://[", "", "indexer.dydx.trade/v4"):
@@ -193,8 +195,8 @@ class NetworkTest(unittest.TestCase):
         logs = []
         with mock.patch.object(wf._opener, "open", lambda req, timeout=0: Resp(b"x" * 5000)), \
                 mock.patch.object(wf, "_log", logs.append):
-            self.assertIsNone(wf._fetch(wf.PARADEX_URL, 4096))
-        self.assertEqual(logs, ["api.prod.paradex.trade: ответ больше 4096 байт"])
+            self.assertIsNone(wf._fetch(wf.LIGHTER_RATES_URL, 4096))
+        self.assertEqual(logs, ["mainnet.zklighter.elliot.ai: ответ больше 4096 байт"])
         clock = iter([0.0, 0.0, 100.0])
         logs = []
         with mock.patch.object(wf._opener, "open", lambda req, timeout=0: Resp(b"x" * 10)), \
@@ -218,9 +220,9 @@ class NetworkTest(unittest.TestCase):
         self.assertLessEqual(len(line), len("fund: ") + wf.LOG_MAX + 1)
 
     def test_limits_fit_the_real_answers(self):
-        # Настоящие ответы (19.12.2026): dYdX 0,17 МБ, Paradex 0,04 МБ, ставки
-        # Lighter 0,05 МБ, рынки Lighter 0,44 МБ — предел с запасом, но не безразмерный.
-        for got, real in ((wf.DYDX_MAX, 0.17), (wf.PARADEX_MAX, 0.04), (wf.LIGHTER_RATES_MAX, 0.05),
+        # Настоящие ответы (19.12.2026): dYdX 0,17 МБ, ставки Lighter 0,05 МБ,
+        # рынки Lighter 0,44 МБ — предел с запасом, но не безразмерный.
+        for got, real in ((wf.DYDX_MAX, 0.17), (wf.LIGHTER_RATES_MAX, 0.05),
                           (wf.LIGHTER_BOOKS_MAX, 0.44)):
             self.assertGreaterEqual(got, real * 4 * (1 << 20))
             self.assertLessEqual(got, 16 << 20)
@@ -321,9 +323,11 @@ class ParseAttackTest(unittest.TestCase):
                                                             "nextFundingRate": "0.0001", "openInterest": "1e9",
                                                             "volume24H": "1e9"}}
         self.assertEqual(wf.parse_dydx({"markets": markets}, NOW), [])
-        got = wf.parse_paradex({"results": [{"symbol": "ETH-USD-PERP", "mark_price": "1", "funding_rate": "0.0001",
-                                             "open_interest": "1e9", "volume_24h": "1e9",
-                                             "funding_interval_minutes": 480, "note": "<script>"}]}, NOW)
+        rates = {"funding_rates": [{"market_id": 1, "exchange": "lighter", "symbol": "ETH", "rate": 0.0008,
+                                    "note": "<script>"}]}
+        books = {"order_book_details": [{"market_id": 1, "symbol": "ETH", "market_type": "perp", "mark_price": "1",
+                                         "open_interest": 1e9, "daily_quote_token_volume": 1e9, "x": "<b>"}]}
+        got = wf.parse_lighter(rates, books, NOW)
         self.assertEqual(set(got[0]), set(wf.Row.__annotations__))
         self.assertTrue(all(isinstance(v, (int, float)) for k, v in got[0].items() if k not in ("sym", "ex")))
 
@@ -343,6 +347,43 @@ class ParseAttackTest(unittest.TestCase):
         for v, want in (("5", 5), ("-3", -3), ("0", 0), ("1" * 9, 111111111), ("1" * 10, 7), ("+5", 7), ("1e3", 7),
                         ("٥", 7), (" 5", 7), ("", 7), (None, 7), (5, 7)):
             self.assertEqual(wf._int(v, 7), want, v)
+
+
+
+class AccessTest(unittest.TestCase):
+    """Без Премиума — ни одной строки: ни листанием, ни в общей выгрузке."""
+
+    def setUp(self):
+        wf._st = wf._State()
+        wf._st.got["dydx"] = (time.monotonic(), [{"sym": "BTC", "ex": "dydx", "rate": 0.01, "day": 0.24, "per": 24.0,
+                                                  "oi": 1e7, "vol": 1e7, "next": 0}])
+        wf.boards([])
+
+    def get(self, path, premium):
+        h = api.Handler.__new__(api.Handler)
+        h.rfile = io.BytesIO(f"GET {path} HTTP/1.1\r\nHost: x\r\nX-Api-Key: k\r\nX-Telegram-Init-Data: s\r\n\r\n".encode())
+        h.wfile = io.BytesIO()
+        h.client_address, h.request, h.close_connection = ("127.0.0.1", 1), None, True
+        h.server = mock.Mock()
+        with mock.patch.object(api, "API_KEY", "k"), mock.patch.object(api.Handler, "_user", lambda _s, _q: "7"), \
+                mock.patch.object(api, "chat_premium", lambda _c: premium), \
+                mock.patch.object(api.sys, "stderr", io.StringIO()), mock.patch("sys.stdout", io.StringIO()):
+            h.handle_one_request()
+        head, _, raw = h.wfile.getvalue().partition(b"\r\n\r\n")
+        return int(head.split()[1]), raw
+
+    def test_paging_needs_premium(self):
+        code, raw = self.get("/api/fund?ex=dydx&offset=0&limit=5", premium=False)
+        self.assertEqual(code, 403)
+        self.assertNotIn(b"BTC", raw)
+        self.assertEqual(self.get("/api/fund?ex=dydx&offset=0&limit=5", premium=True)[0], 200)
+
+    def test_summary_without_premium_has_no_boards(self):
+        boot = {"ok": True, "me": {"plan": "free"}, "fund": {"dydx": wf.full()["dydx"]}, "fundN": {"dydx": 1}}
+        free = api.for_plan(boot, api.plan_of(boot))
+        self.assertNotIn("fund", free)
+        self.assertNotIn("fundN", free)
+        self.assertNotIn("fund", api.PLAN_OPEN_KEYS)
 
 
 if __name__ == "__main__":
