@@ -668,6 +668,8 @@
 .pager button:active:not(:disabled) { background: rgb(127 216 255 / 0.14); }
 /* Край списка виден по кнопке, а не по тому, что нажатие ничего не делает. */
 .pager button:disabled { opacity: 0.32; color: var(--dim-2); }
+/* Справа налево «назад» стоит справа — стрелка смотрит туда же (фандинг). */
+[dir="rtl"] .fund-pager button { transform: scaleX(-1); }
 
 /* Строка NetFlow -------------------------------------------------------- */
 .nf {

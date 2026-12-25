@@ -29986,5 +29986,41 @@
     "ja": "{q}はどの取引所にもありません",
     "ko": "{q}은(는) 어느 거래소에도 없습니다",
     "zh": "这些交易所都没有{q}"
+  },
+  "fund_page_prev": {
+    "ru": "Предыдущая страница",
+    "en": "Previous page",
+    "uk": "Попередня сторінка",
+    "de": "Vorherige Seite",
+    "es": "Página anterior",
+    "fr": "Page précédente",
+    "pt": "Página anterior",
+    "pl": "Poprzednia strona",
+    "tr": "Önceki sayfa",
+    "id": "Halaman sebelumnya",
+    "vi": "Trang trước",
+    "hi": "पिछला पेज",
+    "ar": "الصفحة السابقة",
+    "ja": "前のページ",
+    "ko": "이전 페이지",
+    "zh": "上一页"
+  },
+  "fund_page_next": {
+    "ru": "Следующая страница",
+    "en": "Next page",
+    "uk": "Наступна сторінка",
+    "de": "Nächste Seite",
+    "es": "Página siguiente",
+    "fr": "Page suivante",
+    "pt": "Próxima página",
+    "pl": "Następna strona",
+    "tr": "Sonraki sayfa",
+    "id": "Halaman berikutnya",
+    "vi": "Trang sau",
+    "hi": "अगला पेज",
+    "ar": "الصفحة التالية",
+    "ja": "次のページ",
+    "ko": "다음 페이지",
+    "zh": "下一页"
   }
 }

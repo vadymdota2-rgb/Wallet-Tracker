@@ -888,6 +888,8 @@ export const uk: Dict = {
   fund_loading: "Дані завантажуються, відкрийте за кілька секунд.",
   fund_longs_pay: "лонги платять",
   fund_oi: "ОІ",
+  fund_page_next: "Наступна сторінка",
+  fund_page_prev: "Попередня сторінка",
   fund_shorts_pay: "шорти платять",
   fund_src: "Ставки — відкриті дані децентралізованих бірж: Hyperliquid, dYdX, Lighter.",
   fund_title: "Екстремальні ставки",

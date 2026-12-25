@@ -888,6 +888,8 @@ export const ko: Dict = {
   fund_loading: "데이터를 불러오는 중입니다. 잠시 후 다시 열어주세요.",
   fund_longs_pay: "롱이 지불",
   fund_oi: "미결제",
+  fund_page_next: "다음 페이지",
+  fund_page_prev: "이전 페이지",
   fund_shorts_pay: "숏이 지불",
   fund_src: "펀딩비는 탈중앙화 거래소의 공개 데이터입니다: Hyperliquid, dYdX, Lighter.",
   fund_title: "극단적인 펀딩비",

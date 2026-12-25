@@ -888,6 +888,8 @@ export const id: Dict = {
   fund_loading: "Memuat data, buka lagi beberapa detik.",
   fund_longs_pay: "long membayar",
   fund_oi: "OI",
+  fund_page_next: "Halaman berikutnya",
+  fund_page_prev: "Halaman sebelumnya",
   fund_shorts_pay: "short membayar",
   fund_src: "Tarif adalah data terbuka bursa terdesentralisasi: Hyperliquid, dYdX, Lighter.",
   fund_title: "Tarif ekstrem",

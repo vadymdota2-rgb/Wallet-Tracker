@@ -25,8 +25,8 @@ import { Card, Chips, Empty, Row, SectionTitle, Skeleton, VenueReel } from "../c
 import { fetchFund, fetchFundFind } from "../lib/api";
 import { syncNow } from "../lib/sync";
 import {
-  FUND_PAGE, FUND_VENUES, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFind,
-  validPage, validRows, venueName, type FundFind, type FundRow,
+  FUND_PAGE, FUND_VENUES, RATE_TINY, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount,
+  rateDigits, validFind, validPage, validRows, venueName, type FundFind, type FundRow,
 } from "../lib/fund";
 import { Frame } from "./Screen";
 
@@ -58,8 +58,18 @@ function everyLabel(lang: LangCode, per: number): string {
     : t(lang, "fund_every", { h: String(hours) });
 }
 
-/** Ставка за выплату: у часовых она сотые доли процента, у восьмичасовых — целые. */
-const payRate = (v: number) => pct(Math.abs(v), Math.abs(v) < 0.1 ? 4 : 2, false);
+/**
+ * Ставка в %: две значащие цифры (rateDigits) — ненулевая ставка не
+ * выглядит нулём; меньше RATE_TINY — «<0,000001%». sign — со знаком
+ * (суточная справа), без — по модулю (сторону подписывают слова).
+ */
+function rateText(v: number, sign: boolean): string {
+  if (Math.abs(v) < RATE_TINY) return `${sign ? (v > 0 ? "+" : "−") : ""}<${pct(RATE_TINY, 6, false)}`;
+  return sign ? pct(v, rateDigits(v)) : pct(Math.abs(v), rateDigits(v), false);
+}
+
+/** Ставка за выплату — по модулю: сторону («лонги платят») пишут слова рядом. */
+const payRate = (v: number) => rateText(v, false);
 
 /**
  * Сколько осталось до выплаты. До часа — минуты с секундами, дальше часы с
@@ -357,12 +367,14 @@ function FundBody() {
       {rows.length ? <FundLines rows={rows} amount={amount} /> : null}
 
       {pages > 1 ? (
-        <nav className="pager" aria-label={t(lang, "fund_title")}>
+        /* Свои подписи для читалки экрана: «← Назад» у кнопки страницы
+           совпадало с кнопкой выхода с экрана (ревизия 25.12.2026). */
+        <nav className="pager fund-pager" aria-label={t(lang, "fund_title")}>
           <button type="button" disabled={at <= 1 || busy} onClick={() => go(at - 1)}
-                  aria-label={t(lang, "back_button")}>←</button>
+                  aria-label={t(lang, "fund_page_prev")}>←</button>
           <span>{num(at)} / {num(pages)}</span>
           <button type="button" disabled={at >= pages || busy} onClick={() => go(at + 1)}
-                  aria-label={t(lang, "ui_show_more")}>→</button>
+                  aria-label={t(lang, "fund_page_next")}>→</button>
         </nav>
       ) : null}
       </>}
@@ -441,7 +453,7 @@ function FundLines({ rows, amount }: { rows: FundRow[]; amount: number }) {
             {f.next ? <FundCountdown at={f.next} per={f.per} /> : null}
           </span>
         }
-        value={pct(f.day, 2)}
+        value={rateText(f.day, true)}
         tone={f.day >= 0 ? "up" : "dn"}
         valueSub={t(lang, "fund_daily")}
         onClick={() => open("coin", f.sym)}

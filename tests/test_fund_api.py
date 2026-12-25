@@ -319,8 +319,12 @@ class PullTest(unittest.TestCase):
             with mock.patch.dict(wf._PULL, {"dydx": lambda: 1 / 0}):
                 self.assertFalse(wf.pull("dydx"))
         self.assertEqual(wf._st.got["dydx"][1], rows)
-        self.assertEqual(logs, ["dydx: пусто, оставляем прошлый ответ", "dydx: ZeroDivisionError",
-                                "dydx: пусто, оставляем прошлый ответ"])
+        self.assertEqual(logs, ["dydx: нет свежих ставок; прошлая доска остаётся (до часа)", "dydx: ZeroDivisionError",
+                                "dydx: нет свежих ставок; прошлая доска остаётся (до часа)"])
+        logs.clear()
+        with mock.patch.object(wf, "_log", logs.append), mock.patch.dict(wf._PULL, {"lighter": list}):
+            self.assertFalse(wf.pull("lighter"))
+        self.assertEqual(logs, ["lighter: нет свежих ставок; доски нет"])  # прошлой и не было
         self.assertFalse(wf.pull("okx"))
         self.assertEqual(wf._dl.at, 0.0)
 

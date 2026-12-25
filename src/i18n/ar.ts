@@ -888,6 +888,8 @@ export const ar: Dict = {
   fund_loading: "يتم تحميل البيانات، افتح بعد ثوانٍ.",
   fund_longs_pay: "الشراء يدفع",
   fund_oi: "OI",
+  fund_page_next: "الصفحة التالية",
+  fund_page_prev: "الصفحة السابقة",
   fund_shorts_pay: "البيع يدفع",
   fund_src: "المعدلات بيانات مفتوحة من منصات لامركزية: Hyperliquid وdYdX وLighter.",
   fund_title: "معدلات متطرفة",

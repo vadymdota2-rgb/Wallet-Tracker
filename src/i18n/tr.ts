@@ -888,6 +888,8 @@ export const tr: Dict = {
   fund_loading: "Veriler yükleniyor, birkaç saniye sonra aç.",
   fund_longs_pay: "longlar ödüyor",
   fund_oi: "OI",
+  fund_page_next: "Sonraki sayfa",
+  fund_page_prev: "Önceki sayfa",
   fund_shorts_pay: "shortlar ödüyor",
   fund_src: "Oranlar merkeziyetsiz borsaların açık verileridir: Hyperliquid, dYdX, Lighter.",
   fund_title: "Uç oranlar",

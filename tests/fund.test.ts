@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFind, validFundRow,
+  FUND_PAGE, FUND_VENUES, PAY_NOW, PAY_OLD, RATE_TINY, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, rateDigits, validFind, validFundRow,
   validPage, validRows, venueName, type FundRow,
 } from "../src/lib/fund.ts";
 
@@ -127,4 +127,17 @@ test("поиск монеты: запрос — тикер, ответ пров�
     { ok: true, rows: [] }]) assert.equal(validFind(bad), null, JSON.stringify(bad));
   const many = Array.from({ length: 80 }, (_, i) => ({ ...ROW, sym: `C${i}` }));
   assert.equal(validFind({ ok: true, q: "C", rows: many })?.rows.length, 50);
+});
+
+test("точность ставки: две значащие цифры — ненулевая ставка не выглядит нулём (ревизия 25.12.2026)", () => {
+  // Вживую: 0,0030 % в сутки при двух знаках — «+0,00%», 0,000014 % за выплату — «0,0000%».
+  assert.deepEqual([5, 1.08, 0.35, 0.1].map(rateDigits), [2, 2, 2, 2]);
+  assert.deepEqual([0.0115, 0.003, 0.00034, 0.000014, 0.0000011].map(rateDigits), [3, 4, 5, 6, 6]);
+  assert.deepEqual([-0.003, 0, Number.NaN].map(rateDigits), [4, 2, 2]);
+  for (const v of [0.003, -0.0048, 0.000014, 0.00034, 0.0115]) {
+    const d = rateDigits(v);
+    assert.notEqual(Number(Math.abs(v).toFixed(d)), 0, String(v));  // не ноль
+    assert.ok(d <= 6);
+  }
+  assert.equal(RATE_TINY, 1e-6);
 });

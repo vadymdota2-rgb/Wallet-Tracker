@@ -477,3 +477,35 @@ test("16 языков: ни ключей вместо текста, ни нез�
     await ctx.close();
   }
 });
+
+// Третья ревизия (25.12.2026).
+
+test("маленькая ставка — не «+0,00%»: две значащие цифры; совсем крошечная — «<0,000001%»", async () => {
+  const h = FX.fund["hl"]![0]!;
+  const { ctx, page, errors } = await open({ fund: { hl: [
+    { ...h, sym: "MINA", rate: -0.00012674, day: -0.00012674 * 24 },  // вживую: −0,0030 % в сутки
+    { ...h, sym: "CFX", rate: 0.00001447, day: 0.00001447 * 24 },     // 0,000014 % за выплату
+    { ...h, sym: "DUST", rate: 1e-8, day: 24e-8 },
+  ] } });
+  const value = async (sym: string) => sp(await page.locator(".fund-rows > *", { hasText: sym }).locator(".row-val b").innerText());
+  const pay = async (sym: string) => sp(await page.locator(".fund-rows > *", { hasText: sym }).locator(".fund-sub i").nth(1).innerText());
+  assert.match(await value("MINA"), /^[-−]0,0030%$/);
+  assert.equal(await value("CFX"), "+0,00035%");
+  assert.match(await pay("CFX"), /^0,000014% /);
+  assert.equal(await value("DUST"), "+<0,000001%");
+  assert.match(await pay("DUST"), /^<0,000001% /);
+  assert.ok(!(await page.locator(".fund-rows").innerText()).includes("0,00%"));
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("кнопки страниц: свои подписи (не «Назад», как у выхода с экрана); справа налево стрелки зеркальны", async () => {
+  const { ctx, page } = await open({ fund: { dydx: DYDX.slice(0, 20) }, fundN: { dydx: 45 } });
+  const labels = await page.locator(".fund-pager button").evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")));
+  assert.deepEqual(labels, [tr("fund_page_prev"), tr("fund_page_next")]);
+  await ctx.close();
+  const ar = await open({ lang: "ar", fund: { dydx: DYDX.slice(0, 20) }, fundN: { dydx: 45 } });
+  const tf = await ar.page.locator(".fund-pager button").first().evaluate((b) => getComputedStyle(b).transform);
+  assert.match(tf, /^matrix\(-1, 0, 0, 1/);
+  await ar.ctx.close();
+});

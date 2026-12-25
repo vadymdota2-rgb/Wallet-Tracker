@@ -888,6 +888,8 @@ export const hi: Dict = {
   fund_loading: "डेटा लोड हो रहा है, कुछ सेकंड बाद खोलें।",
   fund_longs_pay: "लॉन्ग भुगतान कर रहे",
   fund_oi: "OI",
+  fund_page_next: "अगला पेज",
+  fund_page_prev: "पिछला पेज",
   fund_shorts_pay: "शॉर्ट भुगतान कर रहे",
   fund_src: "दरें विकेंद्रीकृत एक्सचेंजों का खुला डेटा हैं: Hyperliquid, dYdX, Lighter.",
   fund_title: "चरम दरें",

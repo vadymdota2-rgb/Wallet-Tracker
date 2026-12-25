@@ -887,6 +887,8 @@ export const en = {
   fund_loading: "Loading data, open in a few seconds.",
   fund_longs_pay: "longs pay",
   fund_oi: "OI",
+  fund_page_next: "Next page",
+  fund_page_prev: "Previous page",
   fund_shorts_pay: "shorts pay",
   fund_src: "Rates are open data from decentralized exchanges: Hyperliquid, dYdX, Lighter.",
   fund_title: "Extreme rates",

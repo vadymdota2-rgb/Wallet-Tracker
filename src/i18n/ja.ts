@@ -888,6 +888,8 @@ export const ja: Dict = {
   fund_loading: "データを読み込み中です。数秒後に開いてください。",
   fund_longs_pay: "ロングが支払い",
   fund_oi: "建玉",
+  fund_page_next: "次のページ",
+  fund_page_prev: "前のページ",
   fund_shorts_pay: "ショートが支払い",
   fund_src: "レートは分散型取引所のオープンデータです：Hyperliquid、dYdX、Lighter。",
   fund_title: "極端なレート",

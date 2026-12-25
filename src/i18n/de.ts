@@ -888,6 +888,8 @@ export const de: Dict = {
   fund_loading: "Daten werden geladen, in ein paar Sekunden öffnen.",
   fund_longs_pay: "Longs zahlen",
   fund_oi: "OI",
+  fund_page_next: "Nächste Seite",
+  fund_page_prev: "Vorherige Seite",
   fund_shorts_pay: "Shorts zahlen",
   fund_src: "Raten sind offene Daten dezentraler Börsen: Hyperliquid, dYdX, Lighter.",
   fund_title: "Extreme Raten",

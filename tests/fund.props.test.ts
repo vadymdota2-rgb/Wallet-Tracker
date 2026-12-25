@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  FUND_VENUES, PAY_NOW, PAY_OLD, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, validFundRow, validPage, validRows,
+  FUND_VENUES, PAY_NOW, PAY_OLD, RATE_TINY, boardTotal, cleanQuery, dayAmount, everyHours, leftParts, pageCount, payAmount, rateDigits, validFundRow, validPage, validRows,
 } from "../src/lib/fund.ts";
 
 const SEED = 0xf0_4d;
@@ -135,5 +135,17 @@ test("запрос поиска: всегда тикер (латиница и ц
     const q = cleanQuery(s);
     assert.match(q, /^[A-Z0-9]{0,20}$/, `случай ${i}: ${JSON.stringify(s)}`);
     assert.equal(cleanQuery(q), q, `случай ${i}`);
+  }
+});
+
+test("точность ставки: от RATE_TINY до 5 % — не ноль, две значащие цифры, 2–6 знаков", () => {
+  const r = rng(SEED + 5);
+  for (let i = 0; i < CASES; i++) {
+    const v = (r() < 0.5 ? -1 : 1) * 10 ** (Math.log10(RATE_TINY) + r() * (Math.log10(5) - Math.log10(RATE_TINY)));
+    const d = rateDigits(v);
+    assert.ok(Number.isInteger(d) && d >= 2 && d <= 6, `случай ${i}: ${v} → ${d}`);
+    const shown = Number(Math.abs(v).toFixed(d));
+    assert.ok(shown > 0, `случай ${i}: ${v} при ${d} знаках — ноль`);
+    if (Math.abs(v) < 0.1) assert.ok(Math.abs(shown - Math.abs(v)) / Math.abs(v) <= 0.5, `случай ${i}`);  // не врёт вдвое
   }
 });

@@ -888,6 +888,8 @@ export const vi: Dict = {
   fund_loading: "Đang tải dữ liệu, mở lại sau vài giây.",
   fund_longs_pay: "long trả phí",
   fund_oi: "OI",
+  fund_page_next: "Trang sau",
+  fund_page_prev: "Trang trước",
   fund_shorts_pay: "short trả phí",
   fund_src: "Mức phí là dữ liệu mở của các sàn phi tập trung: Hyperliquid, dYdX, Lighter.",
   fund_title: "Mức phí cực đoan",

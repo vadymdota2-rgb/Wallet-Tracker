@@ -551,7 +551,11 @@ def pull(ex: str) -> bool:
     finally:
         _dl.at = 0.0
     if not rows:
-        _log(f"{ex}: пусто, оставляем прошлый ответ")
+        # Журнал — как есть: прошлой доски могло и не быть (первый круг после
+        # запуска), а «оставляем» тогда читалось как «доска есть».
+        with _lock:
+            had = ex in _st.got
+        _log(f"{ex}: нет свежих ставок; " + ("прошлая доска остаётся (до часа)" if had else "доски нет"))
         return False
     with _lock:
         _st.got[ex] = (time.monotonic(), rows)

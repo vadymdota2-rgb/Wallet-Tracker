@@ -137,6 +137,21 @@ export function pageCount(total: number, size = FUND_PAGE): number {
   return Math.max(1, Math.ceil(Math.max(0, total) / size));
 }
 
+/** Самая маленькая ставка, которую пишем числом, %; меньше — «<0,000001%». */
+export const RATE_TINY = 1e-6;
+
+/**
+ * Знаков после запятой у ставки в %: две значащие цифры, от 2 до 6.
+ * Ревизия 25.12.2026: при двух знаках ставка 0,0030 % в сутки выглядела
+ * «+0,00%», а 0,000014 % за выплату — «0,0000%»: ноль, которого нет (вживую
+ * — 8 и 2 строки из 387).
+ */
+export function rateDigits(v: number): number {
+  const a = Math.abs(v);
+  if (!(a > 0) || a >= 0.1) return 2;
+  return Math.min(6, 1 - Math.floor(Math.log10(a)));
+}
+
 /** Часов между выплатами: 1 — каждый час, 8 — раз в восемь. */
 export const everyHours = (per: number): number => Math.max(1, Math.round(24 / (per || 1)));
 

@@ -888,6 +888,8 @@ export const ru: Dict = {
   fund_loading: "Данные загружаются, откройте через несколько секунд.",
   fund_longs_pay: "лонги платят",
   fund_oi: "ОИ",
+  fund_page_next: "Следующая страница",
+  fund_page_prev: "Предыдущая страница",
   fund_shorts_pay: "шорты платят",
   fund_src: "Ставки — открытые данные децентрализованных бирж: Hyperliquid, dYdX, Lighter.",
   fund_title: "Экстремальные ставки",

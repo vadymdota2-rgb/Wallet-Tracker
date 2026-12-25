@@ -888,6 +888,8 @@ export const zh: Dict = {
   fund_loading: "正在加载数据，请稍后再打开。",
   fund_longs_pay: "多头支付",
   fund_oi: "持仓",
+  fund_page_next: "下一页",
+  fund_page_prev: "上一页",
   fund_shorts_pay: "空头支付",
   fund_src: "费率来自去中心化交易所的公开数据：Hyperliquid、dYdX、Lighter。",
   fund_title: "极端费率",
