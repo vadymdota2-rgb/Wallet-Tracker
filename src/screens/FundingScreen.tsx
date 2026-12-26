@@ -10,7 +10,7 @@
  * в README, раздел «Фандинг». Тело экрана — в предохранителе: упадёт оно,
  * исчезнет только список, а не всё приложение.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store/app";
 import { useLive } from "../store/live";
 import { t } from "../i18n/t";
@@ -271,8 +271,10 @@ function FundBody() {
   const amount = useApp((s) => s.fundAmount) * useApp((s) => s.fundLev);
 
   /* Строки от сервера проверяются (lib/fund.ts): сломанная строка не роняет
-     экран, чужая биржа не появляется. */
-  const have = FUND_VENUES.filter((v) => validRows(fund[v.id]).length > 0);
+     экран, чужая биржа не появляется. Один раз на выгрузку, а не на каждую
+     перерисовку (набор в поиске, смена страницы). */
+  const boards = useMemo(() => new Map(FUND_VENUES.map((v) => [v.id, validRows(fund[v.id])])), [fund]);
+  const have = FUND_VENUES.filter((v) => (boards.get(v.id) ?? []).length > 0);
   /* Биржа не выбрана или её доска опустела — берём первую, что есть: пустой
      раздел с выбранной биржей выглядит поломкой, хотя выбор просто устарел. */
   const [want, setEx] = useState("");
@@ -321,7 +323,7 @@ function FundBody() {
     };
   }, [ex, page, again]);
 
-  const first = validRows(fund[ex]);
+  const first = boards.get(ex) ?? [];
   const total = boardTotal(counts, ex, first.length);
   const pages = pageCount(total);
   const at = Math.min(page, pages);

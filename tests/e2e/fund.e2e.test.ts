@@ -435,6 +435,19 @@ test("весь текст карточки читается: контраст н
     return out;
   });
   assert.deepEqual(low, []);
+  // Подсказка в поле поиска — не текст страницы, но читать её тоже надо.
+  const ph = await page.locator(".fund-find input").evaluate((el) => {
+    const c = getComputedStyle(el, "::placeholder").color.match(/[\d.]+/g)!.map(Number);
+    const lum = (m: number[]) => {
+      const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+      return 0.2126 * f(m[0]!) + 0.7152 * f(m[1]!) + 0.0722 * f(m[2]!);
+    };
+    // Фон поля полупрозрачный поверх карточки — берём карточку (темнее — строже не будет).
+    const card = lum([7, 14, 30]);
+    const a = lum(c);
+    return (Math.max(a, card) + 0.05) / (Math.min(a, card) + 0.05);
+  });
+  assert.ok(ph >= 4.5, `подсказка поиска ${ph.toFixed(2)}:1`);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
@@ -508,4 +521,26 @@ test("кнопки страниц: свои подписи (не «Назад»,
   const tf = await ar.page.locator(".fund-pager button").first().evaluate((b) => getComputedStyle(b).transform);
   assert.match(tf, /^matrix\(-1, 0, 0, 1/);
   await ar.ctx.close();
+});
+
+// Четвёртая ревизия (26.12.2026).
+
+test("значки монет с CoinGecko на ×2–×3 — «large» (250 точек), на ×1 — лёгкий «small» (50)", async () => {
+  const png = await readFile(join(HTML, "coins/venues/hyperliquid.png"));
+  for (const [dpr, want] of [[3, "/large/"], [1, "/small/"]] as const) {
+    const { ctx, page, errors } = await open({ dpr, fund: { dydx: [{ ...DYDX[0]!, sym: "AEVO" }] } });
+    await ctx.route(`${base}/cglogo/**`, (r) => r.fulfill({ contentType: "image/png", body: png }));
+    await page.reload();
+    await page.locator(".burger").click();
+    await page.locator(".drawer-row", { hasText: tr("ui_tab_funding") }).evaluate((el: HTMLElement) => el.click());
+    const img = page.locator(".fund-rows .ci img");
+    await page.waitForFunction(() => {
+      const i = document.querySelector<HTMLImageElement>(".fund-rows .ci img");
+      return !!i && i.complete && i.naturalWidth > 0 && i.currentSrc.includes("/cglogo/");
+    });
+    assert.match((await img.getAttribute("srcset")) ?? "", /\/small\/.+ 1x, .+\/large\/.+ 2x$/);
+    assert.ok((await img.evaluate((i: HTMLImageElement) => i.currentSrc)).includes(want), `×${dpr}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
 });

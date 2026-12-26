@@ -414,8 +414,13 @@ def row(name: str, rate: float, per: float, oi: float, vol: float, *,  # noqa: P
     # Правило владельца 20.12.2026: «Без монет с малым оборотом… С ними тоже
     # больше информации будет» — по обороту и интересу не отсеиваем.
     oi, vol = _usd(oi), _usd(vol)
-    return {"sym": name, "ex": ex, "rate": rate * 100, "day": rate * per * 100, "per": per,
-            "oi": oi, "vol": vol, "next": nxt}
+    # Числа — без хвостов вроде 0.30000000000000004 (ревизия 26.12.2026: доски
+    # в выгрузке на 18 % легче): ставка — 6 значащих цифр (экран пишет две),
+    # суточная — из неё же (договор с приложением: day = rate × per), деньги —
+    # до доллара.
+    pct = float(f"{rate * 100:.6g}")
+    return {"sym": name, "ex": ex, "rate": pct, "day": float(f"{pct * per:.12g}"), "per": per,
+            "oi": float(round(oi)), "vol": float(round(vol)), "next": nxt}
 
 
 def _hour_next(now: int) -> int:

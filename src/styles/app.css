@@ -670,6 +670,12 @@
 .pager button:disabled { opacity: 0.32; color: var(--dim-2); }
 /* Справа налево «назад» стоит справа — стрелка смотрит туда же (фандинг). */
 [dir="rtl"] .fund-pager button { transform: scaleX(-1); }
+[dir="rtl"] .fund-find-x { right: auto; left: 0; }
+/* Высокая контрастность (Windows): фоны убирает система — выбранная биржа в
+   ленте и выбранные сумма и плечо видны рамкой системного цвета. */
+@media (forced-colors: active) {
+  .reel button.on, .calc .chip.on { outline: 2px solid Highlight; outline-offset: -2px; }
+}
 
 /* Строка NetFlow -------------------------------------------------------- */
 .nf {
@@ -1219,12 +1225,12 @@
 /* Кусок подписи, который переносить нельзя. */
 .nb { font-style: normal; white-space: nowrap; }
 /* Поиск монеты: одна строка над лентой бирж; крестик — внутри поля, справа
-   (в арабском — слева: inset-inline-end). */
+   (в арабском — слева). Обычными left/right, а не inset-inline: тех не
+   понимают WebView iOS до 14.5 и Chromium до 87 (как у доминации). */
 .fund-find { position: relative; margin: 2px 0 8px; }
 .fund-find input {
   width: 100%;
   padding: 10px 40px 10px 12px;
-  padding-inline: 12px 40px;
   border-radius: var(--r-sm);
   border: 1px solid var(--line-2);
   background: rgb(1 3 10 / 0.6);
@@ -1234,12 +1240,14 @@
   appearance: none;
 }
 .fund-find input::-webkit-search-cancel-button { display: none; }
-.fund-find input::placeholder { color: var(--dim-2); font-weight: 500; }
+.fund-find input::placeholder { color: var(--dim); font-weight: 500; }
 .fund-find input:focus { outline: none; border-color: var(--blue); }
+[dir="rtl"] .fund-find input { padding: 10px 12px 10px 40px; }
 .fund-find-x {
   position: absolute;
-  inset-block: 0;
-  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  right: 0;
   width: 40px;
   border: 0;
   background: none;

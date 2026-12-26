@@ -41,6 +41,18 @@ export function normalizeSym(sym: string): string {
     : up;
 }
 
+/**
+ * У CoinGecko «small» — 50 точек: на экранах ×2 и ×3 значку в 28–30 px нужно
+ * 60–90, и он мылился. Таким экранам — «large» (250 точек), обычным — тот же
+ * лёгкий «small» (ревизия фандинга 26.12.2026). Остальные адреса — как есть:
+ * свои значки в образе векторные.
+ */
+export function sharp(src: string): string | undefined {
+  return /^\/cglogo\/coins\/images\/\d+\/small\//.test(src)
+    ? `${src} 1x, ${src.replace("/small/", "/large/")} 2x`
+    : undefined;
+}
+
 export function CoinIcon({
   sym,
   size = 32,
@@ -167,6 +179,7 @@ export function CoinIcon({
       {src ? (
         <img
           src={src}
+          srcSet={sharp(src)}
           alt=""
           loading="lazy"
           decoding="async"

@@ -89,6 +89,17 @@ class RowTest(unittest.TestCase):
             self.assertIsNone(self.row(per=per), per)
         self.assertIsNone(wf.row("", 0.0001, 24, 1e9, 1e9, ex="dydx"))
 
+    def test_numbers_have_no_float_tails(self):
+        # Ревизия 26.12.2026: без хвостов 0.30000000000000004 — доски легче,
+        # а договор day = rate × per приложение проверяет точно.
+        r = self.row(rate=-0.000125, oi=1250000000.4, vol=480000000.6)
+        self.assertEqual((r["rate"], r["day"], r["oi"], r["vol"]), (-0.0125, -0.3, 1250000000.0, 480000001.0))
+        self.assertEqual(json.dumps(r["day"]), "-0.3")
+        r = self.row(rate=0.0000254375123, per=3.0)
+        self.assertEqual(r["rate"], 0.00254375)          # 6 значащих цифр — экран пишет две
+        self.assertEqual(r["day"], r["rate"] * 3)       # суточная — из той же ставки
+        self.assertLessEqual(len(json.dumps(r)), 140)
+
     def test_money_out_of_range_is_zero(self):
         r = self.row(oi=-5, vol=2e6)
         self.assertEqual((r["oi"], r["vol"]), (0.0, 2e6))
@@ -113,8 +124,8 @@ class ParseTest(unittest.TestCase):
         r = got[0]
         self.assertAlmostEqual(r["rate"], 0.00254375)
         self.assertEqual((r["per"], r["ex"], r["next"]), (24.0, "dydx", HOUR_NEXT))
-        self.assertAlmostEqual(r["oi"], 340.8659 * 46671.9968)  # монеты × цена оракула
-        self.assertAlmostEqual(r["vol"], 11407587.2912)
+        self.assertEqual(r["oi"], round(340.8659 * 46671.9968))  # монеты × цена оракула, до доллара
+        self.assertEqual(r["vol"], 11407587.0)
         for bad in (None, [], {"markets": []}, {"markets": "x"}, "x"):
             self.assertEqual(wf.parse_dydx(bad, NOW), [], bad)
 

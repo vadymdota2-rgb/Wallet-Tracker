@@ -226,14 +226,33 @@ class ClientPolicyTest(unittest.TestCase):
     def test_every_server_row_is_checked_before_use(self):
         with open(os.path.join(ROOT, "src/screens/FundingScreen.tsx"), encoding="utf-8") as f:
             code = strip_comments(f.read())
-        self.assertIn("validRows(fund[v.id])", code)
-        self.assertIn("const first = validRows(fund[ex]);", code)
+        # Доски из выгрузки — только через validRows (один раз на выгрузку).
+        self.assertIn("useMemo(() => new Map(FUND_VENUES.map((v) => [v.id, validRows(fund[v.id])])), [fund])", code)
+        self.assertIn("const first = boards.get(ex) ?? [];", code)
+        self.assertEqual(code.count("fund[ex]"), 0)  # мимо проверки — ни одной строки
         self.assertIn("const got = validPage(r);", code)
         self.assertIn("if (!gone) setGot(validFind(r));", code)  # поиск — тоже только проверенные строки
         self.assertIn("fetchFundFind(q)", code)
         self.assertIn("const query = cleanQuery(q);", code)
         self.assertNotIn("r.rows", code)
         self.assertIn('t(lang, "fund_src")', code)  # источник — на экране
+
+    def test_every_device(self):
+        """Ревизия 26.12.2026: значки CoinGecko на ×2–×3 — «large»; стили модуля
+        понимают и старые WebView (без inset-inline/inset-block); в высокой
+        контрастности выбранное видно рамкой системного цвета."""
+        with open(os.path.join(ROOT, "src/components/CoinIcon.tsx"), encoding="utf-8") as f:
+            icon = f.read()
+        self.assertIn("srcSet={sharp(src)}", icon)
+        self.assertIn('`${src} 1x, ${src.replace("/small/", "/large/")} 2x`', icon)
+        with open(os.path.join(ROOT, "src/styles/app.css"), encoding="utf-8") as f:
+            css = f.read()
+        start = css.index("/* Поиск монеты: одна строка над лентой бирж")
+        block = re.sub(r"/\*.*?\*/", "", css[start:css.index("}", css.index(".fund-find-x {", start))], flags=re.S)
+        for bad in ("inset-inline", "inset-block", "padding-inline"):
+            self.assertNotIn(bad, block, bad)
+        self.assertIn(".reel button.on, .calc .chip.on { outline: 2px solid Highlight;", css)
+        self.assertIn(".fund-find input::placeholder { color: var(--dim);", css)  # подсказка поля — тоже 4,5:1
 
     def test_screen_body_is_behind_a_fuse(self):
         """Тело экрана — в предохранителе (Boundary): упадёт — исчезнет список,

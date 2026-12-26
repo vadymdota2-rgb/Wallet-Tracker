@@ -335,7 +335,7 @@ class ConnectTest(unittest.TestCase):
         made = []
 
         class Sock:
-            def __init__(self, family, kind, proto):
+            def __init__(self, family, _kind, _proto):
                 self.family, self.timeouts, self.closed, self.addr = family, [], False, None
                 made.append(self)
 
