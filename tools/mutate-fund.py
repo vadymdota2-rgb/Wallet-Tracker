@@ -105,7 +105,7 @@ PY = [
     ('_num(ctx.get("openInterest")) * _num(ctx.get("markPx"))', '_num(ctx.get("openInterest"))', "Hyperliquid: интерес — монеты × марк"),
     ("HL_BODY = b'{\"type\":\"metaAndAssetCtxs\"}'", "HL_BODY = b'{\"type\":\"meta\"}'", "Hyperliquid: спрашиваем ставки и состояние рынков"),
     ('{**_HEADERS, "Content-Type": "application/json"}', "_HEADERS", "POST — с типом JSON"),
-    ('"day": rate * per * 100', '"day": rate * 24 * 100', "суточная — по шагу биржи"),
+    ('"day": float(f"{pct * per:.12g}")', '"day": float(f"{pct * 24:.12g}")', "суточная — по шагу биржи"),
     # Биржи.
     ('m.get("status") != "ACTIVE"', 'm.get("status") is None', "dYdX: только действующие рынки"),
     ('_num(m.get("openInterest")) * px,', '_num(m.get("openInterest")),', "dYdX: интерес — монеты × цена"),
