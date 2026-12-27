@@ -43,6 +43,7 @@ import wt_screen  # noqa: E402
 import wt_btc  # noqa: E402
 import wt_mcap
 import wt_autotrade as autotrade
+import wt_bsccopy as bsccopy
 import wt_hl_budget  # noqa: E402 — общий бюджет Hyperliquid сервера (автоторговля — в первую очередь)
 import wt_okx_budget  # noqa: E402 — публичные запросы OKX сервера (автоторговля — в первую очередь)
 import wt_treasury as treasury
@@ -16270,6 +16271,11 @@ class Handler(BaseHTTPRequestHandler):
                 if _owner_or_404(self, self._user(qs), path):
                     self._json(200, autotrade.trader_detail((qs.get("wallet", [""])[0] or "")[:64]))
                 return
+            if path == "/api/owner/bsccopy":
+                # Копирование спота на BSC: состояние — у самой службы (wt_bsccopy.py).
+                if _owner_or_404(self, self._user(qs), path):
+                    self._json(200, bsccopy.status())
+                return
             if path in ("/bootstrap", "/api/bootstrap", "/api/me"):
                 who = verify_init_data(self.headers.get("X-Telegram-Init-Data") or "")
                 chat = who["id"] if who else ""
@@ -16727,6 +16733,16 @@ class Handler(BaseHTTPRequestHandler):
             if kept_cmd:
                 if _owner_or_404(self, chat, path):
                     self._json(200, kept_cmd(body))
+                return
+            # Копирование спота на BSC (правило владельца 27.12.2026) — только владелец.
+            bsc_cmd = {"/api/owner/bsccopy/start": lambda _b: bsccopy.switch(True),
+                       "/api/owner/bsccopy/stop": lambda _b: bsccopy.switch(False),
+                       "/api/owner/bsccopy/add": lambda b: bsccopy.wallet("add", b),
+                       "/api/owner/bsccopy/remove": lambda b: bsccopy.wallet("remove", b),
+                       "/api/owner/bsccopy/set": lambda b: bsccopy.setting(b)}.get(path)
+            if bsc_cmd:
+                if _owner_or_404(self, chat, path):
+                    self._json(200, bsc_cmd(body))
                 return
             dg = {"/api/digest/like": "like", "/api/digest/comment": "comment",
                   "/api/digest/uncomment": "uncomment", "/api/digest/view": "view",

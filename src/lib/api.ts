@@ -6,6 +6,7 @@
  * когда принимал — по одному номеру в адресе открывался чужой аккаунт.
  */
 import { checkAccountDetail, checkAutotrade, checkTraderDetail } from "./autotrade";
+import { checkBscCopy } from "./bsccopy";
 import { initData } from "./telegram";
 import { forget, peek, peekAny, remember } from "./memo";
 import { HALVING_TTL_MS, clockSkew, pickHalving, validHalving, type HalvingReply } from "./halving";
@@ -271,6 +272,11 @@ export const fetchBonus = () => call<BonusReply>("/api/bonus");
 
 /** Закрытая вкладка владельца «Автоторговля»: реальная торговля, счета
  *  друзей, сохранённые, кандидаты и бан. Не владельцу сервер отвечает 404. */
+/** Копирование спота на BSC (закрытая вкладка владельца): состояние и команды; ответ проверяется до показа. */
+export const fetchBscCopy = () => call<unknown>("/api/owner/bsccopy").then(checkBscCopy);
+export const bscCopyDo = (op: "start" | "stop" | "add" | "remove" | "set", body: Record<string, string | number> = {}) =>
+  call<unknown>(`/api/owner/bsccopy/${op}`, { method: "POST", body }).then(checkBscCopy);
+
 // Ответ проверяется до показа (src/lib/autotrade.ts): мусор — «нет связи», а не упавшая вкладка.
 export const fetchAutotrade = () => call<AutotradeReply>("/api/owner/autotrade").then(checkAutotrade);
 /** «Старт» и «Стоп» модуля: ответ — новое состояние вкладки. */

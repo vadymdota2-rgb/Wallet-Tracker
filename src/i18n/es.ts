@@ -44,6 +44,7 @@ export const es: Dict = {
   already_tracking: "⚠️ Ya estás siguiendo esta billetera.",
   at_title: "Trading automático",
   back_button: "← Atrás",
+  bc_title: "Copia en BSC",
   big_empty: "Aún no hay operaciones en este periodo.",
   big_perp_title: "Mayores posiciones",
   big_title: "Analítica",

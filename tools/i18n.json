@@ -29915,6 +29915,24 @@
     "ar": "التداول الآلي",
     "pl": "Autotrading"
   },
+  "bc_title": {
+    "en": "BSC copy trading",
+    "ru": "Копирование BSC",
+    "uk": "Копіювання BSC",
+    "vi": "Sao chép BSC",
+    "ko": "BSC 카피 매매",
+    "zh": "BSC 跟单",
+    "ja": "BSCコピー売買",
+    "es": "Copia en BSC",
+    "pt": "Cópia na BSC",
+    "fr": "Copie sur BSC",
+    "de": "BSC-Kopierhandel",
+    "tr": "BSC kopyalama",
+    "hi": "BSC कॉपी",
+    "id": "Salin BSC",
+    "ar": "نسخ صفقات BSC",
+    "pl": "Kopiowanie BSC"
+  },
   "fund_src": {
     "ru": "Ставки — открытые данные децентрализованных бирж: Hyperliquid, dYdX, Lighter.",
     "en": "Rates are open data from decentralized exchanges: Hyperliquid, dYdX, Lighter.",

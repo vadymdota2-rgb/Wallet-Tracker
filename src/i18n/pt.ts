@@ -44,6 +44,7 @@ export const pt: Dict = {
   already_tracking: "⚠️ Você já monitora esta carteira.",
   at_title: "Trading automático",
   back_button: "← Voltar",
+  bc_title: "Cópia na BSC",
   big_empty: "Ainda não há operações neste período.",
   big_perp_title: "Maiores posições",
   big_title: "Análise",

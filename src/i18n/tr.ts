@@ -44,6 +44,7 @@ export const tr: Dict = {
   already_tracking: "⚠️ Bu cüzdanı zaten takip ediyorsun.",
   at_title: "Otomatik işlem",
   back_button: "← Geri",
+  bc_title: "BSC kopyalama",
   big_empty: "Bu dönemde henüz işlem yok.",
   big_perp_title: "En büyük pozisyonlar",
   big_title: "Analiz",

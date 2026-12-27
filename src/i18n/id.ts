@@ -44,6 +44,7 @@ export const id: Dict = {
   already_tracking: "⚠️ Anda sudah melacak dompet ini.",
   at_title: "Trading otomatis",
   back_button: "← Kembali",
+  bc_title: "Salin BSC",
   big_empty: "Belum ada transaksi di periode ini.",
   big_perp_title: "Posisi terbesar",
   big_title: "Analitik",

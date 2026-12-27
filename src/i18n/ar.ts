@@ -44,6 +44,7 @@ export const ar: Dict = {
   already_tracking: "⚠️ أنت تتابع هذه المحفظة بالفعل.",
   at_title: "التداول الآلي",
   back_button: "← رجوع",
+  bc_title: "نسخ صفقات BSC",
   big_empty: "لا توجد صفقات في هذه الفترة بعد.",
   big_perp_title: "أكبر المراكز",
   big_title: "التحليلات",

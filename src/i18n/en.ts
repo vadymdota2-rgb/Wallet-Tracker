@@ -43,6 +43,7 @@ export const en = {
   already_tracking: "⚠️ You're already tracking this wallet.",
   at_title: "Auto-trading",
   back_button: "← Back",
+  bc_title: "BSC copy trading",
   big_empty: "No trades in this window yet.",
   big_perp_title: "Biggest positions",
   big_title: "Analytics",
