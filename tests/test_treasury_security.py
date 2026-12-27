@@ -27,8 +27,9 @@ import wt_treasury as tr  # noqa: E402 — модуль лежит в корне
 
 SEED = 0x5EC_5EC
 CASES = 2_000
+# urllib.error — код ответа SEC в журнал (ревизия 27.12.2026).
 IMPORTS = {"__future__", "calendar", "contextlib", "http.client", "json", "math", "os", "re", "ssl", "sys", "threading",
-           "time", "urllib.parse", "urllib.request", "typing"}
+           "time", "urllib.error", "urllib.parse", "urllib.request", "typing"}
 JUNK = [None, "", "x", "1", True, [], {}, {"a": 1}, -1, 0, 1e300, -1e300, float("nan"), "２０２６-06-30",
         "2026-06-30<b>", "2026-13-45", 10**30, [1, 2, 3]]
 
@@ -130,6 +131,38 @@ class NetDoorTest(unittest.TestCase):
                     urllib.error.HTTPError("https://data.sec.gov/x", 429, "Too Many", {}, None)):
             with mock.patch.object(tr._opener, "open", side_effect=exc):
                 self.assertIsNone(tr._fetch("https://data.sec.gov/x", 5), type(exc).__name__)
+
+    def test_failure_reason_is_logged_without_the_contact(self):
+        # Ревизия 27.12.2026: раньше — молча. Почты из подписи запроса в
+        # журнале нет: только код или вид ошибки.
+        logs: list[str] = []
+        with mock.patch.object(tr, "_log", logs.append):
+            err = urllib.error.HTTPError("https://data.sec.gov/x", 403, "Forbidden", {}, None)
+            with mock.patch.object(tr._opener, "open", side_effect=err):
+                self.assertIsNone(tr._fetch("https://data.sec.gov/x", 5))
+            self.assertEqual(logs[-1], "SEC: HTTP 403")
+            with mock.patch.object(tr._opener, "open", side_effect=OSError("contact@example.org down")):
+                self.assertIsNone(tr._fetch("https://data.sec.gov/x", 5))
+            self.assertEqual(logs[-1], "SEC: OSError")
+            with mock.patch.object(tr._opener, "open", lambda req, timeout=0: self.Resp(b"x" * (tr.BODY_MAX + 1))):
+                self.assertIsNone(tr._fetch("https://data.sec.gov/x", 5))
+            self.assertEqual(logs[-1], f"SEC: ответ больше {tr.BODY_MAX} байт")
+        self.assertFalse(any("@" in m for m in logs))
+
+    def test_slow_drip_is_cut_by_the_deadline(self):
+        # Срок — на весь ответ: источник, цедящий по байту, не держит поток часами.
+        class Drip(self.Resp):
+            def read1(self, n=-1):
+                return super().read1(1)
+        logs: list[str] = []
+        clock = iter(range(0, 10_000, 2))
+        with mock.patch.object(tr, "_log", logs.append), \
+                mock.patch.object(tr._opener, "open", lambda req, timeout=0: Drip(b"[1]" * 100)), \
+                mock.patch.object(tr.time, "monotonic", lambda: next(clock)):
+            self.assertIsNone(tr._fetch("https://data.sec.gov/x", 5))
+        self.assertEqual(logs, ["SEC: не уложился в 5 с"])
+        with mock.patch.object(tr._opener, "open", lambda req, timeout=0: Drip(b"[1]")):
+            self.assertEqual(tr._fetch("https://data.sec.gov/x", 5), b"[1]")
 
     def test_redirect_is_not_followed(self):
         h = next(h for h in tr._opener.handlers if type(h).__name__ == "_NoRedirect")
