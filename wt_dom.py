@@ -190,8 +190,9 @@ HL_TAKE: Callable[[dict[str, Any]], bool] | None = None
 
 def _fetch(url: str, body: dict[str, Any], timeout: float) -> bytes | None:
     """POST JSON. Любая ошибка сети, ответ больше BODY_MAX и ответ дольше
-    timeout целиком — None; 429 — _Limited (сеть надо поберечь, а не
-    спрашивать дальше)."""
+    timeout целиком — None, причина — в журнал (раньше молча: по «нет
+    данных» было не понять, что чинить; ревизия 27.12.2026); 429 — _Limited
+    (сеть надо поберечь, а не спрашивать дальше)."""
     if not _allowed(url):
         return None
     if HL_TAKE is not None and not HL_TAKE(body):
@@ -205,17 +206,21 @@ def _fetch(url: str, body: dict[str, Any], timeout: float) -> bytes | None:
             buf = bytearray()
             while len(buf) <= BODY_MAX:
                 if time.monotonic() > end:
+                    _log(f"Hyperliquid: не уложился в {timeout:.0f} с")
                     return None
                 chunk: bytes = r.read1(min(CHUNK, BODY_MAX + 1 - len(buf)))
                 if not chunk:
                     return bytes(buf)
                 buf += chunk
+            _log(f"Hyperliquid: ответ больше {BODY_MAX} байт")
             return None
     except urllib.error.HTTPError as e:
         if e.code == 429:
             raise _Limited from None
+        _log(f"Hyperliquid: HTTP {e.code}")
         return None
-    except (OSError, ValueError, http.client.HTTPException):
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        _log(f"Hyperliquid: {type(e).__name__}: {e}")
         return None
 
 
@@ -448,7 +453,8 @@ def _refresh(coins: dict[str, bool], sleep: Any = time.sleep) -> dict[str, dict[
         if asked:
             sleep(PACE)
         asked += 1
-        for tries in range(LIMIT_TRIES + 1):
+        tries = 0
+        while True:
             try:
                 got = _candles(coin, max(have) - TAIL_DAYS * DAY if have else 0)
                 break
@@ -460,6 +466,7 @@ def _refresh(coins: dict[str, bool], sleep: Any = time.sleep) -> dict[str, dict[
                     with _lock:
                         _st.px = {**old, **out}
                     raise
+                tries += 1
                 _log(f"Hyperliquid: 429, пауза {LIMIT_WAIT:.0f} с")
                 sleep(LIMIT_WAIT)
         if got is None:
@@ -572,6 +579,14 @@ def _fresh(px: dict[str, dict[int, Candle]], day: int) -> bool:
     return bool(had) and sum(1 for d in had if day in d) >= FRESH_SHARE * len(had)
 
 
+def _counted(px: dict[str, dict[int, Candle]]) -> dict[str, Json] | None:
+    """compute, а нет ответа — причина в журнал: цены есть, а считать нечего."""
+    got = compute(px)
+    if got is None:
+        _log("расчёт: нет цен биткоина за WINDOW дней или ни одного дня с корзиной")
+    return got
+
+
 def build(sleep: Any = time.sleep) -> dict[str, Json]:
     """Собрать ответ из сети и положить в кэш."""
     with _lock:
@@ -587,11 +602,15 @@ def build(sleep: Any = time.sleep) -> dict[str, Json]:
             with _lock:
                 _st.hit = (time.monotonic(), hit[1])
             return hit[1]
-        got = compute(have)
+        got = _counted(have)
     else:
         try:
             coins = _universe()
-            got = compute(_refresh(coins, sleep)) if coins and "BTC" in coins else None
+            if not coins or "BTC" not in coins:
+                _log("Hyperliquid: нет списка монет (или в нём нет BTC)")
+                got = None
+            else:
+                got = _counted(_refresh(coins, sleep))
         except _Limited:
             _log(f"Hyperliquid: 429 не проходит — следующий обход через {LIMIT_REST:.0f} с")
             with _lock:

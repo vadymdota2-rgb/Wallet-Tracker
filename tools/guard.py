@@ -836,6 +836,12 @@ say("доминация: сроки графиков — только покры
     and "rangesFor(MCAP_RANGES," in read(f"{APP}/src/screens/DominanceScreen.tsx") and "rangesFor(RANGES," in read(f"{APP}/src/screens/DominanceScreen.tsx")
     and "кнопок «3г», «5л», «Всё» нет" in read(f"{APP}/tests/e2e/dom.e2e.test.ts")
     and "а в резкие падения рынка и на 20" in read(f"{APP}/tools/i18n.json"))
+say("доминация — жёсткая ревизия 27.12.2026: сбой Hyperliquid и CoinMarketCap — причина в журнал; покрытие wt_dom, wt_mcap и lib/dom.ts 100 % в CI; контраст всего текста экрана; проверка на сервере по документу",
+    '_log(f"Hyperliquid: HTTP {e.code}")' in read(f"{APP}/wt_dom.py") and '_log(f"сеть: {type(e).__name__}")' in read(f"{APP}/wt_mcap.py")
+    and "--include='*/wt_dom.py,*/wt_mcap.py'" in _wf and "--test-coverage-include='src/lib/dom.ts' --test-coverage-lines=100" in _wf
+    and "весь текст экрана читается: контраст не ниже 4,5:1" in read(f"{APP}/tests/e2e/dom.e2e.test.ts")
+    and ".dm .lq-hint, .dm .fg-year small" in read(f"{APP}/src/screens/DominanceScreen.css")
+    and os.path.isfile(f"{APP}/docs/check-dom-server.md") and "docs/check-dom-server.md" in read(f"{APP}/.claude/skills/server-check/SKILL.md"))
 say("карта ликвидаций — отдельный модуль wt_liqmap: одиннадцать плеч (3–500×) с долями, как их держат, пять групп на экране, поддерживающая маржа меньше начальной; цена входа — по диапазону свечи (карта плотности, а не «гребёнка»); счёт по сетке цен; сборка в фоне, человек ждёт не дольше COLD_WAIT, сборок одновременно — не больше JOBS_MAX; крупнейшие уровни — скопления, подписи не налезают",
     os.path.isfile(f"{APP}/wt_liqmap.py") and "ENTRY = 5" in read(f"{APP}/wt_liqmap.py") and "JOBS_MAX = 4" in read(f"{APP}/wt_liqmap.py")
     and "COLD_WAIT = 8.0" in read(f"{APP}/wt_liqmap.py") and "(125, 0.01, 4), (200, 0.005, 4), (500, 0.005, 4)," in read(f"{APP}/wt_liqmap.py") and "x = d + min(gone, max(0.0, -d))" in read(f"{APP}/wt_liqmap.py") and "return min(MMR, 0.5 / lev)" in read(f"{APP}/wt_liqmap.py")

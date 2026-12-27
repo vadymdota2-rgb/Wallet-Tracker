@@ -266,7 +266,7 @@ DM = [
     ("        if PX_FROM <= ts < _today():\n            out[ts]", "        if True:\n            out[ts]", "альтсезон: только закрытые дни с 2020 г."),
     ('    if len(text.lstrip("-")) > INT_DIGITS:', "    if False:", "альтсезон: целое не длиннее INT_DIGITS"),
     ('return u.scheme == "https" and u.hostname in HOSTS and not u.username and not u.password', "return True", "альтсезон: только https к Hyperliquid"),
-    ("                buf += chunk\n            return None\n    except urllib.error.HTTPError as e:\n        if e.code == 429", "                buf += chunk\n            return bytes(buf)\n    except urllib.error.HTTPError as e:\n        if e.code == 429", "альтсезон: предел размера ответа"),
+    ('            _log(f"Hyperliquid: ответ больше {BODY_MAX} байт")\n            return None\n', '            return bytes(buf)\n', "альтсезон: предел размера ответа"),
     ("        if asked:\n            sleep(PACE)\n", "", "альтсезон: пауза между запросами"),
     ("        if asked % SAVE_EVERY == 0:\n            _px_save({**old, **out})\n", "", "альтсезон: свечи пишутся по ходу первой сборки"),
     ("        if asked % SAVE_EVERY == 0:\n            _px_save({**old, **out})", "        if asked % SAVE_EVERY == 0:\n            _px_save(out)", "альтсезон: промежуточная запись не теряет ещё не спрошенные монеты"),
@@ -275,7 +275,7 @@ DM = [
     ('    return {"ok": False, "error": "building"} if _busy.is_set() else _no_data()', "    return _no_data()", "альтсезон: «собираем» на холодном старте"),
     ("    return len(xs) >= 10 and max(xs) / min(xs) < PEG", "    return False", "альтсезон: привязанная монета видна по ценам"),
     ("eb = float(f\"{eth[t] / btc[t]:.6g}\")", "eb = float(f\"{eth[t]:.6g}\")", "альтсезон: ETH/BTC — отношение цен"),
-    ("                if time.monotonic() > end:\n                    return None\n", "", "альтсезон: весь ответ — не дольше срока"),
+    ('                if time.monotonic() > end:\n                    _log(f"Hyperliquid: не уложился в {timeout:.0f} с")\n                    return None\n', "", "альтсезон: весь ответ — не дольше срока"),
     ("        _st.loaded = True\n        saved = _file_load(\"dom.json\")", "        saved = _file_load(\"dom.json\")", "альтсезон: копия с диска — один раз, а не на каждый запрос"),
     ("        if e.code == 429:\n            raise _Limited from None\n", "", "альтсезон: 429 — пауза, а не следующий запрос"),
     ("                sleep(LIMIT_WAIT)\n", "", "альтсезон: на 429 — ждём перед повтором"),
@@ -289,6 +289,12 @@ DM = [
     ("    if _resting():\n        return None\n    _busy.set()", "    _busy.set()", "альтсезон: после сбоя — отдых, без новой сборки"),
     ("        if coin in EXCLUDE:\n            continue\n", "", "альтсезон: золото и индексы не спрашиваем и не храним"),
     (" or not isinstance(days, dict) or coin in EXCLUDE:", " or not isinstance(days, dict):", "альтсезон: из прежней копии EXCLUDE не берём"),
+    # Ревизия 27.12.2026: причина сбоя Hyperliquid — в журнал.
+    ('        _log(f"Hyperliquid: HTTP {e.code}")\n', "", "альтсезон: код ошибки — в журнал"),
+    ('        _log(f"Hyperliquid: {type(e).__name__}: {e}")\n', "", "альтсезон: сбой сети — в журнал"),
+    ('                _log("Hyperliquid: нет списка монет (или в нём нет BTC)")\n', "", "альтсезон: нет списка монет — в журнал"),
+    ('        _log("расчёт: нет цен биткоина за WINDOW дней или ни одного дня с корзиной")\n', "", "альтсезон: считать нечего — в журнал"),
+    ("            if not _st.px:\n                _st.px = px\n    return {t: c[0]", "            _st.px = px\n    return {t: c[0]", "запасная цена FnG: свежие свечи не затираются копией"),
 ]
 # Доминация (wt_mcap): официальный API CoinMarketCap, бюджет кредитов, история.
 MC = [
@@ -298,7 +304,7 @@ MC = [
     ("    if not key or not _allowed(url):", "    if not key:", "доминация: ключ — только к CoinMarketCap"),
     ("k.isascii() and k.replace(\"-\", \"\").isalnum()", "k.isascii()", "доминация: перевод строки в ключе не дописывает заголовок"),
     ('        _log(f"HTTP {e.code}")\n', "", "доминация: код ошибки CMC — в журнал"),
-    ("                buf += chunk\n            return None\n    except urllib.error.HTTPError", "                buf += chunk\n            return bytes(buf)\n    except urllib.error.HTTPError", "доминация: предел размера ответа"),
+    ('            _log(f"ответ больше {limit} байт")\n            return None\n', '            return bytes(buf)\n', "доминация: предел размера ответа"),
     ("    return k if 8 <= len(k) <= 100 and k.isascii() and k.replace(\"-\", \"\").isalnum() else \"\"", "    return k", "доминация: ключ похож на ключ"),
     ("_pct(btc) + _pct(eth) > 100:", "btc + eth > 1000:", "доминация: доли BTC + ETH не больше 100 после округления"),
     ('btc = _num(_get(data, "btc_dominance"), 0.5, 100)', 'btc = _num(_get(data, "btc_dominance"), 0, 100)', "доминация: доля BTC не ноль"),
@@ -324,7 +330,7 @@ MC = [
     ('        return {"ok": False, "error": "no_key"}\n    if not _st.loaded and _st.dir:', '        pass\n    if not _st.loaded and _st.dir:', "доминация: без ключа — «нет ключа»"),
     ("    return f\"{HIST}&time_end={time.strftime('%Y-%m-%d', time.gmtime(now))}\"", "    return HIST", "доминация: история до сегодня, а не 10 дней"),
     ("\n                    and (cap[1] is None or _num(cap[1], CAP_MIN, CAP_MAX) is not None))", ")", "доминация: вчерашняя капитализация в копии — годная"),
-    ("                if time.monotonic() > end:\n                    return None\n", "", "доминация: весь ответ — не дольше срока"),
+    ('                if time.monotonic() > end:\n                    _log(f"не уложился в {timeout:.0f} с")\n                    return None\n', "", "доминация: весь ответ — не дольше срока"),
     ("        _st.loaded = True\n        # Перезапуск", "        # Перезапуск", "доминация: копии с диска — один раз, а не на каждый запрос"),
     ("    out[\"usdt\"] = u if u is None or u <= 100 - _pct(btc) else None", "    out[\"usdt\"] = u", "доминация: USDT — не больше 100 − BTC"),
     ("        return _spent().get(day, 0) + cost <= DAY_BUDGET", "        return _spent()[_today()] + cost <= DAY_BUDGET", "доминация: полночь между проверками не роняет сборку"),
@@ -335,6 +341,9 @@ MC = [
     ("    if _st.fail is not None and time.monotonic() - _st.fail < FAIL_WAIT:\n        return None\n", "", "доминация: после сбоя — отдых, без новой сборки"),
     ("    return hit if isinstance(at, int) and time.time() - at <= STALE_MAX else None", "    return hit", "доминация: ответ старше STALE_MAX не отдаётся"),
     ("        hit = _live(_st.hit)\n        if hit and time.monotonic()", "        hit = _st.hit\n        if hit and time.monotonic()", "доминация: старый ответ из кэша не отдаётся"),
+    # Ревизия 27.12.2026: сбой сети — в журнал видом ошибки, без её текста.
+    ('        _log(f"сеть: {type(e).__name__}")\n', "", "доминация: сбой сети — в журнал"),
+    ('        _log(f"сеть: {type(e).__name__}")\n', '        _log(f"сеть: {type(e).__name__}: {e}")\n', "доминация: текст ошибки не в журнал"),
 ]
 
 DMT = [

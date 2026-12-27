@@ -644,5 +644,76 @@ class TlsTest(unittest.TestCase):
         self.assertTrue(https[0]._context.check_hostname)
 
 
+
+# ── Ревизия 27.12.2026: причина сбоя — в журнал (без текста ошибки), все пути — под тестом
+
+class ReviewTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.logs: list[str] = []
+        p = mock.patch.object(mc, "_log", self.logs.append)
+        p.start()
+        self.addCleanup(p.stop)
+        self.tmp = tempfile.mkdtemp()
+
+    def test_failed_request_says_why_but_never_what_was_asked(self):
+        with mock.patch.object(mc._opener, "open", side_effect=OSError(f"ключ {KEY} в тексте")):
+            self.assertIsNone(mc._fetch(mc.GLOBAL))
+        self.assertEqual(self.logs[-1], "сеть: OSError")
+        self.assertFalse(any(KEY in m for m in self.logs))
+        with mock.patch.object(mc._opener, "open", return_value=Resp(b"x" * (mc.BODY_MAX + 1))):
+            self.assertIsNone(mc._fetch(mc.GLOBAL))
+        self.assertEqual(self.logs[-1], f"ответ больше {mc.BODY_MAX} байт")
+        clock = iter(range(0, 10_000, 2))
+        with mock.patch.object(mc._opener, "open", return_value=Resp(b"[1]" * 100, step=1)), \
+                mock.patch.object(mc.time, "monotonic", lambda: next(clock)):
+            self.assertIsNone(mc._fetch(mc.GLOBAL, timeout=5))
+        self.assertEqual(self.logs[-1], "не уложился в 5 с")
+
+    def test_redirect_broken_url_and_broken_date_go_nowhere(self):
+        self.assertIsNone(mc._NoRedirect().redirect_request(None, None, 302, "x", {}, "https://evil.example/"))
+        self.assertFalse(mc._allowed("https://[pro-api.coinmarketcap.com/v1"))
+        self.assertIsNone(mc._day("2026-13-45T00:00:00.000Z"))
+
+    def test_failed_disk_write_is_logged_and_leaves_no_temp_file(self):
+        mc.set_cache_dir(os.path.join(self.tmp, "нет такой папки"))
+        self.addCleanup(mc.set_cache_dir, None)
+        mc._file_save("mcap.json", {"ok": True})
+        self.assertEqual(self.logs[-1], "копия на диске: FileNotFoundError")
+        mc.set_cache_dir(self.tmp)
+        mc._file_save("mcap.json", {"bad": {1}})
+        self.assertEqual(self.logs[-1], "копия на диске: TypeError")
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_crash_in_background_build_is_logged_and_rests(self):
+        mc._busy.set()
+        with mock.patch.object(mc, "build", side_effect=ZeroDivisionError("секрет")):
+            mc._bg()
+        self.assertEqual(self.logs[-1], "сборка: ZeroDivisionError")  # без текста ошибки
+        self.assertIsNotNone(mc._st.fail)
+        self.assertFalse(mc._busy.is_set())
+
+    def test_thread_start_failure_does_not_stick(self):
+        with mock.patch.object(mc.threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            self.assertEqual(mc.mcap_data(wait=0), {"ok": False, "error": "no_data"})
+        self.assertFalse(mc._busy.is_set())
+        self.assertEqual(self.logs[-1], "фон не запущен: no threads")
+
+    def test_restart_keeps_history_already_in_memory(self):
+        # Копия ответа с диска при перезапуске не затирает историю, которую
+        # модуль уже держит в памяти.
+        mc.set_cache_dir(self.tmp)
+        self.addCleanup(mc.set_cache_dir, None)
+        with mock.patch.object(mc, "_fetch", Net()):
+            mc.build()
+        mine = (time.time(), [[T0, 10**12, 50.0, 15.0], [T0 + DAY, 10**12, 50.0, 15.0]])
+        mc._st = mc._State()
+        mc.set_cache_dir(self.tmp)
+        mc._st.hist = mine
+        with mock.patch.object(mc, "_fetch", side_effect=AssertionError("в сеть")):
+            got = mc.mcap_data()
+        self.assertTrue(got["ok"])
+        self.assertIs(mc._st.hist, mine)
+
 if __name__ == "__main__":
     unittest.main()

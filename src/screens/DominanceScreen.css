@@ -138,3 +138,8 @@
 .dm-pop span i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .dm-pop { max-width: 66%; }
 .dm-pop span bdi { white-space: nowrap; }
+
+/* Подписи экрана — цветом --dim, а не --dim-2: тот на карточке даёт 3,55:1,
+   ниже нормы WCAG AA (4,5:1); проверяет браузерный тест (ревизия 27.12.2026).
+   Только в этом экране: .lq-hint, .fg-year и .fg-row — общие с другими. */
+.dm .lq-hint, .dm .fg-year small, .dm .fg-row b small { color: var(--dim); }

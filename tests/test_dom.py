@@ -768,5 +768,110 @@ class TlsTest(unittest.TestCase):
         self.assertTrue(https[0]._context.check_hostname)
 
 
+
+# ── Ревизия 27.12.2026: причина сбоя — в журнал, все пути — под тестом ─────
+
+class ReviewTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.logs: list[str] = []
+        p = mock.patch.object(dom, "_log", self.logs.append)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_failed_request_says_why_in_the_log(self):
+        # Раньше — молча: по «нет данных» было не понять, что чинить.
+        err = dom.urllib.error.HTTPError(dom.INFO, 500, "x", {}, None)  # type: ignore[arg-type]
+        with mock.patch.object(dom._opener, "open", side_effect=err):
+            self.assertIsNone(dom._fetch(dom.INFO, {}, 5))
+        self.assertEqual(self.logs[-1], "Hyperliquid: HTTP 500")
+        with mock.patch.object(dom._opener, "open", side_effect=OSError("сеть упала")):
+            self.assertIsNone(dom._fetch(dom.INFO, {}, 5))
+        self.assertEqual(self.logs[-1], "Hyperliquid: OSError: сеть упала")
+        with mock.patch.object(dom._opener, "open", return_value=Resp(b"x" * (dom.BODY_MAX + 1))):
+            self.assertIsNone(dom._fetch(dom.INFO, {}, 5))
+        self.assertEqual(self.logs[-1], f"Hyperliquid: ответ больше {dom.BODY_MAX} байт")
+        clock = iter(range(0, 10_000, 2))
+        with mock.patch.object(dom._opener, "open", return_value=Resp(b"[1]" * 100, step=1)), \
+                mock.patch.object(dom.time, "monotonic", lambda: next(clock)):
+            self.assertIsNone(dom._fetch(dom.INFO, {}, 5))
+        self.assertEqual(self.logs[-1], "Hyperliquid: не уложился в 5 с")
+
+    def test_build_without_coin_list_or_bitcoin_says_why(self):
+        with mock.patch.object(dom, "_fetch", lambda u, b, t: None):
+            self.assertFalse(dom.build(sleep=lambda s: None)["ok"])
+        self.assertIn("Hyperliquid: нет списка монет (или в нём нет BTC)", self.logs)
+        self.logs.clear()
+        dom._st = dom._State()
+        dom.set_cache_dir(self.tmp)
+        # Список есть, а цен биткоина за WINDOW дней нет — считать нечего.
+        net = Net({"BTC": False, "A0": False}, {"BTC": flat(10, 30_000), "A0": flat(10, 1)})
+        self.assertFalse(self.run_build(net)["ok"])
+        self.assertTrue(any(m.startswith("расчёт: нет цен биткоина") for m in self.logs), self.logs)
+
+    def test_shared_budget_says_no_like_a_429(self):
+        # Общий бюджет Hyperliquid сервера (автоторговля — первой): «нельзя» —
+        # как 429, в сеть запрос не уходит.
+        with mock.patch.object(dom, "HL_TAKE", lambda body: False), \
+                mock.patch.object(dom._opener, "open", side_effect=AssertionError("в сеть")), \
+                self.assertRaises(dom._Limited):
+            dom._fetch(dom.INFO, {"type": "meta"}, 5)
+        with mock.patch.object(dom, "HL_TAKE", lambda body: True), \
+                mock.patch.object(dom._opener, "open", return_value=Resp(b"[1]")):
+            self.assertEqual(dom._fetch(dom.INFO, {"type": "meta"}, 5), b"[1]")
+
+    def test_redirect_and_broken_url_go_nowhere(self):
+        self.assertIsNone(dom._NoRedirect().redirect_request(None, None, 302, "x", {}, "https://evil.example/"))
+        self.assertFalse(dom._allowed("https://[api.hyperliquid.xyz/info"))
+
+    def test_failed_disk_write_is_logged_and_leaves_no_temp_file(self):
+        blocker = os.path.join(self.tmp, "file")
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("x")
+        dom.set_cache_dir(os.path.join(blocker, "sub"))
+        dom._file_save("dom.json", {"ok": True})
+        self.assertTrue(self.logs and self.logs[-1].startswith("копия на диске:"), self.logs)
+        dom.set_cache_dir(self.tmp)
+        dom._file_save("dom.json", {"bad": {1}})
+        self.assertIn("TypeError", self.logs[-1])
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["file"])
+
+    def test_btc_closes_from_memory_and_from_disk(self):
+        # Запасная цена «Страха и жадности»: без сети, из памяти или с диска.
+        dom._st.px = {"BTC": {T0: (30_000.0, 1e9), T0 + DAY: (31_000.0, 1e9)}, "ETH": {T0: (2000.0, 1.0)}}
+        self.assertEqual(dom.btc_closes(), {T0: 30_000.0, T0 + DAY: 31_000.0})
+        dom._px_save(dom._st.px)
+        dom._st = dom._State()
+        dom.set_cache_dir(self.tmp)
+        self.assertEqual(dom.btc_closes(), {T0: 30_000.0, T0 + DAY: 31_000.0})
+        self.assertIn("BTC", dom._st.px)  # с диска — один раз, дальше из памяти
+        dom._st = dom._State()
+        dom.set_cache_dir(None)
+        self.assertEqual(dom.btc_closes(), {})
+        # Пока копия читалась с диска, сборка уже положила свежие свечи —
+        # они не затираются старой копией.
+        fresh = {"BTC": {T0: (40_000.0, 1e9)}}
+
+        def race():
+            dom._st.px = fresh
+            return {"BTC": {T0: (1.0, 1.0)}}
+        with mock.patch.object(dom, "_px_load", race):
+            dom.btc_closes()
+        self.assertIs(dom._st.px, fresh)
+
+    def test_crash_in_background_build_is_logged_and_rests(self):
+        dom._busy.set()
+        with mock.patch.object(dom, "build", side_effect=ZeroDivisionError("x")):
+            dom._bg()
+        self.assertEqual(self.logs[-1], "сборка: ZeroDivisionError: x")
+        self.assertIsNotNone(dom._st.fail)
+        self.assertFalse(dom._busy.is_set())
+
+    def test_thread_start_failure_does_not_stick(self):
+        with mock.patch.object(dom.threading.Thread, "start", side_effect=RuntimeError("no threads")):
+            self.assertEqual(dom.dom_data(wait=0), {"ok": False, "error": "no_data"})
+        self.assertFalse(dom._busy.is_set())
+        self.assertEqual(self.logs[-1], "фон не запущен: no threads")
+
 if __name__ == "__main__":
     unittest.main()

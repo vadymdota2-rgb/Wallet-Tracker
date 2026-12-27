@@ -307,6 +307,14 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: "3.11"
+      # Доминация и альтсезон (wt_dom, wt_mcap, lib/dom.ts): каждая строка и
+      # ветвление проверены тестом — как у халвинга (ревизия 27.12.2026).
+      - name: Покрытие доминации и альтсезона — 100 % строк и ветвлений
+        run: |
+          python -m pip install -q coverage==7.6.1
+          python -m coverage run --branch --include='*/wt_dom.py,*/wt_mcap.py' -m unittest tests.test_dom tests.test_dom_fuzz tests.test_dom_http tests.test_dom_policy tests.test_mcap tests.test_mcap_fuzz
+          python -m coverage report -m --fail-under=100
+          node --test --experimental-test-coverage --test-coverage-include='src/lib/dom.ts' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/dom.test.ts tests/dom.props.test.ts
       - name: Мутационная проверка «Институциональных потоков»
         run: python tools/mutate-etf.py
 

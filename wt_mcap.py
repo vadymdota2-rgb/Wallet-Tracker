@@ -150,17 +150,22 @@ def _fetch(url: str, timeout: float = 20, limit: int = BODY_MAX) -> bytes | None
             buf = bytearray()
             while len(buf) <= limit:
                 if time.monotonic() > end:
+                    _log(f"не уложился в {timeout:.0f} с")
                     return None
                 chunk: bytes = r.read1(min(CHUNK, limit + 1 - len(buf)))
                 if not chunk:
                     return bytes(buf)
                 buf += chunk
+            _log(f"ответ больше {limit} байт")
             return None
     except urllib.error.HTTPError as e:
         # Код ответа — в журнал (401 — неверный ключ, 429 — лимит), ключ — нет.
         _log(f"HTTP {e.code}")
         return None
-    except (OSError, ValueError, http.client.HTTPException):
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        # Сбой сети — в журнал только видом ошибки, без её текста: так в
+        # журнал не попадёт ничего из запроса (ревизия 27.12.2026).
+        _log(f"сеть: {type(e).__name__}")
         return None
 
 

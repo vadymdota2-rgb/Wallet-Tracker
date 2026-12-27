@@ -329,3 +329,14 @@ test("сроки графика — только те, что покрывает
   assert.equal(pickedRange(["365", "1095"], "1825"), "1095");
   assert.equal(pickedRange(["365", "1095"], "365"), "365");
 });
+
+test("история доминации: день не из четырёх чисел — истории нет (графика нет), остальной ответ годен", () => {
+  const MC = { ok: true, btc: [57.49, 57.21], eth: [11.2, 11.4], alt: [42.51, 42.79], cap: [2.85e12, null], at: NOW,
+    hist: [[NOW - NOW % DAY - DAY, 2.8e12, 57, 11], [NOW - NOW % DAY, 2.85e12, 57.49, 11.2]] };
+  for (const bad of [5, [1, 2, 3], [1, 2, 3, 4, 5], "день"]) {
+    const r = validMcap({ ...MC, hist: [MC.hist[0], bad] }, NOW);
+    assert.ok(r, JSON.stringify(bad));
+    assert.deepEqual(r.hist, [], JSON.stringify(bad));
+  }
+  assert.equal(validMcap(MC, NOW)!.hist.length, 2);
+});
