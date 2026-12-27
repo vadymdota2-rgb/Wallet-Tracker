@@ -44,6 +44,7 @@ export const de: Dict = {
   already_tracking: "⚠️ Du beobachtest diese Wallet bereits.",
   at_title: "Autotrading",
   back_button: "← Zurück",
+  bc_title: "BSC-Kopierhandel",
   big_empty: "In diesem Zeitraum noch keine Trades.",
   big_perp_title: "Größte Positionen",
   big_title: "Analyse",

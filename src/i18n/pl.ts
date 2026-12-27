@@ -44,6 +44,7 @@ export const pl: Dict = {
   already_tracking: "⚠️ Już śledzisz ten portfel.",
   at_title: "Autotrading",
   back_button: "← Wstecz",
+  bc_title: "Kopiowanie BSC",
   big_empty: "Brak transakcji w tym okresie.",
   big_perp_title: "Największe pozycje",
   big_title: "Analityka",

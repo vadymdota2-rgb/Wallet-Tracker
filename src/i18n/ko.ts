@@ -44,6 +44,7 @@ export const ko: Dict = {
   already_tracking: "⚠️ 이미 이 지갑을 추적 중입니다.",
   at_title: "자동매매",
   back_button: "← 뒤로",
+  bc_title: "BSC 카피 매매",
   big_empty: "이 기간에는 아직 거래가 없습니다.",
   big_perp_title: "최대 포지션",
   big_title: "분석",

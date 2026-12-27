@@ -44,6 +44,7 @@ export const hi: Dict = {
   already_tracking: "⚠️ आप पहले से यह वॉलेट ट्रैक कर रहे हैं।",
   at_title: "ऑटो-ट्रेडिंग",
   back_button: "← वापस",
+  bc_title: "BSC कॉपी",
   big_empty: "इस अवधि में अभी कोई ट्रेड नहीं।",
   big_perp_title: "सबसे बड़ी पोजीशन",
   big_title: "विश्लेषण",

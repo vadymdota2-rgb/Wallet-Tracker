@@ -23,6 +23,7 @@ description: Выпуск любой правки Wallet-Tracker, кроме а�
 | Карта ликвидаций | `wt_liqmap.py` | `src/lib/liqmap.ts`, `LiqMapScreen` | `typecheck:liqmap` | `mutate-liqmap` | `liqmap` |
 | Рынки | `wt_markets.py` | `src/lib/markets.ts` | `typecheck:markets` | `mutate-markets` | `markets` |
 | Скринер и Фибо | `wt_screen.py` | `src/lib/screener.ts`, `fibo.ts` | `typecheck:screen` | `mutate-screen` | `screener` |
+| Копирование BSC (только владелец) | `wt_bsccopy.py` | `src/lib/bsccopy.ts`, `BscCopyScreen` | `typecheck:bsccopy` | `mutate-bsccopy` | `bsccopy` |
 | Прочее (кошельки, дайджест, щит, казначейства, капитализация, биткоин) | `whale_api.py`, `wt_*.py` | `src/` | общий `typecheck` | — | `wallet`, `hints` |
 
 Список — на момент записи; верить CI-файлу, если они расходятся. Строгий TS

@@ -44,6 +44,7 @@ export const uk: Dict = {
   already_tracking: "⚠️ Ви вже відстежуєте цей гаманець.",
   at_title: "Автоторгівля",
   back_button: "← Назад",
+  bc_title: "Копіювання BSC",
   big_empty: "За цей період угод поки немає.",
   big_perp_title: "Найбільші позиції",
   big_title: "Аналітика",

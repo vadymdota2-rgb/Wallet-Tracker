@@ -44,6 +44,7 @@ export const ru: Dict = {
   already_tracking: "⚠️ Вы уже отслеживаете этот кошелёк.",
   at_title: "Автоторговля",
   back_button: "← Назад",
+  bc_title: "Копирование BSC",
   big_empty: "За этот период сделок пока нет.",
   big_perp_title: "Крупнейшие позиции",
   big_title: "Аналитика",

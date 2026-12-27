@@ -44,6 +44,7 @@ export const vi: Dict = {
   already_tracking: "⚠️ Bạn đã theo dõi ví này.",
   at_title: "Giao dịch tự động",
   back_button: "← Quay lại",
+  bc_title: "Sao chép BSC",
   big_empty: "Chưa có giao dịch trong khoảng này.",
   big_perp_title: "Vị thế lớn nhất",
   big_title: "Phân tích",
