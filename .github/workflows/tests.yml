@@ -345,7 +345,7 @@ jobs:
           python -m pip install -q coverage==7.6.1
           python -m coverage run --branch --include='*/wt_bsccopy.py' -m unittest tests.test_bsccopy
           python -m coverage report -m --fail-under=100
-          node --test --experimental-test-coverage --test-coverage-include='src/lib/bsccopy.ts' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/bsccopy.test.ts tests/bsccopy.props.test.ts
+          node --import ./tests/ts-resolve.mjs --test --experimental-test-coverage --test-coverage-include='src/lib/bsccopy.ts' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/bsccopy.test.ts tests/bsccopy.props.test.ts
       - name: Мутационная проверка копирования BSC (вкладка и сервер)
         run: python tools/mutate-bsccopy.py
 
