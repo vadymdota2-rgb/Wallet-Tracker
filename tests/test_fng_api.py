@@ -267,6 +267,19 @@ class BuildTest(unittest.TestCase):
         self.assertTrue(fng._failed())
         self.assertEqual(len(calls), 1)  # цены без индекса не нужны
 
+    def test_cut_price_history_is_not_trusted(self):
+        # Обрезанная история цен (меньше MIN_DAYS точек) — не история: экран
+        # не построит месяцы по десятку точек.
+        pts = fake.history_points()
+        few = json.dumps({"prices": pts[:fng.MIN_DAYS - 1]}).encode()
+        with mock.patch.object(fng, "_fetch", fake.network({"historical-price": few})), \
+                mock.patch.object(fng, "_now", lambda: fake.NOW):
+            self.assertIsNone(fng._history())
+        enough = json.dumps({"prices": pts[:fng.MIN_DAYS]}).encode()
+        with mock.patch.object(fng, "_fetch", fake.network({"historical-price": enough})), \
+                mock.patch.object(fng, "_now", lambda: fake.NOW):
+            self.assertIsNotNone(fng._history())
+
     def test_cut_index_is_not_trusted(self):
         rows = fake.index_rows()
         cut = json.dumps({"data": rows[:500]}).encode()
@@ -744,6 +757,31 @@ class CacheTest(unittest.TestCase):
             json.dump(good, f)
         self.assertTrue(fng._file_load() == good, "копия с диска не та")
 
+    def test_failed_disk_write_is_logged_and_leaves_no_temp_file(self):
+        good, _ = build()
+        logs: list[str] = []
+        # Папку не создать (на её месте файл) — запись не роняет модуль.
+        blocker = os.path.join(self.tmp, "file")
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("x")
+        fng.set_cache_dir(os.path.join(blocker, "sub"))
+        self.addCleanup(fng.set_cache_dir, None)
+        with mock.patch.object(fng, "_log", logs.append):
+            fng._file_save(good)
+        self.assertTrue(logs and logs[-1].startswith("копия на диске:"), logs)
+        # Ответ не пишется (порча посреди записи) — недописанный файл убран.
+        fng.set_cache_dir(self.tmp)
+        with mock.patch.object(fng, "_log", logs.append):
+            fng._file_save({**good, "at": {1}})  # type: ignore[typeddict-item]
+        self.assertIn("TypeError", logs[-1])
+        self.assertEqual(sorted(os.listdir(self.tmp)), ["file"])
+
+    def test_without_a_cache_folder_nothing_is_read_or_swept(self):
+        fng.set_cache_dir(None)
+        with mock.patch.object(fng.os, "listdir", side_effect=AssertionError("уборка без папки")):
+            fng._sweep()
+        self.assertIsNone(fng._file_load())
+
     def test_valid_days_rules(self):
         good, _ = build()
         days = good["days"]
@@ -751,6 +789,7 @@ class CacheTest(unittest.TestCase):
             self.assertTrue(fng.valid_days(days) == days, "годные дни отвергнуты")
             self.assertIsNone(fng.valid_days(days[:999]))  # мало дней
             self.assertIsNone(fng.valid_days(days[:500] + days[501:]))  # дыра
+            self.assertIsNone(fng.valid_days([*days[:500], "день", *days[501:]]))  # день не список
             ok_hl = [list(x) for x in days]
             ok_hl[0][3] = fng.F_HL
             self.assertIsNotNone(fng.valid_days(ok_hl))

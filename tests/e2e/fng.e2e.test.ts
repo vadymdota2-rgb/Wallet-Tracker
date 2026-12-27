@@ -429,6 +429,65 @@ describe("Страх и жадность", () => {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  // Ревизия 27.12.2026 — как у доминации, фандинга и рынков.
+  test("весь текст экрана читается: контраст не ниже 4,5:1 (WCAG AA), и цвета зон тоже", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    await page.locator(".fg-tbl > summary").click();
+    await page.locator(".lq-how > summary").click();
+    const low = await page.evaluate(() => {
+      const lum = (m: number[]) => {
+        const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(m[0]!) + 0.7152 * f(m[1]!) + 0.0722 * f(m[2]!);
+      };
+      const bgOf = (el: Element | null): number[] => {
+        for (let e = el; e; e = e.parentElement) {
+          const m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number);
+          if (m && (m.length < 4 || m[3]! > 0.5)) return m;
+        }
+        return [5, 10, 22];
+      };
+      const out: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(".sheet *")) {
+        // Подписи внутри графиков — часть рисунка (у них fill, а не color).
+        // Переключатели периода — общий для всего приложения .seg (выбранный —
+        // белым на синем), не этого экрана.
+        if (el.closest("svg, [aria-hidden='true'], .seg")) continue;
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim())) continue;
+        const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
+        const b = lum(bgOf(el));
+        const k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (k < 4.5) out.push(`${el.tagName}.${el.className} «${(el.textContent ?? "").trim().slice(0, 20)}» ${k.toFixed(2)}`);
+      }
+      return out;
+    });
+    assert.deepEqual(low, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+    // Число и зона окрашены по зоне сегодняшнего дня — каждый из пяти цветов
+    // на карточке тоже не ниже 4,5:1.
+    for (const v of [12, 35, 50, 65, 90]) {
+      const days = REAL.days.map((d, i) => (i === REAL.days.length - 1 ? [d[0], v, d[2], d[3]] : d));
+      const o = await open({ reply: { ...REAL, days } });
+      await ready(o.page);
+      const bad = await o.page.evaluate(() => {
+        const lum = (m: number[]) => {
+          const f = (x: number) => (x / 255 <= 0.03928 ? x / 255 / 12.92 : ((x / 255 + 0.055) / 1.055) ** 2.4);
+          return 0.2126 * f(m[0]!) + 0.7152 * f(m[1]!) + 0.0722 * f(m[2]!);
+        };
+        // Фон карточки — полупрозрачный градиент: берём его светлый край
+        // (rgb 7 14 30) — темнее строже не будет.
+        const card = lum([7, 14, 30]);
+        return [...document.querySelectorAll<HTMLElement>(".fg-val, .fg-zone")].map((el) => {
+          const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
+          return (Math.max(a, card) + 0.05) / (Math.min(a, card) + 0.05);
+        }).filter((k) => k < 4.5).map((k) => k.toFixed(2));
+      });
+      assert.deepEqual(bad, [], String(v));
+      await o.ctx.close();
+    }
+  });
+
   test("экраны ×1, ×2, ×3: место для пальца не меньше 40 px, сетка по пикселям, ничего не вылезает", async () => {
     for (const scale of [1, 2, 3]) {
       const { ctx, page, errors } = await open({ width: 360, scale });

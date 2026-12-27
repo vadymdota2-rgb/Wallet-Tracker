@@ -198,6 +198,37 @@ test("после начала зоны: только «свежие» входы
   assert.equal(e.calm, 0);
 });
 
+test("после начала крайней жадности — насколько цена росла дальше; случаев нет — нули, а не NaN", () => {
+  const vs = Array.from({ length: 200 }, () => 50);
+  vs[10] = 90;
+  const d: FngDay[] = make(vs).map((x, i) => [x[0], x[1], i === 50 ? 20_000 : 10_000, 0]);
+  const e = afterEntry(d, 4, false);
+  assert.deepEqual(e, { n: 1, move: 1, days: 40, calm: 1 });
+  // Ни одного начала зоны — пусто, без деления на ноль.
+  assert.deepEqual(afterEntry(make(Array.from({ length: 200 }, () => 50)), 0, true), { n: 0, move: 0, days: 0, calm: 0 });
+});
+
+test("похожих дней нет — доли и медианы нули, а не NaN", () => {
+  // Сегодня индекс 100, раньше — всегда 0: похожих дней ни одного.
+  const vs = Array.from({ length: 500 }, () => 0);
+  vs[499] = 100;
+  const a = analogs(make(vs))!;
+  assert.equal(a.n, 0);
+  assert.deepEqual([a.up30, a.med30, a.up90, a.med90], [0, 0, 0, 0]);
+});
+
+test("расхождение: день без цены через 30 дней в историю не идёт", () => {
+  // Цена растёт, настроение — страх: каждый день — «на верху 60 дней».
+  // У дня 100 цены нет: дни 70 (через 30 — день 100) и 100 в счёт не идут.
+  const vs = Array.from({ length: 200 }, () => 30);
+  const d: FngDay[] = make(vs).map((x, i) => [x[0], x[1], i === 100 ? 0 : 10_000 + i * 10, 0]);
+  const v = divergence(d)!;
+  assert.equal(v.kind, "hi");
+  // Дни 60…169: у дня 100 цены нет (не верх), у дня 70 нет цены через 30 дней;
+  // дни 101…159 видят в окне день без цены — окно короче, но верх тот же.
+  assert.equal(v.n, 110 - 2);
+});
+
 test("похожие дни и расхождение — на образце сервера без падений", () => {
   const days = ok(REAL)!.days;
   const a = analogs(days);

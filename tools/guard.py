@@ -814,6 +814,12 @@ say("страх и жадность: разметка цен mempool.space (св
     and "for fmt in fake.FORMATS:" in _fgt and "def test_one_glitch_does_not_move_the_border(" in _fgt
     and "def test_sharp_midnight_hour_stays_the_price(" in _fgt and 'FORMATS = {"now": 0, "old": 7 * DAY}' in read(f"{APP}/tests/fng_fake.py")
     and "а индекс не выше 50" in read(f"{APP}/tools/i18n.json") and "days[i0]![1] <= 50" in _fgl)
+_wf = read(f"{APP}/.github/workflows/tests.yml")
+say("страх и жадность — жёсткая ревизия 27.12.2026: покрытие сервера и расчётов 100 % строк и ветвлений в CI, контраст текста экрана и цветов зон не ниже 4,5:1, проверка на сервере по документу",
+    "--include='*/wt_fng.py'" in _wf and "--test-coverage-include='src/lib/fng.ts' --test-coverage-lines=100 --test-coverage-branches=100" in _wf
+    and "весь текст экрана читается: контраст не ниже 4,5:1" in read(f"{APP}/tests/e2e/fng.e2e.test.ts")
+    and ".fg-scr .fg-by, .fg-scr .lq-hint" in read(f"{APP}/src/screens/FearGreedScreen.css")
+    and os.path.isfile(f"{APP}/docs/check-fng-server.md") and "docs/check-fng-server.md" in read(f"{APP}/.claude/skills/server-check/SKILL.md"))
 say("карта ликвидаций — отдельный модуль wt_liqmap: одиннадцать плеч (3–500×) с долями, как их держат, пять групп на экране, поддерживающая маржа меньше начальной; цена входа — по диапазону свечи (карта плотности, а не «гребёнка»); счёт по сетке цен; сборка в фоне, человек ждёт не дольше COLD_WAIT, сборок одновременно — не больше JOBS_MAX; крупнейшие уровни — скопления, подписи не налезают",
     os.path.isfile(f"{APP}/wt_liqmap.py") and "ENTRY = 5" in read(f"{APP}/wt_liqmap.py") and "JOBS_MAX = 4" in read(f"{APP}/wt_liqmap.py")
     and "COLD_WAIT = 8.0" in read(f"{APP}/wt_liqmap.py") and "(125, 0.01, 4), (200, 0.005, 4), (500, 0.005, 4)," in read(f"{APP}/wt_liqmap.py") and "x = d + min(gone, max(0.0, -d))" in read(f"{APP}/wt_liqmap.py") and "return min(MMR, 0.5 / lev)" in read(f"{APP}/wt_liqmap.py")

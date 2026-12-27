@@ -319,6 +319,15 @@ class SecurityTest(unittest.TestCase):
             self.assertIs(fng.fng_data(), good)
         self.assertFalse(fng._busy.is_set())
 
+    def test_thread_start_failure_on_cold_start_is_no_data_at_once(self):
+        # Ответа ещё нет, а поток не запустился: ждать нечего — сразу «нет
+        # данных», без join на несуществующую сборку; следующий запрос попробует снова.
+        with mock.patch.object(fng.threading.Thread, "start", side_effect=RuntimeError("no threads")), \
+                mock.patch.object(fng.threading.Thread, "join", side_effect=AssertionError("ждёт пустоту")), \
+                mock.patch("sys.stderr", io.StringIO()):
+            self.assertEqual(fng.fng_data(), {"ok": False, "error": "no_data"})
+        self.assertFalse(fng._busy.is_set())
+
     def test_log_is_one_short_line(self):
         err = io.StringIO()
         with mock.patch("sys.stderr", err):

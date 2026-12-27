@@ -1,7 +1,7 @@
 /* «Страх и жадность» — своё оформление экрана (общие .fg-* — в app.css:
    ими пользуется и «Альтсезон»). */
 
-/* Цена, досчитанная между недельными точками, — бледнее точной. */
+/* Цена, досчитанная между соседними точками, — бледнее точной. */
 .fg-line.est { opacity: 0.55; }
 
 /* График выбирается и с клавиатуры (стрелки, Home, End, Esc). */
@@ -38,3 +38,9 @@
   .fg-svg, .fg-gauge, .fg-dist, .fg-legend i { forced-color-adjust: none; }
   .fg-plot.fg-keys:focus-visible { outline-color: Highlight; }
 }
+
+/* Подписи экрана — цветом --dim, а не --dim-2: тот на карточке даёт 3,55:1,
+   ниже нормы WCAG AA (4,5:1); проверяет браузерный тест (ревизия 27.12.2026).
+   Только в этом экране: .fg-* и .lq-hint — и у «Альтсезона» и карт. */
+.fg-scr .fg-by, .fg-scr .lq-hint, .fg-scr .fg-year small, .fg-scr .fg-row b small,
+.fg-scr .fg-st-h small, .fg-scr .fg-st > b small, .fg-scr .fi-fwd-r > small { color: var(--dim); }
