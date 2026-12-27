@@ -172,16 +172,17 @@ class ClientPolicyTest(unittest.TestCase):
                 self.assertIsNone(re.search(pat, code), f"{path}: {pat}")
 
     def test_links_go_only_to_the_source_and_its_license(self):
-        # Ссылки наружу — только подпись источника (TFTC) и его лицензия, и
-        # только через openExternal (Telegram спросит, открыть ли).
+        # Ссылки наружу — только подписи источников (TFTC и SoSoValue — чьи
+        # цифры) и лицензия TFTC, и только через openExternal (Telegram
+        # спросит, открыть ли).
         code = strip_comments(read("src/screens/EtfScreen.tsx"))
-        self.assertEqual(sorted(set(re.findall(r"href=\{(\w+)\}", code))), ["CCBY_URL", "TFTC_URL"])
+        self.assertEqual(sorted(set(re.findall(r"href=\{(\w+)\}", code))), ["CCBY_URL", "SOSO_URL", "TFTC_URL"])
         self.assertIsNone(re.search(r'https?://', code))
-        self.assertEqual(code.count("openExternal("), 2)
+        self.assertEqual(code.count("openExternal("), 3)
         # Сами адреса — в одном месте (etfView): их берут и экран, и дайджест.
         view = strip_comments(read("src/screens/etfView.ts"))
         self.assertEqual(sorted(set(re.findall(r'https://[^"\s]+', view))),
-                         ["https://creativecommons.org/licenses/by/4.0/", "https://www.tftc.io/bitcoin-etf-flows"])
+                         ["https://creativecommons.org/licenses/by/4.0/", "https://sosovalue.com", "https://www.tftc.io/bitcoin-etf-flows"])
         self.assertNotIn("href", strip_comments(read("src/screens/EtfMore.tsx")))
 
     def test_calculation_is_pure(self):

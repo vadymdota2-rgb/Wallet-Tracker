@@ -135,7 +135,10 @@ class EtfTest(unittest.TestCase):
         # показывать в приложении), ни сводок CoinMarketCap и CoinGecko.
         self.assertEqual({u.split("/")[2] for u in net.urls}, {"www.tftc.io", "publicreporting.cftc.gov"})
         # Ответ /api/etf открыт: подпись набора и лицензии — в каждом ответе.
-        self.assertEqual(r["by"], "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0: creativecommons.org/licenses/by/4.0/)")
+        # Подпись, как просит набор (attribution), и подпись SoSoValue — чьи
+        # цифры (licenseNote; решение владельца 27.12.2026).
+        self.assertEqual(r["by"], "The Commoner Bitcoin ETF Tracker by TFTC — tftc.io/bitcoin-etf-flows "
+                                  "(CC BY 4.0: creativecommons.org/licenses/by/4.0/). Data provided by SoSoValue")
         self.assertFalse(hasattr(etf, "set_chain"))
 
     def test_implausible_rows_are_skipped(self):

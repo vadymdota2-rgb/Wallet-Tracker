@@ -7,11 +7,17 @@ import { useLayoutEffect, useState, type RefObject } from "react";
 import { num, usdWord } from "../lib/format";
 import { dateStr } from "./timeAxis";
 
-/* Потоки и активы фондов, цена дня — открытый набор TFTC под лицензией CC BY 4.0:
+/* Потоки и активы фондов, цена дня — открытый набор TFTC («The Commoner Bitcoin
+   ETF Tracker by TFTC»; CC BY 4.0 — на работу TFTC):
    условие — подпись источника со ссылкой и ссылка на лицензию рядом с
    данными, везде, где их показываем (экран потоков, дайджест). */
 export const TFTC_URL = "https://www.tftc.io/bitcoin-etf-flows";
 export const CCBY_URL = "https://creativecommons.org/licenses/by/4.0/";
+/* Сами цифры потоков и активов фондов в наборе — от SoSoValue: на их
+   условиях и с подписью «Data provided by SoSoValue» рядом с ними (поле
+   licenseNote набора; решение владельца 27.12.2026). Подпись — как просят,
+   по-английски, на всех языках. */
+export const SOSO_URL = "https://sosovalue.com";
 
 /** Приток — зелёный, отток — красный, как на биржах. */
 export const UP = "#0ecb81";

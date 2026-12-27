@@ -37,7 +37,7 @@ import { Boundary } from "../components/Boundary";
 import { Frame } from "./Screen";
 import { CmeSection, HeldSection, Holders } from "./EtfMore";
 import { dateStr, timeTicks } from "./timeAxis";
-import { CCBY_URL, DN, TFTC_URL, UP, coinsShort, dateNb, flagOf, heightK, iso, money, tone, useWidth } from "./etfView";
+import { CCBY_URL, DN, SOSO_URL, TFTC_URL, UP, coinsShort, dateNb, flagOf, heightK, iso, money, tone, useWidth } from "./etfView";
 import "./EtfScreen.css";
 
 type Lang = Parameters<typeof t>[0];
@@ -656,8 +656,10 @@ export function EtfScreen() {
             ) : null}
             <p className="fg-by">
               {t(lang, "ef_by")}{" "}
-              <a href={TFTC_URL} onClick={(e) => { e.preventDefault(); openExternal(TFTC_URL); }}>TFTC</a>
-              {" ("}<a href={CCBY_URL} onClick={(e) => { e.preventDefault(); openExternal(CCBY_URL); }}>CC BY 4.0</a>{")"}
+              <a href={TFTC_URL} onClick={(e) => { e.preventDefault(); openExternal(TFTC_URL); }}>The Commoner Bitcoin ETF Tracker by TFTC</a>
+              {" ("}<a href={CCBY_URL} onClick={(e) => { e.preventDefault(); openExternal(CCBY_URL); }}>CC BY 4.0</a>{"). "}
+              {/* Сами цифры — SoSoValue: их подпись, как они просят (etfView, SOSO_URL). */}
+              {"Data provided by "}<a href={SOSO_URL} onClick={(e) => { e.preventDefault(); openExternal(SOSO_URL); }}>SoSoValue</a>
               {thru ? `, ${thru}` : ""}
               {/* «…2026 г.» уже с точкой — вторую не ставим. */}
               {/[.。]$/.test(thru) ? " " : ". "}

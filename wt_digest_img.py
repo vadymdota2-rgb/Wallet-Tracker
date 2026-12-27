@@ -32,13 +32,16 @@ C = {
 BOT_AT = "@WalletTrackerAppBot"
 # Потоки ETF — открытый набор TFTC (CC BY 4.0): условие — подпись источника со
 # ссылкой и лицензией рядом с цифрами — на картинке и в подписи к посту.
-TFTC_BY = "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0)"
+# С декабря 2026 г. — и подпись SoSoValue: сами цифры потоков — их (условие
+# набора, поле licenseNote; решение владельца 27.12.2026).
+TFTC_BY = "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0). Data provided by SoSoValue"
 # Чьи данные о блоках в строке халвинга (wt_halving.HOSTS): только эти имена.
 HALVING_BY = ("mempool.space", "blockstream.info", "blockchain.info")
 # В подписи к посту — со ссылкой на текст лицензии: CC BY 4.0 (п. 3(a)(1)(C))
 # требует не только название, но и адрес лицензии. На картинке ссылки не
 # нажимаются — там короткая строка, полная идёт в подписи к тому же посту.
-TFTC_BY_POST = "TFTC — https://www.tftc.io/bitcoin-etf-flows (CC BY 4.0: https://creativecommons.org/licenses/by/4.0/)"
+TFTC_BY_POST = ("The Commoner Bitcoin ETF Tracker by TFTC — https://www.tftc.io/bitcoin-etf-flows "
+                "(CC BY 4.0: https://creativecommons.org/licenses/by/4.0/). Data provided by SoSoValue")
 
 _I18N: dict = {}
 
@@ -221,7 +224,7 @@ def etf_sig_by(it: dict, lang: str) -> str:
     e = etf_btc(it)
     day = e.get("day") if e else None
     when = f" · {date_word(lang, day, year=False)}" if isinstance(day, int) and not isinstance(day, bool) and day > 0 else ""
-    return f"{when} · TFTC"
+    return f"{when} · TFTC · SoSoValue"
 
 
 def lines(it: dict, lang: str) -> list[tuple[str, str | None]]:

@@ -177,8 +177,8 @@ class DigestEtfDayTagTest(unittest.TestCase):
             self.assertNotIn("(", self.etf_line(self.issue(-643_000_000, day), "ru"), day)
 
     def test_signal_label_names_the_trading_day(self):
-        self.assertEqual(dgi.etf_sig_by(self.issue(-643_000_000), "ru"), " · 30 октября · TFTC")
-        self.assertEqual(dgi.etf_sig_by(self.issue(-643_000_000, None), "ru"), " · TFTC")
+        self.assertEqual(dgi.etf_sig_by(self.issue(-643_000_000), "ru"), " · 30 октября · TFTC · SoSoValue")
+        self.assertEqual(dgi.etf_sig_by(self.issue(-643_000_000, None), "ru"), " · TFTC · SoSoValue")
 
 
 # Ответ wt_mcap.mcap_data: сейчас и вчера.

@@ -842,6 +842,14 @@ say("доминация — жёсткая ревизия 27.12.2026: сбой H
     and "весь текст экрана читается: контраст не ниже 4,5:1" in read(f"{APP}/tests/e2e/dom.e2e.test.ts")
     and ".dm .lq-hint, .dm .fg-year small" in read(f"{APP}/src/screens/DominanceScreen.css")
     and os.path.isfile(f"{APP}/docs/check-dom-server.md") and "docs/check-dom-server.md" in read(f"{APP}/.claude/skills/server-check/SKILL.md"))
+# Решение владельца 27.12.2026: подпись SoSoValue (чьи цифры потоков) — везде рядом с цифрами ETF.
+_etv = read(f"{APP}/src/screens/etfView.ts")
+say("ETF: подпись «Data provided by SoSoValue» и «The Commoner Bitcoin ETF Tracker by TFTC» — на экране, в дайджесте, на картинке, в посте и сообщении; правовой текст и LICENSE — CC BY только на работу TFTC; цена дня — 21:00 UTC",
+    'export const SOSO_URL = "https://sosovalue.com";' in _etv
+    and "Data provided by SoSoValue" in read(f"{APP}/wt_etf.py") and "Data provided by SoSoValue" in read(f"{APP}/wt_digest_img.py")
+    and "href={SOSO_URL}" in read(f"{APP}/src/screens/EtfScreen.tsx") and "href={SOSO_URL}" in read(f"{APP}/src/screens/DigestMore.tsx")
+    and "provided by SoSoValue under SoSoValue's terms" in read(f"{APP}/LICENSE")
+    and "Data provided by SoSoValue" in read(f"{APP}/tools/i18n.json") and "mempool.space на 21:00 UTC" in read(f"{APP}/tools/i18n.json"))
 say("карта ликвидаций — отдельный модуль wt_liqmap: одиннадцать плеч (3–500×) с долями, как их держат, пять групп на экране, поддерживающая маржа меньше начальной; цена входа — по диапазону свечи (карта плотности, а не «гребёнка»); счёт по сетке цен; сборка в фоне, человек ждёт не дольше COLD_WAIT, сборок одновременно — не больше JOBS_MAX; крупнейшие уровни — скопления, подписи не налезают",
     os.path.isfile(f"{APP}/wt_liqmap.py") and "ENTRY = 5" in read(f"{APP}/wt_liqmap.py") and "JOBS_MAX = 4" in read(f"{APP}/wt_liqmap.py")
     and "COLD_WAIT = 8.0" in read(f"{APP}/wt_liqmap.py") and "(125, 0.01, 4), (200, 0.005, 4), (500, 0.005, 4)," in read(f"{APP}/wt_liqmap.py") and "x = d + min(gone, max(0.0, -d))" in read(f"{APP}/wt_liqmap.py") and "return min(MMR, 0.5 / lev)" in read(f"{APP}/wt_liqmap.py")
@@ -1829,14 +1837,15 @@ say("«Институциональные потоки»: медленный SEC
 _dgi = read(f"{APP}/wt_digest_img.py")
 _dgm3 = read(f"{APP}/src/screens/DigestMore.tsx")
 _fx = read(f"{APP}/tests/fixtures/etf.json")
-say("«Институциональные потоки»: подпись TFTC (CC BY 4.0) везде, где видны его цифры — экран, дайджест, картинки и пост канала, ответ API; условия не ограничивают права на данные; у образца — источники",
-    '"by": TFTC_BY' in _etfs and 'TFTC_BY = "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0' in _etfs
-    and 'TFTC_BY = "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0)"' in _dgi
+say("«Институциональные потоки»: подпись TFTC (CC BY 4.0) и SoSoValue (чьи цифры, с 27.12.2026) везде, где видны цифры — экран, дайджест, картинки и пост канала, ответ API; условия не ограничивают права на данные; у образца — источники",
+    '"by": TFTC_BY' in _etfs and 'TFTC_BY = ("The Commoner Bitcoin ETF Tracker by TFTC — tftc.io/bitcoin-etf-flows "' in _etfs
+    and 'TFTC_BY = "TFTC — tftc.io/bitcoin-etf-flows (CC BY 4.0). Data provided by SoSoValue"' in _dgi
     and """p.note(f"{tr(lang, 'dg_etf_by')} {TFTC_BY}")""" in _dgi
     and """parts.append(f"{tr(lang, 'dg_etf_by')} {TFTC_BY_POST}")""" in _dgi
-    and 'TFTC_BY_POST = "TFTC — https://www.tftc.io/bitcoin-etf-flows (CC BY 4.0: https://creativecommons.org/licenses/by/4.0/)"' in _dgi and 'return f"{when} · TFTC"' in _dgi and '"etf": etf_sig_by(it, lang)' in _dgi
+    and 'TFTC_BY_POST = ("The Commoner Bitcoin ETF Tracker by TFTC — https://www.tftc.io/bitcoin-etf-flows "' in _dgi
+    and '"(CC BY 4.0: https://creativecommons.org/licenses/by/4.0/). Data provided by SoSoValue")' in _dgi and 'return f"{when} · TFTC · SoSoValue"' in _dgi and '"etf": etf_sig_by(it, lang)' in _dgi
     and "openExternal(TFTC_URL)" in _dgm3 and "openExternal(CCBY_URL)" in _dgm3
-    and 's.k === "etf" ? <small>{etfDay ? ` · ${etfDayWord(lang, etfDay)}` : ""} · TFTC</small>' in _dgm3
+    and 's.k === "etf" ? <small>{etfDay ? ` · ${etfDayWord(lang, etfDay)}` : ""} · TFTC · SoSoValue</small>' in _dgm3
     and '{t(lang, "legal_terms_data")}' in read(f"{APP}/src/screens/LegalScreen.tsx")
     and os.path.isfile(f"{APP}/tests/fixtures/NOTICE.md") and "CC BY 4.0" in read(f"{APP}/tests/fixtures/NOTICE.md")
     and '"cbp"' not in _fx and '"by":"TFTC' in _fx and os.path.isfile(f"{APP}/tests/test_digest_sources.py"))

@@ -179,12 +179,13 @@ describe("институциональные потоки", () => {
     // Подпись источника и лицензии — ссылками (условие CC BY 4.0), с датой
     // «данные по», как просит TFTC; цен бирж (Coinbase) на экране нет.
     assert.equal(sp(await page.locator(".fg-by").innerText()),
-      "Потоки и активы фондов, цена дня: TFTC (CC BY 4.0), данные по 15 окт. 2026 г. Монеты, суммы и запасы считаем сами.");
+      "Потоки и активы фондов, цена дня: The Commoner Bitcoin ETF Tracker by TFTC (CC BY 4.0). Data provided by SoSoValue, данные по 15 окт. 2026 г. Монеты, суммы и запасы считаем сами.");
     assert.equal(await page.getByText("Coinbase").count(), 0);
     const links = page.locator(".fg-by a");
-    assert.deepEqual(await links.allInnerTexts(), ["TFTC", "CC BY 4.0"]);
+    // Сами цифры потоков — SoSoValue: их подпись, как просит набор (решение владельца 27.12.2026).
+    assert.deepEqual(await links.allInnerTexts(), ["The Commoner Bitcoin ETF Tracker by TFTC", "CC BY 4.0", "SoSoValue"]);
     assert.deepEqual(await links.evaluateAll((as) => as.map((a) => a.getAttribute("href"))),
-      ["https://www.tftc.io/bitcoin-etf-flows", "https://creativecommons.org/licenses/by/4.0/"]);
+      ["https://www.tftc.io/bitcoin-etf-flows", "https://creativecommons.org/licenses/by/4.0/", "https://sosovalue.com"]);
     // Ссылка не уводит приложение со страницы: открывается снаружи.
     const url = page.url();
     await links.first().click();

@@ -151,6 +151,8 @@ PY = [
     ("not in _st.told)[:NEW_MAX]", "not in _st.told)", "сообщений о новых фондах — не больше NEW_MAX"),
     ("                t = wt_treasury.RENAMED.get(k, k)", "                t = k", "сменил тикер (ARKB → TBIT) — один фонд"),
     ("                by[t] = by.get(t, 0.0) + _num(v)", "                by[t] = _num(v)", "старый и новый тикер в один день — сумма"),
+    # Решение владельца 27.12.2026: подпись SoSoValue — чьи цифры потоков — в ответе.
+    ('(CC BY 4.0: creativecommons.org/licenses/by/4.0/). Data provided by SoSoValue")', '(CC BY 4.0: creativecommons.org/licenses/by/4.0/)")', "ETF: подпись SoSoValue в ответе"),
 ]
 TR = [
     ('RENAMED: dict[str, str] = {"ARKB": "TBIT"}', "RENAMED: dict[str, str] = {}", "SEC: копия до смены тикера — тот же фонд"),
