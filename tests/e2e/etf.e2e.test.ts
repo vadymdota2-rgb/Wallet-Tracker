@@ -885,6 +885,40 @@ describe("институциональные потоки", () => {
     await ctx.close();
   });
 
+  // Ревизия 27.12.2026 — как у страха и жадности, доминации и фандинга.
+  test("весь текст экрана читается: контраст не ниже 4,5:1 (WCAG AA)", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    for (const sum of await page.locator(".sheet details > summary").all()) await sum.click();
+    const low = await page.evaluate(() => {
+      const lum = (m: number[]) => {
+        const f = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+        return 0.2126 * f(m[0]!) + 0.7152 * f(m[1]!) + 0.0722 * f(m[2]!);
+      };
+      const bgOf = (el: Element | null): number[] => {
+        for (let e = el; e; e = e.parentElement) {
+          const m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number);
+          if (m && (m.length < 4 || m[3]! > 0.5)) return m;
+        }
+        return [5, 10, 22];
+      };
+      const out: string[] = [];
+      for (const el of document.querySelectorAll<HTMLElement>(".sheet *")) {
+        // Подписи внутри графиков — часть рисунка (у них fill, а не color).
+        if (el.closest("svg, [aria-hidden='true']")) continue;
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim())) continue;
+        const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
+        const b = lum(bgOf(el));
+        const k = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        if (k < 4.5) out.push(`${el.tagName}.${el.className} «${(el.textContent ?? "").trim().slice(0, 20)}» ${k.toFixed(2)}`);
+      }
+      return [...new Set(out)];
+    });
+    assert.deepEqual(low, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("высокая контрастность: полосы фондов и столбцы своими цветами", async () => {
     const { ctx, page, errors } = await open({ forcedColors: true });
     await ready(page);

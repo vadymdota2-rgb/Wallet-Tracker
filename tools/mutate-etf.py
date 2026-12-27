@@ -180,6 +180,11 @@ TR = [
     ('    if len(text.lstrip("-")) > INT_DIGITS:', "    if False:", "SEC: целое не длиннее INT_DIGITS цифр"),
     ("    except OverflowError:\n        return False", "    except ZeroDivisionError:\n        return False", "SEC: огромное целое — не число"),
     ("            if not _num_ok(val) or val < 0:", "            if not math.isfinite(val) or val < 0:", "SEC: огромное целое в отчёте не роняет разбор"),
+    # Ревизия 27.12.2026: SEC — срок на весь ответ и причина сбоя в журнал (без почты).
+    ("                if time.monotonic() > end:\n                    _log(f\"SEC: не уложился в {timeout:.0f} с\")\n                    return None\n", "", "SEC: весь ответ — не дольше срока"),
+    ('            _log(f"SEC: ответ больше {BODY_MAX} байт")\n            return None\n', '            return bytes(buf)\n', "SEC: предел размера ответа"),
+    ('        _log(f"SEC: HTTP {e.code}")\n', "", "SEC: код ошибки — в журнал"),
+    ('        _log(f"SEC: {type(e).__name__}")\n', '        _log(f"SEC: {type(e).__name__}: {e}")\n', "SEC: текст ошибки (с почтой) — не в журнал"),
 ]
 
 

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ETF_LAUNCH, STALE_DAYS, assets, chartView, heldNow, heldSeries, snapToTrading, supplyAt, cumulative, daily, etfStats, fundDetail, fundTotals, holderRow, lastDays, minedPerDay,
-  barShare, etfDayTag, etfDayWord, staleDays, topFunds, validEtf, weekly, xAtTime,
+  barShare, etfDayTag, etfDayWord, periodSpan, staleDays, topFunds, validEtf, weekly, xAtTime,
   type EtfCoin, type EtfDay, type EtfReply,
 } from "../src/lib/etf.ts";
 
@@ -402,4 +402,30 @@ test("запас «сейчас»: каждый день сводки перен
   assert.equal(heldNow(c), 1_025_000);
   assert.deepEqual(heldSeries(c).at(-1), [days.at(-1)![0], 1_025_000]);
   assert.deepEqual(heldSeries(c)[0], [D0, 1_001_000]);
+});
+
+test("день итогов ETF: язык, которого Intl не знает, — дата ГГГГ-ММ-ДД, а не падение экрана", () => {
+  assert.equal(etfDayWord("не-язык", 1_793_318_400), "2026-10-30");
+});
+
+test("пустые и неполные данные — нули и пустые списки, без NaN и падений (ревизия 27.12.2026)", () => {
+  const D = 86_400;
+  const empty: EtfCoin = { funds: [], days: [], share: null };
+  assert.deepEqual(lastDays([], 30), []);
+  assert.deepEqual(cumulative([], []), []);
+  assert.equal(periodSpan(empty, "w"), null);
+  assert.equal(staleDays(empty, 1_800_000_000), 0);
+  assert.deepEqual(assets(empty, 1_800_000_000), { aum: 0, held: 0, share: 0, src: "funds" });
+  // Фонд без запаса (новый, без отчёта SEC) — 0, а не NaN.
+  const t0 = ETF_LAUNCH + 100 * D;
+  const fund = { t: "XBTC", n: "", aum: 0, fee: null, cum: 0, cumc: 0 };
+  const c: EtfCoin = { funds: [fund], days: [[t0, 5, 0.1, 50_000, [5]]], share: null };
+  assert.deepEqual(assets(c, t0 + D), { aum: 0, held: 0, share: 0, src: "funds" });
+  // День сводки, которого нет среди дней (нет цены), — не опора запаса.
+  assert.equal(heldNow({ ...c, tna: [[t0 + 7 * D, 1e9]] }), null);
+  // Свежая сводка, а цены нет ни в одном дне — активы по фондам, а не «сводка × 0».
+  const noPx: EtfCoin = { funds: [{ ...fund, hold: 10, aum: 500_000 }], days: [[t0, 5, 0, 0, [5]]], share: null, tna: [[t0, 1e9]] };
+  assert.equal(assets(noPx, t0 + D).src, "funds");
+  // Столбец, где у фонда нет числа, — фонд без движения.
+  assert.deepEqual(topFunds([fund, { ...fund, t: "YBTC" }], { a: t0, b: t0, usd: 5, coin: 0, px: 1, per: [5] }), [{ t: "XBTC", v: 5 }]);
 });

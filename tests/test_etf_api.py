@@ -462,6 +462,17 @@ class EtfTest(unittest.TestCase):
             self.assertTrue(etf.build()["ok"])
         self.assertIn("сообщение о новом фонде: ZeroDivisionError", err.getvalue())
 
+    def test_new_fund_without_a_listener_goes_to_the_log_only(self):
+        # Подписчика нет (сервер без бота) — только строка в журнале, один раз.
+        etf._st = etf._State()
+        etf.set_new_fund_hook(None)
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            etf._new_funds({"YBTC"})
+            etf._new_funds({"YBTC"})
+        self.assertEqual(err.getvalue().count("новый фонд в наборе TFTC: YBTC"), 1)
+        self.assertIn("YBTC", etf._st.told)
+
     def test_known_funds_are_not_reported(self):
         told = []
         etf.set_new_fund_hook(told.append)

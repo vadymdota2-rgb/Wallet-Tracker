@@ -316,6 +316,13 @@ jobs:
           python -m coverage run --branch --include='*/wt_dom.py,*/wt_mcap.py' -m unittest tests.test_dom tests.test_dom_fuzz tests.test_dom_http tests.test_dom_policy tests.test_mcap tests.test_mcap_fuzz
           python -m coverage report -m --fail-under=100
           node --test --experimental-test-coverage --test-coverage-include='src/lib/dom.ts' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/dom.test.ts tests/dom.props.test.ts
+      # «Институциональные потоки» (wt_etf, wt_treasury, lib/etf.ts) — каждая
+      # строка и ветвление проверены тестом (ревизия 27.12.2026).
+      - name: Покрытие «Институциональных потоков» — 100 % строк и ветвлений
+        run: |
+          python -m coverage run --branch --include='*/wt_etf.py,*/wt_treasury.py' -m unittest tests.test_etf_api tests.test_etf_fuzz tests.test_etf_security tests.test_etf_policy tests.test_treasury tests.test_treasury_security tests.test_disk_cache
+          python -m coverage report -m --fail-under=100
+          node --test --experimental-test-coverage --test-coverage-include='src/lib/etf.ts' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/etf.test.ts tests/etf.props.test.ts
       - name: Мутационная проверка «Институциональных потоков»
         run: python tools/mutate-etf.py
 

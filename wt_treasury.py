@@ -49,6 +49,7 @@ import ssl
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, TypeGuard
@@ -148,18 +149,41 @@ def _ua() -> str:
     return ua if ua.isprintable() and "@" in ua and len(ua) <= 200 else ""
 
 
+# Читаем кусками: срок — на весь ответ, а не на каждый кусок.
+CHUNK = 64 << 10
+
+
 def _fetch(url: str, timeout: float) -> bytes | None:
+    """GET к SEC. Ошибка сети, ответ больше BODY_MAX или дольше timeout
+    целиком — None, причина — в журнал (ревизия 27.12.2026: раньше — молча и
+    без срока на весь ответ: источник, цедящий по байту, держал бы поток
+    сборки часами, а по «SEC не ответил» было не понять, что чинить). Подписи
+    запроса (почты для связи) в журнале нет: только код или вид ошибки."""
     u = urllib.parse.urlsplit(url)
     ua = _ua()
     if u.scheme != "https" or u.hostname != HOST or u.username or u.password or not ua:
         return None
     req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Encoding": "identity"})
+    end = time.monotonic() + timeout
     try:
         with _opener.open(req, timeout=timeout) as r:
-            body: bytes = r.read(BODY_MAX + 1)
-    except (OSError, ValueError, http.client.HTTPException):
+            buf = bytearray()
+            while len(buf) <= BODY_MAX:
+                if time.monotonic() > end:
+                    _log(f"SEC: не уложился в {timeout:.0f} с")
+                    return None
+                chunk: bytes = r.read1(min(CHUNK, BODY_MAX + 1 - len(buf)))
+                if not chunk:
+                    return bytes(buf)
+                buf += chunk
+            _log(f"SEC: ответ больше {BODY_MAX} байт")
+            return None
+    except urllib.error.HTTPError as e:
+        _log(f"SEC: HTTP {e.code}")
         return None
-    return body if len(body) <= BODY_MAX else None
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        _log(f"SEC: {type(e).__name__}")
+        return None
 
 
 def _finite(text: str) -> float:

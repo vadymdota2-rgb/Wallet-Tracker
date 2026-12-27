@@ -59,7 +59,7 @@
 .ef-f-mid { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgb(255 255 255 / 0.25); }
 .ef-f-fill { position: absolute; top: 0; height: 100%; border-radius: 3px; min-width: 2px; }
 .ef-f-v { font-size: 13px; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ef-f-sub { grid-column: 1 / -1; color: var(--dim-2); font-size: 11px; }
+.ef-f-sub { grid-column: 1 / -1; color: var(--dim); font-size: 11px; }
 /* Строка фонда — кнопка: вид строки, без рамки и фона кнопки. Стрелка справа
    говорит, что строка раскрывается. */
 .ef-fw { border-top: 1px solid rgb(27 61 104 / 0.3); }
@@ -93,7 +93,7 @@ button.ef-f { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto 12px; 
 .ef-fd { padding: 2px 0 12px; display: grid; gap: 6px; }
 .ef-fd-t { color: var(--dim); font-size: 12px; }
 .ef-fd-svg { display: block; width: 100%; height: auto; }
-.ef-fd-x { display: flex; justify-content: space-between; color: var(--dim-2); font-size: 10.5px; direction: ltr; }
+.ef-fd-x { display: flex; justify-content: space-between; color: var(--dim); font-size: 10.5px; direction: ltr; }
 .ef-fd-l { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; color: var(--dim); line-height: 1.4; }
 .ef-fd-l b { font-variant-numeric: tabular-nums; color: var(--ink); }
 .ef-fd-l b.up { color: var(--ef-up); }
@@ -110,7 +110,7 @@ button.ef-f { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto 12px; 
   border-top: 1px solid rgb(27 61 104 / 0.3);
 }
 .ef-hr:first-child { border-top: 0; }
-.ef-hr-rank { color: var(--dim-2); font-size: 11px; min-width: 16px; text-align: end; font-variant-numeric: tabular-nums; }
+.ef-hr-rank { color: var(--dim); font-size: 11px; min-width: 16px; text-align: end; font-variant-numeric: tabular-nums; }
 .ef-hr-id { display: grid; min-width: 0; }
 .ef-hr-id b { font-size: 13.5px; }
 .ef-hr-id small { color: var(--dim); font-size: 11.5px; }
@@ -119,7 +119,7 @@ button.ef-f { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto 12px; 
 .ef-hr-v small { color: var(--dim); font-size: 11px; white-space: nowrap; }
 /* Дата рекорда — целиком: «27 авг. 2026 г.» не рвётся посередине, а
    при нехватке места переносится на строку ниже вся. */
-.ef-rec small { color: var(--dim-2); font-size: 11px; white-space: nowrap; }
+.ef-rec small { color: var(--dim); font-size: 11px; white-space: nowrap; }
 .ef-cme-oi { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
 .ef-cme-oi small { color: var(--dim); font-size: 12px; }
 .ef-cme-oi b { font-size: 18px; font-weight: 800; color: var(--ink); }
@@ -230,3 +230,7 @@ button.ef-f { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto 12px; 
   .ef-al.on .ef-al-sw { background: Highlight; }
   .ef-al:focus-visible { outline-color: Highlight; }
 }
+/* Подписи экрана — цветом --dim, а не --dim-2: тот на карточке даёт 3,55:1,
+   ниже нормы WCAG AA (4,5:1); проверяет браузерный тест (ревизия 27.12.2026).
+   .lq-hint и .fg-by — общие с другими экранами: здесь — только внутри .ef. */
+.ef .lq-hint, .ef .fg-by { color: var(--dim); }
