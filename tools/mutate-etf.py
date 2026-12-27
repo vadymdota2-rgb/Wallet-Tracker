@@ -377,6 +377,11 @@ DMT = [
     ("  return now - at > MCAP_STALE;", "  return now - at >= MCAP_STALE;", "доминация: ровно 3 ч — ещё свежая"),
     ("  return now - at > MCAP_STALE;", "  return false;", "доминация: старше 3 ч — с пометкой"),
     ("export const MCAP_MAX_AGE = 3 * 86_400;", "export const MCAP_MAX_AGE = 7 * 86_400;", "доминация: предел копии — как у сервера"),
+    # Проверка правильности 27.12.2026: сроки графиков — только покрытые историей.
+    ("  return ranges.filter((_, i) => i === 0 || span > Number(ranges[i - 1]) * DAY);", "  return ranges.filter((_, i) => i === 0 || span >= Number(ranges[i - 1]) * DAY);", "сроки: ровно год истории — без «3г»"),
+    ("  return ranges.filter((_, i) => i === 0 || span > Number(ranges[i - 1]) * DAY);", "  return ranges.filter((_, i) => span > Number(ranges[i - 1] ?? 0) * DAY);", "сроки: первый — всегда"),
+    ("  return ranges.filter((_, i) => i === 0 || span > Number(ranges[i - 1]) * DAY);", "  return [...ranges];", "сроки: длиннее истории — не показываем"),
+    ("  return ranges.includes(want) ? want : ranges[ranges.length - 1]!;", "  return ranges.includes(want) ? want : ranges[0]!;", "сроки: выбранного нет — самый длинный из есть"),
 ]
 
 # Общие ответы /api/dom и /api/mcap по HTTP и раздел «Рынок» дайджеста (whale_api.py).

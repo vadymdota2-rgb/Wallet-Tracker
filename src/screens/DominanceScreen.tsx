@@ -29,7 +29,7 @@ import { fetchDom, fetchMcap, peekDom, peekMcap } from "../lib/api";
 import { Card, Empty, SectionTitle, Segmented, Skeleton } from "../components/ui";
 import { CmcBy } from "../components/CmcBy";
 import {
-  DOM_TTL_MS, MCAP_RANGES, RANGES, STALE_DAYS, ago, altStats, beat, byWeek, change, daysOld, ebStats, everyNth, mcapAgo, mcapOld, mcapWindow, nearestIdx, rebase,
+  DOM_TTL_MS, MCAP_RANGES, RANGES, STALE_DAYS, ago, pickedRange, rangesFor, altStats, beat, byWeek, change, daysOld, ebStats, everyNth, mcapAgo, mcapOld, mcapWindow, nearestIdx, rebase,
   seasonOf, series, thin, vsBtc, windowOf, type DomReply, type McapDay, type McapRange, type McapReply, type Range,
 } from "../lib/dom";
 import { Frame } from "./Screen";
@@ -639,7 +639,10 @@ function McapBlock({ m, lang }: { m: McapReply; lang: Lang }) {
     }
   };
   const h = m.hist;
-  const win = useMemo(() => mcapWindow(h, range), [h, range]);
+  /* Только сроки, которые история покрывает (у бесплатного плана — год). */
+  const ranges = useMemo(() => rangesFor(MCAP_RANGES, h.length ? h[h.length - 1]![0] - h[0]![0] : 0), [h]);
+  const shownRange = pickedRange(ranges, range);
+  const win = useMemo(() => mcapWindow(h, shownRange), [h, shownRange]);
   const view = useMemo(() => thin(win), [win]);
   const cap = m.cap[0];
   const stable = m.altNs !== null ? Math.max(0, 100 - m.btc[0] - m.altNs) : null;
@@ -733,11 +736,13 @@ function McapBlock({ m, lang }: { m: McapReply; lang: Lang }) {
         <>
           <SectionTitle help={["dm_chart_help"]}>{t(lang, "dm_chart")}</SectionTitle>
           <Card>
-            <Segmented<McapRange>
-              value={range}
-              onChange={pickRange}
-              options={MCAP_RANGES.map((id) => ({ id, label: t(lang, MCAP_RANGE_LABEL[id]) }))}
-            />
+            {ranges.length > 1 ? (
+              <Segmented<McapRange>
+                value={shownRange}
+                onChange={pickRange}
+                options={ranges.map((id) => ({ id, label: t(lang, MCAP_RANGE_LABEL[id]) }))}
+              />
+            ) : null}
             <div className="fg-legend dm-lines">
               <span><i style={{ background: C.btc }} />{t(lang, "dm_btc")}</span>
               <span><i style={{ background: C.alt }} />{t(lang, "dm_alts")}</span>
@@ -846,13 +851,16 @@ export function DominanceScreen() {
   const rows = useMemo(() => reply?.rows ?? [], [reply]);
   const alt = useMemo(() => series(rows, 1), [rows]);
   const str = useMemo(() => series(rows, 2), [rows]);
-  const strW = useMemo(() => rebase(windowOf(str, range)), [str, range]);
   const eb = useMemo(() => series(rows, 3), [rows]);
+  /* Сроки — только те, что покрывает история индекса (она короче ETH/BTC). */
+  const ranges = useMemo(() => rangesFor(RANGES, alt.length ? alt[alt.length - 1]![0] - alt[0]![0] : 0), [alt]);
+  const shownRange = pickedRange(ranges, range);
+  const strW = useMemo(() => rebase(windowOf(str, shownRange)), [str, shownRange]);
   /* Точки графиков — на данные и срок, а не на каждую перерисовку экрана. */
-  const altW = useMemo(() => windowOf(alt, range), [alt, range]);
+  const altW = useMemo(() => windowOf(alt, shownRange), [alt, shownRange]);
   const altPts = useMemo(() => thin(altW), [altW]);
   const strPts = useMemo(() => thin(strW), [strW]);
-  const ebPts = useMemo(() => thin(windowOf(eb, range)), [eb, range]);
+  const ebPts = useMemo(() => thin(windowOf(eb, shownRange)), [eb, shownRange]);
   const stats = useMemo(() => altStats(alt), [alt]);
   const ebS = useMemo(() => ebStats(eb), [eb]);
   const now = alt[alt.length - 1];
@@ -871,13 +879,13 @@ export function DominanceScreen() {
     </div>
   ) : null;
 
-  const rangeSeg = (
+  const rangeSeg = ranges.length > 1 ? (
     <Segmented<Range>
-      value={range}
+      value={shownRange}
       onChange={pickRange}
-      options={RANGES.map((id) => ({ id, label: t(lang, RANGE_LABEL[id]) }))}
+      options={ranges.map((id) => ({ id, label: t(lang, RANGE_LABEL[id]) }))}
     />
-  );
+  ) : null;
 
   return (
     <Frame title={t(lang, "dm_title")}>

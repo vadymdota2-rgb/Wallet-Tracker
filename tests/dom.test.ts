@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   CLOCK_LAG, MCAP_FROM, MCAP_MAX_AGE, MCAP_STALE, MIN_BASKET, mcapOld, byWeek, nearestIdx, PX_FROM, STALE_DAYS, mcapAgo, mcapWindow, rebase, validMcap, ago, altStats, beat, change, daysOld, ebStats, everyNth, seasonOf, series, thin, validDom, vsBtc, windowOf,
-  type DomDay, type McapDay,
+  type DomDay, type McapDay, pickedRange, rangesFor,
 } from "../src/lib/dom.ts";
 
 const DAY = 86_400;
@@ -312,4 +312,20 @@ test("тексты экрана: число не отрывается от сл�
   }
   assert.match(i18n["dm_old"]!["zh"]!, /已\{n\}天/);
   assert.equal(i18n["dm_old"]!["ru"]!.includes("{n}\u00a0дн."), true);
+});
+
+test("сроки графика — только те, что покрывает история (год у бесплатного CoinMarketCap — без «3г», «5л» и «Всё»)", () => {
+  const D = 86_400;
+  const M = ["365", "1095", "1825", "all"] as const;
+  assert.deepEqual(rangesFor(M, 0), ["365"]);
+  assert.deepEqual(rangesFor(M, 365 * D), ["365"]); // ровно год — «3г» дал бы тот же год
+  assert.deepEqual(rangesFor(M, 366 * D), ["365", "1095"]);
+  assert.deepEqual(rangesFor(M, 1095 * D), ["365", "1095"]);
+  assert.deepEqual(rangesFor(M, 1096 * D), ["365", "1095", "1825"]);
+  assert.deepEqual(rangesFor(M, 1826 * D), ["365", "1095", "1825", "all"]);
+  assert.deepEqual(rangesFor(["365", "1095", "all"] as const, 1250 * D), ["365", "1095", "all"]);
+  // Выбор, которого нет (сохранён, когда история была длиннее), — самый длинный из есть.
+  assert.equal(pickedRange(["365"], "all"), "365");
+  assert.equal(pickedRange(["365", "1095"], "1825"), "1095");
+  assert.equal(pickedRange(["365", "1095"], "365"), "365");
 });

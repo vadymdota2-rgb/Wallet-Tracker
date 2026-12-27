@@ -81,7 +81,7 @@ interface Opts {
 /** Сервер без ключа CoinMarketCap: блока капитализации нет — графики альтсезона первые. */
 const NO_KEY = { ok: false, error: "no_key" };
 /** Доминация, как её отдаёт wt_mcap по ответу CoinMarketCap; история — выдуманная (данных CMC в репозитории нет). */
-const MCAP_DAYS = 1500;
+const MCAP_DAYS = 2000;
 const MCAP = {
   ok: true, btc: [57.49, 57.21], eth: [11.2, 11.4], alt: [42.51, 42.79], alt_ns: 33.39, usdt: 6.32,
   cap: [2_850_000_000_000, 2_900_000_000_000], by: "CoinMarketCap", at: 0,
@@ -90,7 +90,7 @@ const MCAP = {
 {
   const end = Math.floor(T / 86_400) * 86_400;
   for (let i = 0; i < MCAP_DAYS; i++) {
-    MCAP.hist.push([end - (MCAP_DAYS - 1 - i) * 86_400, 1e12 + i * 1e9, 45 + i / 100, i < 500 ? null : 15]);
+    MCAP.hist.push([end - (MCAP_DAYS - 1 - i) * 86_400, 1e12 + i * 1e9, 45 + (i * 15) / MCAP_DAYS, i < 500 ? null : 15]);
   }
 }
 interface Opened { ctx: BrowserContext; page: Page; errors: string[]; asked: () => number }
@@ -747,6 +747,24 @@ describe("Альтсезон", () => {
     assert.ok(asked() > n);
     assert.deepEqual(errors, []);
     await ctx.close();
+  });
+
+  test("история CoinMarketCap за год (бесплатный план) — кнопок «3г», «5л», «Всё» нет: они рисовали бы тот же год", async () => {
+    const year = { ...MCAP, at: T, hist: MCAP.hist.slice(-365) };
+    let o = await open({ mcap: year });
+    await ready(o.page);
+    const card = (p: Page) => p.locator("section.card").filter({ has: p.locator("svg.dm-mc") });
+    await card(o.page).waitFor();
+    assert.equal(await card(o.page).locator(".seg").count(), 0);
+    await o.ctx.close();
+    // Чуть больше года — «1г» и «3г»; выбранные раньше «Всё» — самый длинный из есть.
+    o = await open({ mcap: { ...MCAP, at: T, hist: MCAP.hist.slice(-400) }, store: { "wt-mcap-range": "all" } });
+    await ready(o.page);
+    await card(o.page).waitFor();
+    assert.deepEqual((await card(o.page).locator(".seg button").allInnerTexts()).map(sp), [I18N["fg_r1y"]!["ru"], I18N["fg_r3y"]!["ru"]]);
+    assert.equal(sp(await card(o.page).locator(".seg button.on").innerText()), I18N["fg_r3y"]!["ru"]);
+    assert.deepEqual(o.errors, []);
+    await o.ctx.close();
   });
 
   test("«Биткоин против альтов» за всю историю: подпись года — там же, где этот год на линии", async () => {

@@ -828,6 +828,14 @@ say("белый текст на синем (выбранная кнопка, к�
     and ".btc-exf button.on { background: var(--blue-on);" in _app_css and ".bn-go.claim { background: var(--blue-on);" in _app_css
     and not re.search(r"background: (var\(--blue\)|#1e9bff);[^}]*color: #fff", _app_css)
     and 'if (el.closest("svg, [aria-hidden=\'true\']")) continue;' in read(f"{APP}/tests/e2e/fng.e2e.test.ts"))
+# Проверка правильности 27.12.2026: индекс пересчитан по определению — совпал;
+# сравнение с CoinMarketCap — честно (до 20 пунктов ниже), сроки — по истории.
+_dmts = read(f"{APP}/src/lib/dom.ts")
+say("доминация: сроки графиков — только покрытые историей (год CoinMarketCap — без «3г», «5л», «Всё»); сравнение с CoinMarketCap — «до 20 пунктов ниже, зона может не совпасть»",
+    "export function rangesFor<R extends string>" in _dmts and "export function pickedRange<R extends string>" in _dmts
+    and "rangesFor(MCAP_RANGES," in read(f"{APP}/src/screens/DominanceScreen.tsx") and "rangesFor(RANGES," in read(f"{APP}/src/screens/DominanceScreen.tsx")
+    and "кнопок «3г», «5л», «Всё» нет" in read(f"{APP}/tests/e2e/dom.e2e.test.ts")
+    and "а в резкие падения рынка и на 20" in read(f"{APP}/tools/i18n.json"))
 say("карта ликвидаций — отдельный модуль wt_liqmap: одиннадцать плеч (3–500×) с долями, как их держат, пять групп на экране, поддерживающая маржа меньше начальной; цена входа — по диапазону свечи (карта плотности, а не «гребёнка»); счёт по сетке цен; сборка в фоне, человек ждёт не дольше COLD_WAIT, сборок одновременно — не больше JOBS_MAX; крупнейшие уровни — скопления, подписи не налезают",
     os.path.isfile(f"{APP}/wt_liqmap.py") and "ENTRY = 5" in read(f"{APP}/wt_liqmap.py") and "JOBS_MAX = 4" in read(f"{APP}/wt_liqmap.py")
     and "COLD_WAIT = 8.0" in read(f"{APP}/wt_liqmap.py") and "(125, 0.01, 4), (200, 0.005, 4), (500, 0.005, 4)," in read(f"{APP}/wt_liqmap.py") and "x = d + min(gone, max(0.0, -d))" in read(f"{APP}/wt_liqmap.py") and "return min(MMR, 0.5 / lev)" in read(f"{APP}/wt_liqmap.py")

@@ -196,6 +196,22 @@ export function mcapAgo(h: McapDay[], n: number, at?: number): McapDay | null {
   return null;
 }
 
+/**
+ * Сроки, которые история покрывает: срок, не длиннее истории на шаг
+ * назад, рисовал бы тот же график под чужой подписью (у бесплатного плана
+ * CoinMarketCap история — год, и «5 лет» показывали бы этот год). Первый
+ * срок — всегда; следующий — если история длиннее предыдущего; «Всё» — если
+ * длиннее самого длинного. span — от первого до последнего дня, с.
+ */
+export function rangesFor<R extends string>(ranges: readonly R[], span: number): R[] {
+  return ranges.filter((_, i) => i === 0 || span > Number(ranges[i - 1]) * DAY);
+}
+
+/** Выбранный срок, если он есть среди сроков; иначе — самый длинный из них. */
+export function pickedRange<R extends string>(ranges: readonly R[], want: R): R {
+  return ranges.includes(want) ? want : ranges[ranges.length - 1]!;
+}
+
 export type McapRange = "365" | "1095" | "1825" | "all";
 export const MCAP_RANGES: readonly McapRange[] = ["365", "1095", "1825", "all"];
 
