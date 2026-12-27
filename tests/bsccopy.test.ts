@@ -35,6 +35,14 @@ test("порча любого поля — ответа нет, а не мусо
   assert.deepEqual(x, good());
 });
 
+test("настройка вне своих пределов — ответа нет: на сумму делим", () => {
+  for (const bad of [{ v: 0.5, lo: 1, hi: 5 }, { v: 6, lo: 1, hi: 5 }, { v: -1, lo: -2, hi: 5 }]) {
+    for (const k of ["amount_usd", "max_above_pct"]) assert.equal(checkBscCopy({ ...good(), set: { ...good().set, [k]: bad } }), null);
+  }
+  assert.equal(checkBscCopy({ ...good(), set: { ...good().set, amount_usd: { v: 0, lo: 0, hi: 5 } } }), null);
+  assert.ok(checkBscCopy({ ...good(), set: { ...good().set, max_above_pct: { v: 0, lo: 0, hi: 5 } } })?.ok);
+});
+
 test("отказ — с причиной, прочее — ничего", () => {
   assert.deepEqual(checkBscCopy({ ok: false, error: "no_service", x: 1 }), { ok: false, error: "no_service" });
   for (const bad of [null, undefined, [], 5, "x", { ok: false }, { ok: false, error: 5 }, { ok: true }]) assert.equal(checkBscCopy(bad), null);

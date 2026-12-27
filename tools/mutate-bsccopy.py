@@ -29,7 +29,24 @@ MUTANTS = [
     (PY, 're.fullmatch(r"0x[0-9a-fA-F]{40}", w.strip())', "w", "адрес — целиком"),
     (PY, "k not in SETS or ", "", "только две настройки"),
     (PY, "isinstance(v, bool) or ", "", "«да» — не число"),
-    (PY, "except (OSError, ValueError)", "except ValueError", "службы нет — ответ, а не ошибка"),
+    (PY, "except (OSError, ValueError, RecursionError)", "except (ValueError, RecursionError)", "службы нет — ответ, а не ошибка"),
+    (TS, " && (v[\"set\"][\"amount_usd\"] as BcLimit).lo > 0", "", "сумма 0 — делить на неё нельзя"),
+    (TS, "v[\"lo\"] <= v[\"v\"]", "true", "настройка ниже своего предела"),
+    (TS, "v[\"v\"] <= v[\"hi\"]", "true", "настройка выше своего предела"),
+    (TS, "s.beat > 0 && ", "", "службы ещё не было — не на связи"),
+    (TS, "/^\\d+(\\.\\d+)?$/.test(s)", "s !== \"\"", "1e1 и 0x5 — не число"),
+    (TS, "v < 0 && !zero", "v < 0", "«−0.00 $»"),
+    (TS, "Math.floor((s.bnb", "Math.ceil((s.bnb", "покупок обещаем больше, чем денег"),
+    (TS, "Math.max(0, ", "Math.max(-9, ", "покупок меньше нуля"),
+    (TS, "&& maybe(v[\"bnb\"])", "", "BNB — число или ничего"),
+    (TS, "&& arr(v[\"open\"], deal)", "", "открытые — по договору"),
+    (TS, "&& arr(v[\"closed\"], deal)", "", "закрытые — по договору"),
+    (TS, "&& arr(v[\"skipped\"], deal)", "", "пропущенные — по договору"),
+    (TS, "(v[\"me\"] === \"\" || addr(v[\"me\"]))", "true", "адрес кошелька — адрес"),
+    (PY, ", RecursionError)", ")", "вложенность без предела"),
+    (PY, "c.settimeout(TIMEOUT)", "pass", "служба зависла — API не ждёт вечно"),
+    (PY, '"start" if on else "stop"', '"start"', "«Стоп» — это стоп"),
+    (PY, "w.strip().lower())", "w.strip())", "адрес — строчными"),
     (API, """                if _owner_or_404(self, chat, path):
                     self._json(200, bsc_cmd(body))""", """                if True:
                     self._json(200, bsc_cmd(body))""", "команды — только владельцу"),
@@ -40,7 +57,7 @@ MUTANTS = [
 
 
 def tests(cwd: str, path: str) -> bool:
-    cmd = ["node", "--import", "./tests/ts-resolve.mjs", "--test", "tests/bsccopy.test.ts"] if path == TS \
+    cmd = ["node", "--import", "./tests/ts-resolve.mjs", "--test", "tests/bsccopy.test.ts", "tests/bsccopy.props.test.ts"] if path == TS \
         else [sys.executable, "-m", "unittest", "tests.test_bsccopy"]
     return subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=120, check=False).returncode == 0
 

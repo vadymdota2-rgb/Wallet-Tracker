@@ -799,7 +799,13 @@ noImplicitOverride, noPropertyAccessFromIndexSignature, noImplicitReturns).
 | Сервер | `wt_bsccopy.py`, маршруты `/api/owner/bsccopy…` в `whale_api.py` |
 | Договор и расчёт | `src/lib/bsccopy.ts`; образец ответа — `tests/fixtures/bsccopy_tab.json` (тот же файл в WhaleScanner) |
 | Вкладка | `src/screens/BscCopyScreen.tsx` |
-| Тесты | `tests/test_bsccopy.py`, `tests/bsccopy.test.ts`, `tests/e2e/bsccopy.e2e.test.ts`, порчи — `tools/mutate-bsccopy.py` |
+| Тесты | `tests/test_bsccopy.py`, `tests/bsccopy.test.ts`, `tests/bsccopy.props.test.ts`, `tests/e2e/bsccopy.e2e.test.ts`, порчи — `tools/mutate-bsccopy.py` |
+
+Ревизия 27.12.2026 (до уровня карточки халвинга): настройка вне своих пределов и
+сумма 0 — ответ отвергается; свойства расчёта — на тысячах случайных и испорченных
+ответов; ответ любой вложенности от службы не роняет API; покрытие
+`wt_bsccopy.py` и `src/lib/bsccopy.ts` — 100 % строк и ветвлений в CI, 35 порч.
+Надёжность самой торговли — WhaleScanner, `docs/bsccopy.md`.
 
 ### Автоторговля (закрытая вкладка владельца)
 

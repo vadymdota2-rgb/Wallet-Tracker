@@ -37,7 +37,7 @@ def ask(*cmd: str) -> dict[str, Any]:
                     break
                 b += x
         got = json.loads(b) if len(b) <= MAX else None
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {"ok": False, "error": "no_service"}
     if isinstance(got, dict) and got.get("ok") is True:
         return got

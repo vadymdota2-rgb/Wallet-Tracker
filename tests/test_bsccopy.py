@@ -110,13 +110,16 @@ class ServiceTest(unittest.TestCase):
     def test_service_is_down_or_talks_junk(self) -> None:
         with mock.patch.object(bc, "SOCK", "/nonexistent/p.sock"):
             self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
-        for junk in (b"", b"{", b"\xff\n", b"[]\n", b"null\n"):
+        for junk in (b"", b"{", b"\xff\n", b"[]\n", b"null\n", b"[" * 200_000 + b"\n"):
             with service(junk):
                 self.assertEqual(bc.status(), {"ok": False, "error": "no_service"}, junk)
         with mock.patch.object(bc, "MAX", 100), service(b'{"ok": true, "x": "' + b"y" * 200 + b'"}\n'):
             self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
         with service(b'{"ok": false, "error": "<b>x</b>"}\n'):
             self.assertEqual(bc.switch(True), {"ok": False, "error": "bad"})      # чужих строк в ответе нет
+        with service(b""), mock.patch.object(bc, "TIMEOUT", 0.05), mock.patch.object(bc.socket.socket, "settimeout") as wait:
+            bc.status()
+            wait.assert_called_once_with(0.05)                                    # зависшая служба не держит поток API
         with service(b""), mock.patch.object(bc, "TIMEOUT", 0.05), mock.patch.object(bc.socket.socket, "recv", side_effect=TimeoutError):
             self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
 

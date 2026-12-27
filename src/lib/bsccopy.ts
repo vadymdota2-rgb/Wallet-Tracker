@@ -40,12 +40,14 @@ const deal = (v: unknown): boolean => isObj(v) && nums(v, ["id", "sig", "bought"
   && addr(v["leader"]) && addr(v["token"]) && typeof v["sym"] === "string" && typeof v["why"] === "string"
   && typeof v["moved"] === "boolean" && STATES.includes(v["state"] as string);
 const leader = (v: unknown): boolean => isObj(v) && addr(v["addr"]) && typeof v["active"] === "boolean" && nums(v, ["added", ...TOTAL]);
-const limit = (v: unknown): boolean => isObj(v) && nums(v, ["v", "lo", "hi"]);
+/** Настройка — внутри своих пределов (предел «выше его цены» бывает 0 — не проверять). */
+const limit = (v: unknown): boolean => isObj(v) && num(v["v"]) && num(v["lo"]) && num(v["hi"])
+  && v["lo"] >= 0 && v["lo"] <= v["v"] && v["v"] <= v["hi"];
 
 export function validBscCopy(v: unknown): v is BscCopyReply {
   return isObj(v) && v["ok"] === true && nums(v, ["now", "beat"]) && typeof v["on"] === "boolean"
     && (v["me"] === "" || addr(v["me"])) && maybe(v["bnb"]) && maybe(v["bnb_usd"]) && maybe(v["reserve"])
-    && isObj(v["set"]) && limit(v["set"]["amount_usd"]) && limit(v["set"]["max_above_pct"])
+    && isObj(v["set"]) && limit(v["set"]["amount_usd"]) && (v["set"]["amount_usd"] as BcLimit).lo > 0 && limit(v["set"]["max_above_pct"])
     && arr(v["leaders"], leader) && isObj(v["total"]) && nums(v["total"], TOTAL)
     && arr(v["open"], deal) && arr(v["closed"], deal) && arr(v["skipped"], deal);
 }

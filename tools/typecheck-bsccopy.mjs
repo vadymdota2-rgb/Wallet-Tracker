@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 
 const MODULE = [
-  "src/lib/bsccopy.ts", "src/screens/BscCopyScreen.tsx", "tests/bsccopy.test.ts", "tests/e2e/bsccopy.e2e.test.ts",
+  "src/lib/bsccopy.ts", "src/screens/BscCopyScreen.tsx", "tests/bsccopy.test.ts", "tests/bsccopy.props.test.ts", "tests/e2e/bsccopy.e2e.test.ts",
 ];
 const FLAGS = ["--exactOptionalPropertyTypes", "--noImplicitOverride", "--noPropertyAccessFromIndexSignature", "--noImplicitReturns"];
 
@@ -20,4 +20,4 @@ if (bad.length) {
   console.error(bad.join("\n"));
   process.exit(1);
 }
-console.log(`копирование BSC: строгий TypeScript — без ошибок (${MODULE.length} файла)`);
+console.log(`копирование BSC: строгий TypeScript — без ошибок (${MODULE.length} файлов)`);
