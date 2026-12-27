@@ -425,7 +425,7 @@ test("весь текст карточки читается: контраст н
     for (const el of document.querySelectorAll<HTMLElement>(".sheet .card *")) {
       // Буква в кружке значка, пока картинка грузится, — украшение (aria-hidden,
       // как текст логотипа): норма WCAG его не касается.
-      if (el.closest(".reel, [aria-hidden='true']")) continue;
+      if (el.closest("[aria-hidden='true']")) continue;
       if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim())) continue;
       const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
       const b = lum(bgOf(el));

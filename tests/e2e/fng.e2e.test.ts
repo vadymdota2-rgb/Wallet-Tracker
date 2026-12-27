@@ -450,9 +450,9 @@ describe("Страх и жадность", () => {
       const out: string[] = [];
       for (const el of document.querySelectorAll<HTMLElement>(".sheet *")) {
         // Подписи внутри графиков — часть рисунка (у них fill, а не color).
-        // Переключатели периода — общий для всего приложения .seg (выбранный —
-        // белым на синем), не этого экрана.
-        if (el.closest("svg, [aria-hidden='true'], .seg")) continue;
+        // Выбранный период (белым на синем) проверяется тоже: синий под
+        // белым текстом — --blue-on (решение владельца 27.12.2026).
+        if (el.closest("svg, [aria-hidden='true']")) continue;
         if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim())) continue;
         const a = lum(getComputedStyle(el).color.match(/[\d.]+/g)!.map(Number));
         const b = lum(bgOf(el));
