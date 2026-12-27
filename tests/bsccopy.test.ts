@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy";
+import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
 
 type Any = Record<string, unknown>;
 const raw = readFileSync(new URL("./fixtures/bsccopy_tab.json", import.meta.url), "utf8");
