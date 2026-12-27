@@ -33,7 +33,7 @@ export const FNG_SAVED_MAX_MS = 30 * 24 * 3600_000;
  *  стольких полных суток (последний — сегодняшний: новый выходит в 00:00 UTC).
  *  Тот же предел у выпуска дайджеста (whale_api.DG_FNG_DAYS). */
 export const STALE_DAYS = 2;
-/** Цена дня досчитана между недельными точками (до середины 2022 года). */
+/** Цена дня досчитана между соседними точками: у mempool.space до конца 2022 года нет цены на каждый день. */
 export const F_EST = 1;
 /** Индекса за день у alternative.me нет — взят прошлый день. */
 export const F_FILL = 2;
@@ -376,7 +376,7 @@ export function divergence(all: readonly FngDay[]): { kind: "hi" | "lo"; n: numb
   return null;
 }
 
-/** Последний день с досчитанной (недельной) ценой или 0 — для подписи под графиком. */
+/** Последний день с досчитанной ценой или 0 — для подписи под графиком. */
 export function estUntil(days: readonly FngDay[]): number {
   for (let i = days.length - 1; i >= 0; i--) if (days[i]![3] & F_EST) return days[i]![0];
   return 0;

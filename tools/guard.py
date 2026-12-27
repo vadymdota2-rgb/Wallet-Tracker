@@ -805,6 +805,15 @@ say("страх и жадность — ревизия: границы зон с
     "{ max: 25, key: \"fg_z0\"" in _fgl and "{ max: 46, key: \"fg_z1\"" in _fgl and "{ max: 54, key: \"fg_z2\"" in _fgl
     and "{ max: 75, key: \"fg_z3\"" in _fgl
     and "тексты экрана: число не отрывается от слова" in read(f"{APP}/tests/fng.test.ts"))
+# Проверка правильности 27.12.2026: mempool.space сменил разметку недельного
+# ряда (четверг — уже цена момента, а не свеча на неделю вперёд), и цены до
+# 2022 года стояли на неделю позже. Теперь разметка — по самим данным.
+_fgt = read(f"{APP}/tests/test_fng_api.py")
+say("страх и жадность: разметка цен mempool.space (свеча или цена момента) — по самим данным, граница дневных свечей среди часов — голосованием; закрытия сверены с обеими разметками источника; расхождение — «индекс не выше / не ниже 50», как в расчёте",
+    "def _spans(" in _fgpy and "def _cut(" in _fgpy and "thu, day = _spans(raw)" in _fgpy and "VOTE_MAX = 0.02\n" in _fgpy
+    and "for fmt in fake.FORMATS:" in _fgt and "def test_one_glitch_does_not_move_the_border(" in _fgt
+    and "def test_sharp_midnight_hour_stays_the_price(" in _fgt and 'FORMATS = {"now": 0, "old": 7 * DAY}' in read(f"{APP}/tests/fng_fake.py")
+    and "а индекс не выше 50" in read(f"{APP}/tools/i18n.json") and "days[i0]![1] <= 50" in _fgl)
 say("карта ликвидаций — отдельный модуль wt_liqmap: одиннадцать плеч (3–500×) с долями, как их держат, пять групп на экране, поддерживающая маржа меньше начальной; цена входа — по диапазону свечи (карта плотности, а не «гребёнка»); счёт по сетке цен; сборка в фоне, человек ждёт не дольше COLD_WAIT, сборок одновременно — не больше JOBS_MAX; крупнейшие уровни — скопления, подписи не налезают",
     os.path.isfile(f"{APP}/wt_liqmap.py") and "ENTRY = 5" in read(f"{APP}/wt_liqmap.py") and "JOBS_MAX = 4" in read(f"{APP}/wt_liqmap.py")
     and "COLD_WAIT = 8.0" in read(f"{APP}/wt_liqmap.py") and "(125, 0.01, 4), (200, 0.005, 4), (500, 0.005, 4)," in read(f"{APP}/wt_liqmap.py") and "x = d + min(gone, max(0.0, -d))" in read(f"{APP}/wt_liqmap.py") and "return min(MMR, 0.5 / lev)" in read(f"{APP}/wt_liqmap.py")

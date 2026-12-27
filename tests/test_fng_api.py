@@ -30,8 +30,8 @@ def fresh() -> None:
     fng._dl.at = 0.0
 
 
-def build(over=None, now=fake.NOW):
-    net = fake.network(over)
+def build(over=None, now=fake.NOW, fmt="now"):
+    net = fake.network(over, fmt)
     with mock.patch.object(fng, "_fetch", net), mock.patch.object(fng, "_now", lambda: now), \
             mock.patch.object(fng, "_log", lambda m: None):
         return fng.build(), net.calls
@@ -72,26 +72,36 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(sum(1 for d in r["days"] if d[3] & fng.F_FILL), len(fake.GAPS))
 
     def test_close_is_the_price_at_midnight_after_the_day(self):
-        r, _ = build()
-        exact = [d for d in r["days"] if not d[3] & fng.F_EST]
-        self.assertGreater(len(exact), 700)
-        for t, _v, p, _f in exact:
-            want = fake.price(min(t + DAY, fake.NOW - 60))
-            # Точно (до центов округления), кроме четверга среди часов:
-            # там дневной свечи нет, закрытие — по точке в 23:00 (час раньше).
-            self.assertAlmostEqual(p / want, 1, delta=0.005, msg=(t - fake.START) // DAY)
+        # Обе разметки недельного ряда, что отдавал mempool (fake.FORMATS):
+        # модуль узнаёт её сам и в обеих собирает те же закрытия.
+        for fmt in fake.FORMATS:
+            with self.subTest(fmt=fmt):
+                fresh()
+                r, _ = build(fmt=fmt)
+                exact = [d for d in r["days"] if not d[3] & fng.F_EST]
+                self.assertGreater(len(exact), 700)
+                for t, _v, p, _f in exact:
+                    want = fake.price(min(t + DAY, fake.NOW - 60))
+                    # Точно (до центов округления), кроме четверга среди
+                    # часов: там дневной свечи нет, закрытие — по точке в
+                    # 23:00 (час раньше).
+                    self.assertAlmostEqual(p / want, 1, delta=0.005, msg=(t - fake.START) // DAY)
 
-    def test_weekly_candle_is_moved_to_its_close(self):
-        # Неделя до WEEKLY_TO: в каждый 7-й день цена точная (свеча четверга
-        # закрылась в 00:00 следующего четверга = закрытие среды), остальные — ≈.
-        r, _ = build()
-        early = [d for d in r["days"] if d[0] + DAY < fake.WEEKLY_TO]
-        exact = [d for d in early if not d[3] & fng.F_EST]
-        self.assertTrue(exact)
-        for t, _v, p, _f in exact:
-            self.assertTrue(fake.is_thursday(t + DAY), t)  # закрытие среды — в 00:00 четверга
-            self.assertAlmostEqual(p, fake.price(t + DAY), delta=0.06)
-        self.assertGreater(sum(1 for d in early if d[3] & fng.F_EST), len(early) * 0.8)
+    def test_weekly_points_land_on_their_moment(self):
+        # Недельный ряд до WEEKLY_TO: в каждый 7-й день цена точная (цена
+        # четверга в 00:00 = закрытие среды), остальные — ≈. В разметке
+        # «old» точка четверга — цена через неделю, и она уходит туда.
+        for fmt in fake.FORMATS:
+            with self.subTest(fmt=fmt):
+                fresh()
+                r, _ = build(fmt=fmt)
+                early = [d for d in r["days"] if d[0] + DAY < fake.WEEKLY_TO]
+                exact = [d for d in early if not d[3] & fng.F_EST]
+                self.assertTrue(exact)
+                for t, _v, p, _f in exact:
+                    self.assertTrue(fake.is_thursday(t + DAY), t)  # закрытие среды — в 00:00 четверга
+                    self.assertAlmostEqual(p, fake.price(t + DAY), delta=0.06)
+                self.assertGreater(sum(1 for d in early if d[3] & fng.F_EST), len(early) * 0.8)
 
     def test_interpolated_price_lies_between_weekly_points(self):
         # В недельные годы досчитанная цена — между соседними точными днями
@@ -107,19 +117,84 @@ class BuildTest(unittest.TestCase):
                 self.assertTrue(d[3] & fng.F_EST)
                 self.assertTrue(lo - 0.01 <= d[2] <= hi + 0.01, d[0])
 
-    def test_candle_among_hourly_points_is_told_apart(self):
-        # Первые сутки среди часов точка в 00:00 — ещё свеча: она ближе к цене
-        # за час до закрытия свечи, чем к соседям, — и уходит на закрытие.
+    def test_series_layout_is_read_from_the_data(self):
+        # Сдвиг недельного ряда — по самим данным: «now» — цена в момент,
+        # «old» — через неделю; дневной ряд — свечи (сутки) в обеих.
+        for fmt, week in fake.FORMATS.items():
+            with self.subTest(fmt=fmt):
+                raw = {p["time"]: p["USD"] for p in fake.history_points(fmt)}
+                self.assertEqual(fng._spans(raw), (week, DAY))
+        # Дневной ряд — цены момента (а не свечи): сдвига нет.
         raw = {p["time"]: p["USD"] for p in fake.history_points()}
-        t0 = fake.HOURLY_FROM // DAY * DAY + DAY
-        span = 7 * DAY if fake.is_thursday(t0) else DAY
-        self.assertEqual(fng._when(t0, raw), t0 + span)
-        late = t0 + 30 * DAY
-        self.assertEqual(fng._when(late, raw), late)
-        self.assertEqual(fng._when(late + 13 * fake.HOUR, raw), late + 13 * fake.HOUR)
-        # Без соседей: четверг — неделя, другой день — сутки.
-        self.assertEqual(fng._when(fake.START, {}), fake.START + 7 * DAY)
-        self.assertEqual(fng._when(fake.START + DAY, {}), fake.START + 2 * DAY)
+        flat = {t: (fake.price(t) if t % DAY == 0 and fng._lone(t, raw) and fake.WEEKLY_TO <= t < fake.HOURLY_FROM
+                    else p) for t, p in raw.items()}
+        self.assertEqual(fng._spans(flat), (0, 0))
+        # Голосов нет — разметка декабря 2026.
+        self.assertEqual(fng._spans({}), (0, DAY))
+        self.assertEqual(fng._spans({fake.START: 9000.0}), (0, DAY))
+
+    def test_candles_among_hourly_points_end_at_a_found_border(self):
+        # Первые CANDLES_AMONG_HOURS суток среди часов точка в 00:00 — ещё
+        # дневная свеча; граница _cut — сразу за последней такой.
+        raw = {p["time"]: p["USD"] for p in fake.history_points()}
+        first = fake.HOURLY_FROM // DAY * DAY + DAY
+        border = fake.HOURLY_FROM - 2 * fake.HOUR + fake.CANDLES_AMONG_HOURS * DAY
+        cut = fng._cut(raw)
+        self.assertTrue(border - DAY < cut <= border + DAY, (cut - first) / DAY)
+        thu, day = fng._spans(raw)
+        candle = next(t for t in range(first, cut, DAY) if not fake.is_thursday(t))
+        self.assertEqual(fng._when(candle, raw, thu, day, cut), candle + DAY)
+        late = first + 30 * DAY
+        self.assertEqual(fng._when(late, raw, thu, day, cut), late)
+        self.assertEqual(fng._when(late + 13 * fake.HOUR, raw, thu, day, cut), late + 13 * fake.HOUR)
+        # Четверг среди часов до границы — по разметке недельного ряда.
+        th = next(t for t in range(first, cut, DAY) if fake.is_thursday(t))
+        self.assertEqual(fng._when(th, raw, 7 * DAY, day, cut), th + 7 * DAY)
+        self.assertEqual(fng._when(th, raw, 0, day, cut), th)
+        self.assertEqual(fng._when(th + 7 * DAY, raw, 7 * DAY, day, cut), th + 7 * DAY)
+        # Без соседей по часам: четверг — thu, другой день — day.
+        self.assertEqual(fng._when(fake.START, {}, 7 * DAY, DAY, 0), fake.START + 7 * DAY)
+        self.assertEqual(fng._when(fake.START, {}, 0, DAY, 0), fake.START)
+        self.assertEqual(fng._when(fake.START + DAY, {}, 0, DAY, 0), fake.START + 2 * DAY)
+        self.assertEqual(fng._when(fake.START + DAY, {}, 0, 0, 0), fake.START + DAY)
+        # Свечей среди часов нет — граница до всех.
+        moments = {t: p for t, p in raw.items() if t >= fake.HOURLY_FROM + fake.CANDLES_AMONG_HOURS * DAY}
+        self.assertEqual(fng._cut(moments), 0)
+        self.assertEqual(fng._cut({}), 0)
+
+    def test_sharp_midnight_hour_stays_the_price(self):
+        # Резкий час ровно в полночь (как 16.12.2026: $44 240 между $45 010 и
+        # $44 404): точная цена далеко от соседей и случайно близка к часам
+        # через сутки — но одна точка границу не двигает, закрытие — она.
+        raw = {p["time"]: p["USD"] for p in fake.history_points()}
+        t = fake.TODAY - 20 * DAY
+        if fake.is_thursday(t):
+            t -= DAY
+        raw[t] = raw[t + DAY - fake.HOUR]
+        self.assertLess(fng._gap(raw[t], fng._ref(raw, t + DAY)), fng._gap(raw[t], fng._ref(raw, t)))
+        cut = fng._cut(raw)
+        self.assertLess(cut, t)
+        self.assertEqual(fng._when(t, raw, *fng._spans(raw), cut), t)
+
+    def test_one_glitch_does_not_move_the_border(self):
+        # Сбой источника сразу за границей свечей: точка в 00:00 и часы через
+        # сутки на 50 % выше — точка «похожа на свечу» с огромным перевесом.
+        # Голос не больше VOTE_MAX: три честных дня до неё перевешивают.
+        raw = {p["time"]: p["USD"] for p in fake.history_points()}
+        cut = fng._cut(raw)
+        t = cut + 3 * DAY
+        if fake.is_thursday(t) or any(fake.is_thursday(x) for x in range(cut, t, DAY)):
+            t += DAY
+        for k in (t, t + DAY - fake.HOUR, t + DAY + fake.HOUR):
+            raw[k] *= 1.5
+        self.assertGreater(fng._gap(raw[t], fng._ref(raw, t)), 10 * fng.VOTE_MAX)
+        self.assertEqual(fng._cut(raw), cut)
+
+    def test_lone_point_has_no_hourly_neighbour_on_either_side(self):
+        t = fake.START + 100 * DAY
+        self.assertTrue(fng._lone(t, {t: 1.0, t + 13 * fake.HOUR: 1.0}))
+        self.assertFalse(fng._lone(t, {t: 1.0, t + fake.HOUR: 1.0}))
+        self.assertFalse(fng._lone(t, {t: 1.0, t - fake.HOUR: 1.0}))
 
     def test_close_rules(self):
         # Точка у полуночи — цена как есть; между далёкими точками — по

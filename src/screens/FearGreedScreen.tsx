@@ -53,7 +53,7 @@ const RANGE_KEY = "wt-fg-range";
 const DAY = 86_400;
 /** Число внутри фразы — слева направо и в арабском (см. FearGreedInsights). */
 const iso = (x: string | number) => `\u2066${x}\u2069`;
-/** Цена дня: досчитанная между недельными точками — со знаком «≈». */
+/** Цена дня: досчитанная между соседними точками — со знаком «≈». */
 const pxOf = (d: Day) => `${d[3] & F_EST ? "≈ " : ""}${px(d[2])}`;
 
 /** Шкала-полукруг: пять зон, стрелка на значении, число и зона под ней. */
@@ -400,7 +400,7 @@ export function FearGreedScreen() {
   const nowPx = useMemo(() => lastPrice(all), [all]);
   /* Есть дни с запасной ценой (mempool.space её не дал) — источник назван. */
   const hl = useMemo(() => all.some((d) => d[3] & F_HL), [all]);
-  /* До какого дня цена в окне досчитана по недельным точкам. */
+  /* До какого дня в окне есть досчитанные цены. */
   const est = useMemo(() => estUntil(shown), [shown]);
   const daysStr = (v: number, digits = 0) => t(lang, "fg_days", { n: num(v, digits) });
 
