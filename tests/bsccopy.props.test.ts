@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, checkBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
 
 const raw = readFileSync(new URL("./fixtures/bsccopy_tab.json", import.meta.url), "utf8");
-const good = (): BscCopyReply => JSON.parse(raw) as BscCopyReply;
+const good = (): BscCopyReply => ({ ...(JSON.parse(raw) as BscCopyReply), wallets: [1, 2] });
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;

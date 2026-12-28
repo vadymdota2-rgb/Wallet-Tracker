@@ -273,9 +273,9 @@ export const fetchBonus = () => call<BonusReply>("/api/bonus");
 /** Закрытая вкладка владельца «Автоторговля»: реальная торговля, счета
  *  друзей, сохранённые, кандидаты и бан. Не владельцу сервер отвечает 404. */
 /** Копирование спота на BSC (закрытая вкладка владельца): состояние и команды; ответ проверяется до показа. */
-export const fetchBscCopy = () => call<unknown>("/api/owner/bsccopy").then(checkBscCopy);
-export const bscCopyDo = (op: "start" | "stop" | "add" | "remove" | "set", body: Record<string, string | number> = {}) =>
-  call<unknown>(`/api/owner/bsccopy/${op}`, { method: "POST", body }).then(checkBscCopy);
+export const fetchBscCopy = (n: number) => call<unknown>(`/api/owner/bsccopy?n=${n}`).then(checkBscCopy);
+export const bscCopyDo = (n: number, op: "start" | "stop" | "add" | "remove" | "set", body: Record<string, string | number> = {}) =>
+  call<unknown>(`/api/owner/bsccopy/${op}`, { method: "POST", body: { ...body, n } }).then(checkBscCopy);
 
 // Ответ проверяется до показа (src/lib/autotrade.ts): мусор — «нет связи», а не упавшая вкладка.
 export const fetchAutotrade = () => call<AutotradeReply>("/api/owner/autotrade").then(checkAutotrade);

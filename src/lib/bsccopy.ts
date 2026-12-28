@@ -19,12 +19,14 @@ export interface BcLeader extends BcTotal { addr: string; active: boolean; added
 export interface BcLimit { v: number; lo: number; hi: number }
 export type BcSetName = "amount_usd" | "max_above_pct";
 export interface BscCopyReply {
+  /** Номера своих кошельков (просьба владельца 28.12.2026: «2–3 кошелька торговали одновременно»). */
+  wallets: number[];
   ok: true; now: number; beat: number; on: boolean; me: string;
   bnb: number | null; bnb_usd: number | null; reserve: number | null;
   set: Record<BcSetName, BcLimit>;
   leaders: BcLeader[]; total: BcTotal; open: BcDeal[]; closed: BcDeal[]; skipped: BcDeal[];
 }
-export interface BscCopyFail { ok: false; error: string }
+export interface BscCopyFail { ok: false; error: string; wallets: number[] }
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -44,8 +46,11 @@ const leader = (v: unknown): boolean => isObj(v) && addr(v["addr"]) && typeof v[
 const limit = (v: unknown): boolean => isObj(v) && num(v["v"]) && num(v["lo"]) && num(v["hi"])
   && v["lo"] >= 0 && v["lo"] <= v["v"] && v["v"] <= v["hi"];
 
+/** Первый кошелёк есть всегда; номера — 1, 2, 3 по возрастанию. */
+const own = (v: unknown): v is number[] => Array.isArray(v) && ["1", "1,2", "1,3", "1,2,3"].includes(v.join()) && v.every(num);
+
 export function validBscCopy(v: unknown): v is BscCopyReply {
-  return isObj(v) && v["ok"] === true && nums(v, ["now", "beat"]) && typeof v["on"] === "boolean"
+  return isObj(v) && v["ok"] === true && own(v["wallets"]) && nums(v, ["now", "beat"]) && typeof v["on"] === "boolean"
     && (v["me"] === "" || addr(v["me"])) && maybe(v["bnb"]) && maybe(v["bnb_usd"]) && maybe(v["reserve"])
     && isObj(v["set"]) && limit(v["set"]["amount_usd"]) && (v["set"]["amount_usd"] as BcLimit).lo > 0 && limit(v["set"]["max_above_pct"])
     && arr(v["leaders"], leader) && isObj(v["total"]) && nums(v["total"], TOTAL)
@@ -55,7 +60,7 @@ export function validBscCopy(v: unknown): v is BscCopyReply {
 /** Ответ сервера до показа: по договору, отказ с причиной или ничего. */
 export function checkBscCopy(v: unknown): BscCopyReply | BscCopyFail | null {
   if (validBscCopy(v)) return v;
-  if (isObj(v) && v["ok"] === false && typeof v["error"] === "string") return { ok: false, error: v["error"] };
+  if (isObj(v) && v["ok"] === false && typeof v["error"] === "string" && own(v["wallets"])) return { ok: false, error: v["error"], wallets: v["wallets"] };
   return null;
 }
 

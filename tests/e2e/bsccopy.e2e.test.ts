@@ -48,12 +48,12 @@ type Any = Record<string, unknown>;
 const TAB = await readFile(new URL("../fixtures/bsccopy_tab.json", import.meta.url), "utf8");
 const HE = "0x" + "a1".repeat(20), NEW = "0xd0a5eff0d988997bbef7aa3f58f5c2d46513b8a6";
 
-async function open(o: { owner?: boolean; width?: number; reply?: (st: Any) => Any | null } = {}):
+async function open(o: { owner?: boolean; width?: number; wallets?: number[]; reply?: (st: Any, n: number) => Any | null } = {}):
   Promise<{ ctx: BrowserContext; page: Page; errors: string[]; asked: string[]; st: Any }> {
   const ctx = await browser.newContext({ viewport: { width: o.width ?? 360, height: 1400 }, timezoneId: "UTC" });
   const page = await ctx.newPage();
   const errors: string[] = [], asked: string[] = [];
-  const st = JSON.parse(TAB) as Any;
+  const st = { ...(JSON.parse(TAB) as Any), wallets: o.wallets ?? [1] } as Any;
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.clock.install({ time: T * 1000 });
   await ctx.route((url) => !url.href.startsWith(base), (r) => r.abort());
@@ -61,17 +61,18 @@ async function open(o: { owner?: boolean; width?: number; reply?: (st: Any) => A
   await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json",
     body: JSON.stringify({ ok: true, live: true, me: { plan: "premium", ...(o.owner === false ? {} : { owner: true }) }, wallets: [] }) }));
   await ctx.route(/\/api\/owner\/bsccopy/, (r) => {
-    const op = r.request().url().split("/bsccopy")[1] ?? "";
+    const [op = "", query = ""] = (r.request().url().split("/bsccopy")[1] ?? "").split("?");
     const body = JSON.parse(r.request().postData() ?? "{}") as Any;
     if (r.request().method() === "POST") asked.push(`${op} ${JSON.stringify(body)}`);
     else asked.push("GET");
+    const n = Number(body["n"] ?? query.replace("n=", ""));
     const list = st["leaders"] as Any[];
     if (op === "/start") st["on"] = true;
     if (op === "/stop") st["on"] = false;
     if (op === "/add") list.push({ ...list[1], addr: body["wallet"] });
     if (op === "/remove") st["leaders"] = list.map((x) => (x["addr"] === body["wallet"] ? { ...x, active: false } : x));
     if (op === "/set") (st["set"] as Record<string, Any>)[String(body["name"])]!["v"] = body["value"];
-    const out = o.reply ? o.reply(st) : st;
+    const out = o.reply ? o.reply(st, n) : st;
     return out ? r.fulfill({ contentType: "application/json", body: JSON.stringify(out) }) : r.abort();
   });
   await page.addInitScript(() => {
@@ -137,7 +138,7 @@ describe("Копирование BSC", () => {
     await page.getByRole("button", { name: "Убрать" }).first().click();
     await page.getByRole("button", { name: "Точно убрать?" }).click();
     await page.getByText("новых покупок нет, открытое продадим вслед за ним").waitFor();
-    assert.deepEqual(asked.filter((x) => x !== "GET"), [`/add {"wallet":"${NEW}"}`, `/remove {"wallet":"${HE}"}`]);
+    assert.deepEqual(asked.filter((x) => x !== "GET"), [`/add {"wallet":"${NEW}","n":1}`, `/remove {"wallet":"${HE}","n":1}`]);
     await ctx.close();
   });
 
@@ -155,12 +156,12 @@ describe("Копирование BSC", () => {
     await field.fill("7,5");
     await save.click();
     await page.getByText("7.5 $").waitFor();
-    assert.deepEqual(asked.filter((x) => x !== "GET"), ["/stop {}", "/start {}", '/set {"name":"amount_usd","value":7.5}']);
+    assert.deepEqual(asked.filter((x) => x !== "GET"), ['/stop {"n":1}', '/start {"n":1}', '/set {"name":"amount_usd","value":7.5,"n":1}']);
     await ctx.close();
   });
 
   test("служба молчит, связи нет, мусор — без цифр и без падения", async () => {
-    const no = await open({ reply: () => ({ ok: false, error: "no_service" }) });
+    const no = await open({ reply: () => ({ ok: false, error: "no_service", wallets: [1] }) });
     await enter(no.page);
     await no.page.getByText("Служба на сервере не отвечает").waitFor();
     assert.deepEqual(no.errors, []);
@@ -172,6 +173,31 @@ describe("Копирование BSC", () => {
       assert.deepEqual(errors, []);
       await ctx.close();
     }
+  });
+
+  test("два своих кошелька: у каждого свои деньги, команда — только выбранному", async () => {
+    let dead = false;
+    const { ctx, page, asked, errors } = await open({ wallets: [1, 2],
+      reply: (st, n) => (n === 1 ? st : dead ? { ok: false, error: "no_service", wallets: [1, 2] } : { ...st, me: "0x" + "b2".repeat(20), bnb: 0.2, on: false, open: [] }) });
+    await enter(page);
+    await page.getByText("0.0532 BNB").waitFor();
+    if (process.env["SHOT"]) await page.screenshot({ path: `${process.env["SHOT"]}-two.png`, fullPage: true });
+    await page.getByRole("tab", { name: "Кошелёк 2" }).click();
+    await page.getByText("0.2000 BNB").waitFor();
+    const s = await text(page);
+    assert.ok(s.includes("0x" + "b2".repeat(20)) && s.includes("покупки выключены") && !s.includes("PEPE") && !s.includes("0.0532"), s);
+    assert.ok(s.includes("bsccopy-install.sh key 3"));
+    await page.getByRole("button", { name: "Старт", exact: true }).click();
+    await page.getByText("Покупки включены").waitFor();
+    assert.deepEqual(asked.filter((x) => x !== "GET"), ['/start {"n":2}']);
+    dead = true;                                                        // второй остановлен — остаётся в списке, первый работает
+    await page.clock.runFor(10_500);
+    await page.getByText("Служба на сервере не отвечает").waitFor();
+    await page.getByRole("tab", { name: "Кошелёк 1" }).click();
+    await page.getByText("0.0532 BNB").waitFor();
+    assert.ok(!(await text(page)).includes("Служба на сервере не отвечает"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
   });
 
   test("обновляется само; связь пропала — прежние данные и предупреждение", async () => {

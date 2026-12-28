@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame } from "./Screen";
-import { Action, Card, Row, SectionTitle, Skeleton } from "../components/ui";
+import { Action, Card, Row, SectionTitle, Segmented, Skeleton } from "../components/ui";
 import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
   type BscCopyFail, type BscCopyReply } from "../lib/bsccopy";
 import { bscCopyDo, fetchBscCopy } from "../lib/api";
@@ -29,13 +29,14 @@ const at = (sec: number) => when(sec * 1000);
 
 /** Свежее состояние раз в REFRESH_MS, пока вкладка на экране; сбой прежних данных не стирает.
  *  Ответ на команду главнее обновления, начатого до неё. */
-function useBscCopy() {
+function useBscCopy(n: number, onWallets: (w: number[]) => void) {
   const [st, setSt] = useState<BscCopyReply | null>(null);
   const [fail, setFail] = useState<BscCopyFail | "net" | null>(null);
   const [lost, setLost] = useState(0);
   const turn = useRef(0);
   const take = useCallback((r: BscCopyReply | BscCopyFail | null) => {
     turn.current += 1;
+    if (r) onWallets(r.wallets);
     if (r?.ok) {
       setSt(r);
       setFail(null);
@@ -44,11 +45,11 @@ function useBscCopy() {
       setFail(r ?? "net");
       setLost(Date.now());
     }
-  }, []);
+  }, [onWallets]);
   const load = useCallback(() => {
     const mine = turn.current;
-    void fetchBscCopy().then((r) => { if (mine === turn.current) take(r); });
-  }, [take]);
+    void fetchBscCopy(n).then((r) => { if (mine === turn.current) take(r); });
+  }, [n, take]);
   useEffect(() => {
     load();
     const tick = () => { if (!document.hidden) load(); };
@@ -229,12 +230,12 @@ function Body({ st, busy, act }: { st: BscCopyReply; busy: boolean; act: Do }) {
   );
 }
 
-export function BscCopyScreen() {
-  const { st, fail, lost, load, take } = useBscCopy();
+function Wallet({ n, onWallets }: { n: number; onWallets: (w: number[]) => void }) {
+  const { st, fail, lost, load, take } = useBscCopy(n, onWallets);
   const [busy, setBusy] = useState(false);
   const act: Do = async (op, body, done) => {
     setBusy(true);
-    const r = await bscCopyDo(op, body);
+    const r = await bscCopyDo(n, op, body);
     setBusy(false);
     if (!r?.ok) {
       toast((r && ERRORS[r.error]) ?? "Нет связи с сервером", "err");
@@ -246,12 +247,12 @@ export function BscCopyScreen() {
   };
   const off = fail !== null && fail !== "net" && fail.error === "no_service";
   return (
-    <Frame title="Копирование BSC" sub="Спот, реальные деньги">
+    <>
       {off ? (
         <Card pad={false}>
           <Row title="Служба на сервере не отвечает" tone="dn" wrap
                sub={"пока она не работает, нет ни покупок, ни продаж. Ещё не поставлена — на сервере: "
-                 + "sudo bash tools/bsccopy-install.sh key"} />
+                 + `sudo bash tools/bsccopy-install.sh key${n > 1 ? ` ${n}` : ""}`} />
         </Card>
       ) : null}
       {st ? (
@@ -261,6 +262,31 @@ export function BscCopyScreen() {
         </>
       ) : off ? <Action kind="ghost" onClick={load}>Повторить</Action>
         : fail ? <LoadFailed retry={load} /> : <Skeleton rows={6} />}
+    </>
+  );
+}
+
+/** Свои кошельки: у каждого своя служба, деньги, трейдеры и «Старт». key — чтобы данные одного не показались под именем другого. */
+export function BscCopyScreen() {
+  const [n, setN] = useState(1);
+  const [list, setList] = useState<number[]>([1]);
+  const free = [2, 3].find((x) => !list.includes(x));
+  return (
+    <Frame title="Копирование BSC" sub="Спот, реальные деньги">
+      {list.length > 1 ? (
+        <Segmented wrap value={String(n)} onChange={(x) => setN(Number(x))}
+                   options={list.map((x) => ({ id: String(x), label: `Кошелёк ${x}` }))} />
+      ) : null}
+      <Wallet key={n} n={n} onWallets={setList} />
+      {free ? (
+        <>
+          <SectionTitle>Ещё один свой кошелёк</SectionTitle>
+          <Card pad={false}>
+            <Row title="Торгует одновременно с этим, на свои деньги" wrap
+                 sub={`ключ вводится только на сервере: sudo bash tools/bsccopy-install.sh key ${free}`} />
+          </Card>
+        </>
+      ) : null}
     </Frame>
   );
 }

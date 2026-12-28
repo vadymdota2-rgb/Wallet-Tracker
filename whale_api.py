@@ -16274,7 +16274,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/owner/bsccopy":
                 # Копирование спота на BSC: состояние — у самой службы (wt_bsccopy.py).
                 if _owner_or_404(self, self._user(qs), path):
-                    self._json(200, bsccopy.status())
+                    self._json(200, bsccopy.status(qs.get("n", [None])[0]))
                 return
             if path in ("/bootstrap", "/api/bootstrap", "/api/me"):
                 who = verify_init_data(self.headers.get("X-Telegram-Init-Data") or "")
@@ -16735,8 +16735,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, kept_cmd(body))
                 return
             # Копирование спота на BSC (правило владельца 27.12.2026) — только владелец.
-            bsc_cmd = {"/api/owner/bsccopy/start": lambda _b: bsccopy.switch(True),
-                       "/api/owner/bsccopy/stop": lambda _b: bsccopy.switch(False),
+            bsc_cmd = {"/api/owner/bsccopy/start": lambda b: bsccopy.switch(True, b),
+                       "/api/owner/bsccopy/stop": lambda b: bsccopy.switch(False, b),
                        "/api/owner/bsccopy/add": lambda b: bsccopy.wallet("add", b),
                        "/api/owner/bsccopy/remove": lambda b: bsccopy.wallet("remove", b),
                        "/api/owner/bsccopy/set": lambda b: bsccopy.setting(b)}.get(path)

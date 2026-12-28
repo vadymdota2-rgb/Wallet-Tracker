@@ -7,7 +7,7 @@ import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, checkBscCopy, validB
 
 type Any = Record<string, unknown>;
 const raw = readFileSync(new URL("./fixtures/bsccopy_tab.json", import.meta.url), "utf8");
-const good = (): BscCopyReply => JSON.parse(raw) as BscCopyReply;
+const good = (): BscCopyReply => ({ ...(JSON.parse(raw) as BscCopyReply), wallets: [1, 2] });
 
 test("ответ службы принимается", () => {
   assert.deepEqual(checkBscCopy(good()), good());
@@ -44,8 +44,13 @@ test("настройка вне своих пределов — ответа н�
 });
 
 test("отказ — с причиной, прочее — ничего", () => {
-  assert.deepEqual(checkBscCopy({ ok: false, error: "no_service", x: 1 }), { ok: false, error: "no_service" });
-  for (const bad of [null, undefined, [], 5, "x", { ok: false }, { ok: false, error: 5 }, { ok: true }]) assert.equal(checkBscCopy(bad), null);
+  assert.deepEqual(checkBscCopy({ ok: false, error: "no_service", x: 1, wallets: [1] }), { ok: false, error: "no_service", wallets: [1] });
+  for (const w of [[1], [1, 2], [1, 3], [1, 2, 3]]) assert.deepEqual(checkBscCopy({ ...good(), wallets: w })?.wallets, w);
+  for (const w of [undefined, [], [2], [2, 1], [1, 1], [1, 4], ["1"], "1", [[1]]]) {
+    assert.equal(checkBscCopy({ ...good(), wallets: w }), null);
+    assert.equal(checkBscCopy({ ok: false, error: "x", wallets: w }), null);
+  }
+  for (const bad of [null, undefined, [], 5, "x", { ok: false }, { ok: false, error: 5, wallets: [1] }, { ok: true }]) assert.equal(checkBscCopy(bad), null);
 });
 
 test("служба на связи — отметка моложе минуты", () => {

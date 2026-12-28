@@ -32,11 +32,13 @@ def read(path: str) -> str:
 
 
 @contextlib.contextmanager
-def service(reply: bytes) -> Iterator[list[bytes]]:
+def service(reply: bytes, n: int = 1) -> Iterator[list[bytes]]:
     """Служба: запоминает команды, отвечает одним и тем же."""
     got: list[bytes] = []
     with tempfile.TemporaryDirectory() as d, socket.socket(socket.AF_UNIX) as srv:
-        path = os.path.join(d, "p.sock")
+        first = os.path.join(d, "s", "p.sock")
+        path = first if n == 1 else os.path.join(d, f"s-{n}", "p.sock")
+        os.mkdir(os.path.dirname(path))
         srv.bind(path)
         srv.listen(4)
 
@@ -49,7 +51,7 @@ def service(reply: bytes) -> Iterator[list[bytes]]:
                         c.sendall(reply)
 
         threading.Thread(target=run, daemon=True).start()
-        with mock.patch.object(bc, "SOCK", path):
+        with mock.patch.object(bc, "SOCK", first):
             yield got
         with contextlib.suppress(OSError):
             srv.shutdown(socket.SHUT_RDWR)
@@ -78,7 +80,7 @@ class RoutesTest(unittest.TestCase):
     def test_owner_reaches_the_service(self) -> None:
         with service(b'{"ok": true, "x": 1}\n') as got:
             for method, path, body, cmd in self.CALLS:
-                self.assertEqual(request(method, "/api/owner/bsccopy" + path, OWNER, body), (200, {"ok": True, "x": 1}), path)
+                self.assertEqual(request(method, "/api/owner/bsccopy" + path, OWNER, body), (200, {"ok": True, "x": 1, "wallets": [1]}), path)
                 self.assertEqual(json.loads(got[-1]), {"cmd": cmd})
 
     def test_strangers_see_nothing_and_change_nothing(self) -> None:
@@ -101,27 +103,51 @@ class ServiceTest(unittest.TestCase):
     def test_bad_input_never_reaches_the_service(self) -> None:
         with service(b'{"ok": true}\n') as got:
             for body in (None, [], {}, {"wallet": 5}, {"wallet": W[:-1]}, {"wallet": W + "0"}, {"wallet": "0x" + "g" * 40}, {"wallet": W + "\nx"}):
-                self.assertEqual(bc.wallet("add", body), {"ok": False, "error": "bad_wallet"}, body)
+                self.assertEqual(bc.wallet("add", body), {"ok": False, "error": "bad_wallet", "wallets": [1]}, body)
             for body in (None, {}, {"name": "amount_usd"}, {"name": "amount_usd", "value": "7"}, {"name": "amount_usd", "value": True},
                          {"name": "enabled", "value": 1}, {"name": "reserve_bnb", "value": 1}, {"name": ["amount_usd"], "value": 1}):
-                self.assertEqual(bc.setting(body), {"ok": False, "error": "bad"}, body)
+                self.assertEqual(bc.setting(body), {"ok": False, "error": "bad", "wallets": [1]}, body)
             self.assertEqual(got, [])
 
     def test_service_is_down_or_talks_junk(self) -> None:
         with mock.patch.object(bc, "SOCK", "/nonexistent/p.sock"):
-            self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
+            self.assertEqual(bc.status(), {"ok": False, "error": "no_service", "wallets": [1]})
         for junk in (b"", b"{", b"\xff\n", b"[]\n", b"null\n", b"[" * 200_000 + b"\n"):
             with service(junk):
-                self.assertEqual(bc.status(), {"ok": False, "error": "no_service"}, junk)
+                self.assertEqual(bc.status(), {"ok": False, "error": "no_service", "wallets": [1]}, junk)
         with mock.patch.object(bc, "MAX", 100), service(b'{"ok": true, "x": "' + b"y" * 200 + b'"}\n'):
-            self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
+            self.assertEqual(bc.status(), {"ok": False, "error": "no_service", "wallets": [1]})
         with service(b'{"ok": false, "error": "<b>x</b>"}\n'):
-            self.assertEqual(bc.switch(True), {"ok": False, "error": "bad"})      # чужих строк в ответе нет
+            self.assertEqual(bc.switch(True, {}), {"ok": False, "error": "bad", "wallets": [1]})      # чужих строк в ответе нет
         with service(b""), mock.patch.object(bc, "TIMEOUT", 0.05), mock.patch.object(bc.socket.socket, "settimeout") as wait:
             bc.status()
             wait.assert_called_once_with(0.05)                                    # зависшая служба не держит поток API
         with service(b""), mock.patch.object(bc, "TIMEOUT", 0.05), mock.patch.object(bc.socket.socket, "recv", side_effect=TimeoutError):
-            self.assertEqual(bc.status(), {"ok": False, "error": "no_service"})
+            self.assertEqual(bc.status(), {"ok": False, "error": "no_service", "wallets": [1]})
+
+
+class WalletsTest(unittest.TestCase):
+    """Просьба владельца 28.12.2026: «чтобы 2–3 кошелька торговали одновременно»."""
+
+    def test_command_goes_to_the_named_wallet_only(self) -> None:
+        with service(b'{"ok": true}\n', 2) as got:                         # отвечает только второй
+            self.assertEqual(request("GET", "/api/owner/bsccopy?n=2", OWNER)[1], {"ok": True, "wallets": [1, 2]})
+            self.assertEqual(request("GET", "/api/owner/bsccopy?n=1", OWNER)[1], {"ok": False, "error": "no_service", "wallets": [1, 2]})
+            self.assertEqual(request("GET", "/api/owner/bsccopy", OWNER)[1]["error"], "no_service")
+            self.assertEqual(len(got), 1)
+            for op, body in (("start", {}), ("stop", {}), ("add", {"wallet": W}), ("remove", {"wallet": W}), ("set", {"name": "amount_usd", "value": 7})):
+                for n, ok in ((2, True), ("2", True), (1, False), (3, False), (0, False), ("../x", False), ([2], False), (True, False), (2.0, False)):
+                    was = len(got)
+                    r = request("POST", f"/api/owner/bsccopy/{op}", OWNER, {**body, "n": n})[1]
+                    self.assertEqual((r["ok"], len(got) - was), (ok, int(ok)), (op, n))
+
+    def test_stopped_wallet_stays_on_the_list(self) -> None:
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bc, "SOCK", os.path.join(d, "s", "p.sock")):
+            self.assertEqual(bc.wallets(), [1])
+            os.mkdir(os.path.join(d, "s-3"))
+            self.assertEqual(bc.status(3), {"ok": False, "error": "no_service", "wallets": [1, 3]})
+            self.assertEqual(bc.status(2), {"ok": False, "error": "bad", "wallets": [1, 3]})
+        self.assertEqual(bc.sock(2).replace("-2", ""), bc.SOCK)
 
 
 class PolicyTest(unittest.TestCase):

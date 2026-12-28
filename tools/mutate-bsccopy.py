@@ -47,12 +47,19 @@ MUTANTS = [
     (PY, "c.settimeout(TIMEOUT)", "pass", "служба зависла — API не ждёт вечно"),
     (PY, '"start" if on else "stop"', '"start"', "«Стоп» — это стоп"),
     (PY, "w.strip().lower())", "w.strip())", "адрес — строчными"),
+    (PY, 'f"{d}-{n}"', 'f"{d}"', "у второго кошелька — свой сокет"),
+    (PY, "for n in wallets() if str(raw) == str(n)), 0)", "for n in wallets() if str(raw) == str(n)), 1)", "чужой номер — не первый кошелёк"),
+    (PY, 'body.get("n") if', 'None if', "команда — названному кошельку"),
+    (TS, "own(v[\"wallets\"]) && nums", "nums", "номера кошельков — по договору"),
+    (TS, " && own(v[\"wallets\"])) return", ") return", "номера кошельков в отказе — по договору"),
+    (API, 'bsccopy.status(qs.get("n", [None])[0])', "bsccopy.status()", "состояние — названного кошелька"),
+    (API, "bsccopy.switch(False, b)", "bsccopy.switch(False, {})", "«Стоп» — названному кошельку"),
     (API, """                if _owner_or_404(self, chat, path):
                     self._json(200, bsc_cmd(body))""", """                if True:
                     self._json(200, bsc_cmd(body))""", "команды — только владельцу"),
     (API, """                if _owner_or_404(self, self._user(qs), path):
-                    self._json(200, bsccopy.status())""", """                if True:
-                    self._json(200, bsccopy.status())""", "состояние — только владельцу"),
+                    self._json(200, bsccopy.status(qs.get("n", [None])[0]))""", """                if True:
+                    self._json(200, bsccopy.status(qs.get("n", [None])[0]))""", "состояние — только владельцу"),
 ]
 
 
