@@ -121,6 +121,12 @@ TNA_MIN, TNA_MAX = 1e9, 1e13
 # Запас одного фонда по отчёту — не больше этого, BTC (у крупнейшего ~0,8
 # млн); больше — ошибка в отчёте, такого запаса нет.
 HOLD_MAX = 5_000_000.0
+# Фонд пропал из набора: последний его день старше последнего дня набора
+# больше чем на столько суток — фонд закрыт (Hashdex DEFI: последний день
+# 17.08.2026, снят с биржи 24.08.2026, продажа монет при закрытии в набор не
+# попала). Запас такого фонда не знаем — не считаем (ноль), а не держим
+# монеты последнего отчёта. Праздники и пропуски строк — до недели.
+GONE_DAYS = 30
 # Набор давно не обновлялся: последний день старше стольких полных суток
 # (выходные с праздником и задержка сводки — до 5). Так же считает
 # приложение (STALE_DAYS в src/lib/etf.ts); дайджест такой день не берёт.
@@ -410,6 +416,16 @@ def _coin(sec_of: Callable[[], object] | None = None) -> dict[str, Json] | None:
     sec = _sec(sec_of() if sec_of else wt_treasury.etf_funds())
     reports = _last_report(sec, px)
     _new_funds({t for by, _ in days.values() for t in by})
+    seen: dict[str, int] = {}  # фонд → последний его день в наборе
+    for ts, (by, _) in days.items():
+        for t in by:
+            seen[t] = max(seen.get(t, ts), ts)
+    gone = {t for t, ts in seen.items() if ts < max(days) - GONE_DAYS * 86400}
+    with _lock:
+        tell = sorted((gone & set(reports)) - _st.gone)
+        _st.gone = _st.gone | frozenset(tell)
+    for t in tell:
+        _log(f"фонд {t} пропал из набора TFTC после {time.strftime('%Y-%m-%d', time.gmtime(seen[t]))} — запас не считаем")
     sums: dict[str, list[float]] = {}  # фонд → [$ с запуска, монет с запуска]
     for ts, (by, _) in days.items():
         p = px.get(ts, 0.0)
@@ -425,7 +441,7 @@ def _coin(sec_of: Callable[[], object] | None = None) -> dict[str, Json] | None:
         fee = _num(info.get("fee"))
         fee = fee if 0 < fee < wt_treasury.FEE_MAX else 0.0
         btc = 0.0
-        if t in reports:
+        if t in reports and t not in gone:
             # Запас: отчёт плюс потоки дней после него минус комиссия, взятая
             # монетами (доля в год от запаса за прошедшие дни).
             btc, asof = reports[t]
@@ -500,6 +516,8 @@ class _State:
     # и о каких тикерах уже сказано (раз на тикер за время жизни процесса).
     on_new: Callable[[str], None] | None = None
     told: frozenset[str] = frozenset()
+    # О каких закрытых фондах (GONE_DAYS) уже сказано в журнале — раз на тикер.
+    gone: frozenset[str] = frozenset()
 
     hit: tuple[float, dict[str, Json]] | None = None
     # Когда (monotonic) сборка последний раз не удалась: «нет данных» или

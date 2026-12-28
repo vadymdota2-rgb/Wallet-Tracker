@@ -153,6 +153,9 @@ PY = [
     ("                by[t] = by.get(t, 0.0) + _num(v)", "                by[t] = _num(v)", "старый и новый тикер в один день — сумма"),
     # Решение владельца 27.12.2026: подпись SoSoValue — чьи цифры потоков — в ответе.
     ('(CC BY 4.0: creativecommons.org/licenses/by/4.0/). Data provided by SoSoValue")', '(CC BY 4.0: creativecommons.org/licenses/by/4.0/)")', "ETF: подпись SoSoValue в ответе"),
+    ("        if t in reports and t not in gone:", "        if t in reports:", "закрытый фонд (пропал из набора) — без запаса"),
+    ("ts < max(days) - GONE_DAYS * 86400}", "ts <= max(days) - GONE_DAYS * 86400}", "ровно GONE_DAYS — фонд ещё жив"),
+    ("        _st.gone = _st.gone | frozenset(tell)", "        pass", "о закрытом фонде — в журнал один раз"),
 ]
 TR = [
     ('RENAMED: dict[str, str] = {"ARKB": "TBIT"}', "RENAMED: dict[str, str] = {}", "SEC: копия до смены тикера — тот же фонд"),

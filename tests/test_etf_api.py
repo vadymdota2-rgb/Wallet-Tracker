@@ -473,6 +473,34 @@ class EtfTest(unittest.TestCase):
         self.assertEqual(err.getvalue().count("новый фонд в наборе TFTC: YBTC"), 1)
         self.assertIn("YBTC", etf._st.told)
 
+    def test_fund_gone_from_the_dataset_holds_nothing(self):
+        # Hashdex DEFI: последний день в наборе 17.08.2026, фонд закрыт, а
+        # продажа монет при закрытии в набор не попала — запас по отчёту
+        # остался бы на экране. Пропал больше GONE_DAYS — запас ноль, потоки
+        # с запуска — как были; ровно GONE_DAYS — ещё живой (праздники).
+        sec = {"FBTC": SEC["FBTC"], "IBIT": SEC["IBIT"]}
+        sec["BITB"] = {"n": "Bitwise Bitcoin ETF", "fee": None, "q": {Q2: [40_000.0, 40_000.0 * 60_000]}}
+        self.sec(sec)
+        data = {"days": [
+            {"date": "2026-09-11", "netFlowUsd": -5e6, "btcCloseUsd": 60_000, "perEtfUsd": {"FBTC": -5e6}},
+            {"date": "2026-09-14", "netFlowUsd": 6e6, "btcCloseUsd": 60_000, "perEtfUsd": {"BITB": 6e6}},
+            {"date": "2026-10-14", "netFlowUsd": 62e6, "btcCloseUsd": 62_000, "perEtfUsd": {"IBIT": 62e6}},
+        ]}
+        err = io.StringIO()
+        with mock.patch.object(etf, "_fetch", Net(**{"tftc.io/bitcoin-etf-flows/data.json": data}).fetch), \
+                mock.patch.object(etf, "_now", lambda: NOW), mock.patch("sys.stderr", err):
+            r = etf.build()
+            etf._st.hit = None
+            etf._st.fail = None
+            etf.build()
+        funds = {f["t"]: f for f in r["coins"]["btc"]["funds"]}
+        self.assertEqual((funds["FBTC"]["hold"], funds["FBTC"]["aum"], funds["FBTC"]["cum"]), (0.0, 0, -5_000_000))
+        self.assertEqual(funds["BITB"]["hold"], round(40_000.0 + 6e6 / 60_000, 2))
+        self.assertGreater(funds["IBIT"]["hold"], 700_000)
+        # В журнал — раз на фонд за жизнь процесса, а не каждую сборку.
+        self.assertEqual(err.getvalue().count("фонд FBTC пропал из набора TFTC после 2026-09-11"), 1)
+        self.assertNotIn("фонд BITB", err.getvalue())
+
     def test_known_funds_are_not_reported(self):
         told = []
         etf.set_new_fund_hook(told.append)
