@@ -275,7 +275,7 @@ export function BscCopyScreen() {
   return (
     <Frame title="Копирование BSC" sub="Спот, реальные деньги">
       {list.length > 1 ? rows.map((row) => (
-        <Segmented key={row[0]} wrap value={String(n)} onChange={(x) => setN(Number(x))}
+        <Segmented key={row[0]} wrap tight={list.length > 3} value={String(n)} onChange={(x) => setN(Number(x))}
                    options={row.map((x) => ({ id: String(x), label: list.length > 3 ? `№ ${x}` : `Кошелёк ${x}` }))} />
       )) : null}
       <Wallet key={n} n={n} onWallets={setList} />

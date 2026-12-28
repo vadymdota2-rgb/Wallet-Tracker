@@ -204,6 +204,7 @@ describe("Копирование BSC", () => {
     const { ctx, page, asked } = await open({ width: 320, wallets: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
     await enter(page);
     await page.getByText("PEPE").waitFor();
+    await page.addStyleTag({ content: ".seg button { letter-spacing: 2px }" });   // шрифт на телефоне бывает шире
     const tabs = page.locator(".sheet").getByRole("tab");
     assert.equal(await tabs.count(), 10);
     for (const b of await tabs.all()) {
