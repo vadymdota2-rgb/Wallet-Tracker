@@ -186,7 +186,7 @@ describe("Копирование BSC", () => {
     await page.getByText("0.2000 BNB").waitFor();
     const s = await text(page);
     assert.ok(s.includes("0x" + "b2".repeat(20)) && s.includes("покупки выключены") && !s.includes("PEPE") && !s.includes("0.0532"), s);
-    assert.ok(s.includes("bsccopy-install.sh key 3"));
+    assert.ok(s.includes("sudo bash /home/vadymdota2/WhaleScanner/tools/bsccopy-install.sh key 3"));
     await page.getByRole("button", { name: "Старт", exact: true }).click();
     await page.getByText("Покупки включены").waitFor();
     assert.deepEqual(asked.filter((x) => x !== "GET"), ['/start {"n":2}']);
@@ -196,6 +196,21 @@ describe("Копирование BSC", () => {
     await page.getByRole("tab", { name: "Кошелёк 1" }).click();
     await page.getByText("0.0532 BNB").waitFor();
     assert.ok(!(await text(page)).includes("Служба на сервере не отвечает"));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("выбранный кошелёк убрали с сервера — вкладка возвращается к первому", async () => {
+    let gone = false;
+    const { ctx, page, errors } = await open({ wallets: [1, 2],
+      reply: (st, n) => (!gone ? { ...st, bnb: n / 10 } : n === 1 ? { ...st, bnb: 0.1, wallets: [1] } : { ok: false, error: "bad", wallets: [1] }) });
+    await enter(page);
+    await page.getByRole("tab", { name: "Кошелёк 2" }).click();
+    await page.getByText("0.2000 BNB").waitFor();
+    gone = true;
+    await page.clock.runFor(10_500);
+    await page.getByText("0.1000 BNB").waitFor();
+    assert.equal(await page.locator(".sheet").getByRole("tab").count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });

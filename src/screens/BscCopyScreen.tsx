@@ -18,10 +18,12 @@ import { toast } from "../components/Toast";
 import { LoadFailed, LostRow, when } from "./autotradeUi";
 
 const REFRESH_MS = 10_000;
+/** Полный путь: команда работает из любой папки. */
+const INSTALL = "sudo bash /home/vadymdota2/WhaleScanner/tools/bsccopy-install.sh";
 const ERRORS: Record<string, string> = {
   no_service: "Служба на сервере не отвечает — команда могла не дойти",
   bad_wallet: "Это не адрес кошелька BSC (0x и 40 знаков)",
-  bad: "Служба не приняла: проверьте значение",
+  bad: "Служба не приняла: проверьте значение; свой же кошелёк трейдером не добавить",
 };
 type Tone = { tone?: "up" | "dn" };
 const tone = (v: number): Tone => (Math.abs(v) < 0.005 ? {} : { tone: v > 0 ? "up" : "dn" });
@@ -252,7 +254,7 @@ function Wallet({ n, onWallets }: { n: number; onWallets: (w: number[]) => void 
         <Card pad={false}>
           <Row title="Служба на сервере не отвечает" tone="dn" wrap
                sub={"пока она не работает, нет ни покупок, ни продаж. Ещё не поставлена — на сервере: "
-                 + `sudo bash tools/bsccopy-install.sh key${n > 1 ? ` ${n}` : ""}`} />
+                 + `${INSTALL} key${n > 1 ? ` ${n}` : ""}`} />
         </Card>
       ) : null}
       {st ? (
@@ -268,8 +270,9 @@ function Wallet({ n, onWallets }: { n: number; onWallets: (w: number[]) => void 
 
 /** Свои кошельки: у каждого своя служба, деньги, трейдеры и «Старт». key — чтобы данные одного не показались под именем другого. */
 export function BscCopyScreen() {
-  const [n, setN] = useState(1);
+  const [pick, setN] = useState(1);
   const [list, setList] = useState<number[]>([1]);
+  const n = list.includes(pick) ? pick : 1;      // кошелёк убрали с сервера — не застреваем на пустом месте
   const free = bcFree(list);
   const rows = [list.slice(0, 5), list.slice(5)].filter((x) => x.length > 0);      // десять в одну строку не помещаются
   return (
@@ -284,7 +287,7 @@ export function BscCopyScreen() {
           <SectionTitle>Ещё один свой кошелёк</SectionTitle>
           <Card pad={false}>
             <Row title="Торгует одновременно с этим, на свои деньги" wrap
-                 sub={`ключ вводится только на сервере: sudo bash tools/bsccopy-install.sh key ${free}`} />
+                 sub={`ключ вводится только на сервере: ${INSTALL} key ${free}`} />
           </Card>
         </>
       ) : null}
