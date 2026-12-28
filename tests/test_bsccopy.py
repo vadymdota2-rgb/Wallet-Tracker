@@ -147,6 +147,9 @@ class WalletsTest(unittest.TestCase):
             os.mkdir(os.path.join(d, "s-3"))
             self.assertEqual(bc.status(3), {"ok": False, "error": "no_service", "wallets": [1, 3]})
             self.assertEqual(bc.status(2), {"ok": False, "error": "bad", "wallets": [1, 3]})
+            for n in (10, 11):                                              # «до 10 кошельков»
+                os.mkdir(os.path.join(d, f"s-{n}"))
+            self.assertEqual(bc.wallets(), [1, 3, 10])
         self.assertEqual(bc.sock(2).replace("-2", ""), bc.SOCK)
 
 

@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Segmented, Skeleton } from "../components/ui";
-import { bcAlive, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
+import { bcAlive, bcFree, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
   type BscCopyFail, type BscCopyReply } from "../lib/bsccopy";
 import { bscCopyDo, fetchBscCopy } from "../lib/api";
 import { shortAddr } from "../lib/format";
@@ -270,13 +270,14 @@ function Wallet({ n, onWallets }: { n: number; onWallets: (w: number[]) => void 
 export function BscCopyScreen() {
   const [n, setN] = useState(1);
   const [list, setList] = useState<number[]>([1]);
-  const free = [2, 3].find((x) => !list.includes(x));
+  const free = bcFree(list);
+  const rows = [list.slice(0, 5), list.slice(5)].filter((x) => x.length > 0);      // десять в одну строку не помещаются
   return (
     <Frame title="Копирование BSC" sub="Спот, реальные деньги">
-      {list.length > 1 ? (
-        <Segmented wrap value={String(n)} onChange={(x) => setN(Number(x))}
-                   options={list.map((x) => ({ id: String(x), label: `Кошелёк ${x}` }))} />
-      ) : null}
+      {list.length > 1 ? rows.map((row) => (
+        <Segmented key={row[0]} wrap value={String(n)} onChange={(x) => setN(Number(x))}
+                   options={row.map((x) => ({ id: String(x), label: list.length > 3 ? `№ ${x}` : `Кошелёк ${x}` }))} />
+      )) : null}
       <Wallet key={n} n={n} onWallets={setList} />
       {free ? (
         <>

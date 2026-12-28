@@ -200,6 +200,25 @@ describe("Копирование BSC", () => {
     await ctx.close();
   });
 
+  test("десять кошельков помещаются на узком экране", async () => {
+    const { ctx, page, asked } = await open({ width: 320, wallets: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] });
+    await enter(page);
+    await page.getByText("PEPE").waitFor();
+    const tabs = page.locator(".sheet").getByRole("tab");
+    assert.equal(await tabs.count(), 10);
+    for (const b of await tabs.all()) {
+      const r = await b.boundingBox();
+      assert.ok(r && r.x >= 0 && r.x + r.width <= 320 && r.height >= 28 && r.height < 40, JSON.stringify(r));
+    }
+    if (process.env["SHOT"]) await page.screenshot({ path: `${process.env["SHOT"]}-ten.png` });
+    assert.ok(!(await text(page)).includes("Ещё один свой кошелёк"));
+    await page.getByRole("tab", { name: "№ 10" }).click();
+    await page.getByRole("button", { name: "Стоп", exact: true }).click();
+    await page.getByText("покупки выключены").waitFor();
+    assert.deepEqual(asked.filter((x) => x !== "GET"), ['/stop {"n":10}']);
+    await ctx.close();
+  });
+
   test("обновляется само; связь пропала — прежние данные и предупреждение", async () => {
     let down = false;
     const { ctx, page, st } = await open({ reply: (s) => (down ? null : s) });

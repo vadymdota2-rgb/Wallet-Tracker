@@ -9,8 +9,8 @@ whale-bsccopy (WhaleScanner, tools/bsccopy_live.py) через локальны�
 отдаёт её ответ. Ключ кошелька есть только у службы: ни прочитать его, ни
 вписать отсюда нельзя. Пределы проверяет сама служба.
 
-Просьба владельца 28.12.2026: «чтобы 2–3 кошелька торговали одновременно». У
-каждого своего кошелька — своя служба и свой сокет; n — номер кошелька.
+Просьба владельца 28.12.2026: «чтобы 2–3 кошелька торговали одновременно», «до 10
+кошельков». У каждого своего кошелька — своя служба и свой сокет; n — номер кошелька.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ from typing import Any
 
 SOCK = os.environ.get("WT_BSCCOPY_SOCK") or "/run/whale-bsccopy/panel.sock"
 MAX = 1_000_000      # байт в ответе службы
+MOST = 10            # своих кошельков
 TIMEOUT = 5.0        # секунд на каждое действие с сокетом
 SETS = ("amount_usd", "max_above_pct")
 
@@ -33,7 +34,7 @@ def sock(n: int) -> str:
 
 def wallets() -> list[int]:
     """Номера своих кошельков: каталог службы остаётся, даже когда она остановлена."""
-    return [1] + [n for n in (2, 3) if os.path.isdir(os.path.dirname(sock(n)))]
+    return [1] + [n for n in range(2, MOST + 1) if os.path.isdir(os.path.dirname(sock(n)))]
 
 
 def number(raw: Any) -> int:

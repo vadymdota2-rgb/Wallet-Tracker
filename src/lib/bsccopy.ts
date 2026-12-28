@@ -19,7 +19,7 @@ export interface BcLeader extends BcTotal { addr: string; active: boolean; added
 export interface BcLimit { v: number; lo: number; hi: number }
 export type BcSetName = "amount_usd" | "max_above_pct";
 export interface BscCopyReply {
-  /** Номера своих кошельков (просьба владельца 28.12.2026: «2–3 кошелька торговали одновременно»). */
+  /** Номера своих кошельков (просьба владельца 28.12.2026: «до 10 кошельков»). */
   wallets: number[];
   ok: true; now: number; beat: number; on: boolean; me: string;
   bnb: number | null; bnb_usd: number | null; reserve: number | null;
@@ -46,8 +46,16 @@ const leader = (v: unknown): boolean => isObj(v) && addr(v["addr"]) && typeof v[
 const limit = (v: unknown): boolean => isObj(v) && num(v["v"]) && num(v["lo"]) && num(v["hi"])
   && v["lo"] >= 0 && v["lo"] <= v["v"] && v["v"] <= v["hi"];
 
-/** Первый кошелёк есть всегда; номера — 1, 2, 3 по возрастанию. */
-const own = (v: unknown): v is number[] => Array.isArray(v) && ["1", "1,2", "1,3", "1,2,3"].includes(v.join()) && v.every(num);
+/** Своих кошельков — не больше десяти. */
+export const BC_MOST = 10;
+/** Первый кошелёк есть всегда; дальше номера по возрастанию. */
+const own = (v: unknown): v is number[] => Array.isArray(v) && v[0] === 1
+  && v.every((n, i) => Number.isInteger(n) && n <= BC_MOST && (i === 0 || n > v[i - 1]));
+/** Наименьший свободный номер для нового кошелька; все заняты — 0. */
+export const bcFree = (list: readonly number[]): number => {
+  for (let n = 2; n <= BC_MOST; n++) if (!list.includes(n)) return n;
+  return 0;
+};
 
 export function validBscCopy(v: unknown): v is BscCopyReply {
   return isObj(v) && v["ok"] === true && own(v["wallets"]) && nums(v, ["now", "beat"]) && typeof v["on"] === "boolean"

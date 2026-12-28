@@ -52,6 +52,10 @@ MUTANTS = [
     (PY, 'body.get("n") if', 'None if', "команда — названному кошельку"),
     (TS, "own(v[\"wallets\"]) && nums", "nums", "номера кошельков — по договору"),
     (TS, " && own(v[\"wallets\"])) return", ") return", "номера кошельков в отказе — по договору"),
+    (PY, "range(2, MOST + 1)", "range(2, MOST)", "десятый кошелёк"),
+    (TS, "n <= BC_MOST && (", "(", "не больше десяти"),
+    (TS, "n > v[i - 1]", "true", "номера не повторяются"),
+    (TS, "if (!list.includes(n)) return n;", "return n;", "номер нового — свободный"),
     (API, 'bsccopy.status(qs.get("n", [None])[0])', "bsccopy.status()", "состояние — названного кошелька"),
     (API, "bsccopy.switch(False, b)", "bsccopy.switch(False, {})", "«Стоп» — названному кошельку"),
     (API, """                if _owner_or_404(self, chat, path):
