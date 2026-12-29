@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ITEMS_MAX, MACRO_KEY, SRC_NAME, allDay, countdownParts, groupDays, inKind, isPast, linkOk, pickHero, validCal, validEv,
+  ITEMS_MAX, MACRO_KEY, SRC_NAME, allDay, countdownParts, groupDays, inKind, isPast, pickHero, validCal, validEv,
   type CalKind,
 } from "../src/lib/calendar.ts";
 import type { CalEv } from "../src/lib/types.ts";
@@ -60,9 +60,8 @@ test("validCal не падает и отдаёт только годные со�
     for (const e of got.items) {
       assert.ok(Number.isInteger(e.t), `случай ${n}`);
       assert.ok(["high", "mid", "low"].includes(e.imp), `случай ${n}`);
-      if (e.k === "macro") assert.ok(MACRO_KEY[e.m ?? ""] && SRC_NAME[e.src ?? ""], `случай ${n}`);
-      if (e.url !== undefined) assert.ok(linkOk(e.url), `случай ${n}: ${e.url}`);
-      for (const v of [e.n, e.mp, e.px, e.usd]) if (v !== undefined) assert.ok(Number.isFinite(v) && v >= 0, `случай ${n}`);
+      assert.ok(["macro", "fomc", "cme"].includes(e.k), `случай ${n}`);
+      if (e.k === "macro") assert.ok(Object.hasOwn(MACRO_KEY, e.m ?? "") && Object.hasOwn(SRC_NAME, e.src ?? ""), `случай ${n}`);
       // Проверка повторяется сама: годное событие остаётся тем же.
       assert.deepEqual(validEv(e), e, `случай ${n}`);
     }
@@ -77,7 +76,7 @@ test("фильтры делят ленту без потерь, прошедше
   for (let n = 0; n < 300; n++) {
     const now = NOW + Math.floor((r() - 0.5) * 60 * 86400);
     const items = all.filter(() => r() < 0.8);
-    const parts: CalKind[] = ["macro", "opt", "unl", "list"];
+    const parts: CalKind[] = ["macro", "opt"];
     const counted = parts.reduce((s, k) => s + items.filter((e) => inKind(e, k)).length, 0);
     assert.equal(counted, items.length, `случай ${n}`);
     const past = items.filter((e) => isPast(e, now));
@@ -85,12 +84,12 @@ test("фильтры делят ленту без потерь, прошедше
     assert.equal(past.length + next.length, items.length);
     const hero = pickHero(next, now);
     if (hero) {
-      assert.ok(hero.t > now && hero.k !== "list", `случай ${n}`);
+      assert.ok(hero.t > now, `случай ${n}`);
       // Нашлось важное на час — оно и в шапке.
-      const important = next.find((e) => e.imp === "high" && !allDay(e) && e.t > now && e.k !== "list");
+      const important = next.find((e) => e.imp === "high" && !allDay(e) && e.t > now);
       if (important) assert.equal(hero, important, `случай ${n}`);
     } else {
-      assert.ok(!next.some((e) => e.t > now && e.k !== "list"), `случай ${n}`);
+      assert.ok(!next.some((e) => e.t > now), `случай ${n}`);
     }
     const days = groupDays(items);
     assert.equal(days.reduce((s, [, list]) => s + list.length, 0), items.length);

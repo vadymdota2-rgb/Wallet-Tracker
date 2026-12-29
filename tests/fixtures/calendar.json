@@ -12,15 +12,6 @@
    "src": "BLS"
   },
   {
-   "k": "list",
-   "t": 1799323200,
-   "ex": "Bybit",
-   "title": "New listing: DEF/USDT",
-   "de": false,
-   "imp": "mid",
-   "url": "https://announcements.bybit.com/en/article/def"
-  },
-  {
    "k": "macro",
    "t": 1799328600,
    "cc": "USD",
@@ -39,15 +30,6 @@
    "src": "BEA"
   },
   {
-   "k": "list",
-   "t": 1799409600,
-   "ex": "OKX",
-   "title": "OKX will launch ABC/USDT for spot trading",
-   "de": false,
-   "imp": "mid",
-   "url": "https://www.okx.com/en-us/help/abc"
-  },
-  {
    "k": "macro",
    "t": 1799415000,
    "cc": "USD",
@@ -55,15 +37,6 @@
    "title": "Employment Situation",
    "imp": "high",
    "src": "BLS"
-  },
-  {
-   "k": "list",
-   "t": 1799496000,
-   "ex": "OKX",
-   "title": "OKX to delist XYZ spot pairs",
-   "de": true,
-   "imp": "mid",
-   "url": "https://www.okx.com/en-us/help/xyz"
   },
   {
    "k": "macro",
@@ -102,16 +75,6 @@
    "src": "CENSUS"
   },
   {
-   "k": "unl",
-   "t": 1800403200,
-   "sym": "ARB",
-   "name": "Arbitrum",
-   "usd": 60000000,
-   "pct": 1.2,
-   "kind": "team",
-   "imp": "high"
-  },
-  {
    "k": "macro",
    "t": 1800451800,
    "cc": "USD",
@@ -128,16 +91,6 @@
    "title": "Initial Jobless Claims",
    "imp": "mid",
    "src": "DOL"
-  },
-  {
-   "k": "unl",
-   "t": 1800576000,
-   "sym": "OP",
-   "name": "Optimism",
-   "usd": 20000000,
-   "pct": 2.5,
-   "kind": "cliff",
-   "imp": "high"
   },
   {
    "k": "macro",
@@ -200,38 +153,9 @@
    "src": "BEA"
   },
   {
-   "k": "opt",
-   "t": 1801209600,
-   "sym": "BTC",
-   "n": 750000000,
-   "mp": 98000.0,
-   "pcr": 0.67,
-   "px": 50000.0,
-   "imp": "mid"
-  },
-  {
-   "k": "opt",
-   "t": 1801209600,
-   "sym": "ETH",
-   "n": 750000000,
-   "mp": 98000.0,
-   "pcr": 0.67,
-   "px": 50000.0,
-   "imp": "mid"
-  },
-  {
    "k": "cme",
    "t": 1801238400,
    "imp": "mid"
-  },
-  {
-   "k": "macro",
-   "t": 1801742400,
-   "cc": "GBP",
-   "m": "rate",
-   "title": "Interest Rate Decision",
-   "imp": "high",
-   "src": "BOE"
   },
   {
    "k": "macro",

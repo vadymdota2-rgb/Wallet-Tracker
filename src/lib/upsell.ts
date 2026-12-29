@@ -51,5 +51,6 @@ export function isPaySrc(v: unknown): v is PaySrc {
   return typeof v === "string" && /^[a-z]{2,12}$/.test(v);
 }
 
-/** Экраны, открытые и без Премиума: где его получают, и служебные. */
-export const LOCK_OPEN_SCREENS = ["premium", "bonus", "token", "lang", "help", "legal", "autotrade", "bsccopy"] as const;
+/** Экраны, открытые и без Премиума: где его получают, служебные и календарь
+ *  событий (решение владельца 29.12.2026: Премиум на него не распространяется). */
+export const LOCK_OPEN_SCREENS = ["premium", "bonus", "token", "lang", "help", "legal", "autotrade", "bsccopy", "calendar"] as const;

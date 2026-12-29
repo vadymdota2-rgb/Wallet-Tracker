@@ -2192,14 +2192,17 @@ say("опционы: Deribit, OKX, Bybit, Binance; Max Pain, DVOL, крупны�
 # liq_oi.db. История интереса и фандинга — на тех же рядах, что карта
 # ликвидаций. Календарь: данные США, решения ФРС, экспирации, разлоки.
 _ngx2 = read(f"{APP}/nginx.conf")
-say("ликвидации, история интереса и фандинга, календарь — сервер, экраны, Премиум",
+say("ликвидации, история интереса и фандинга — Премиум; календарь — бесплатный; сервер и экраны",
     "class _WS:" in api and "def _liqs_binance(" in api and "def _liqs_bybit(" in api and "def _liqs_okx(" in api
     and "def _liqs_gate_loop(" in api and "def _liqs_htx_loop(" in api and "def liqs_data(" in api
     and "LIQS_KEEP = 7 * 86400" in api and "liqs_start()" in pybody(api, "def warmup(")
     and "def _liq_gather(" in api and "wt_liqmap.set_gather(_liq_gather)" in api
     and "def oi_hist(" in api and "def _fund_hist(" in api and 'FUND_HIST_EX = ("Binance", "Bybit", "OKX", "Hyperliquid", "Gate", "Bitget", "Deribit",' in api
     and "calendar_data = wt_calendar.data" in api
-    and all(f'"{x}"' in api.split("PAID_PATHS = frozenset(")[1][:900] for x in ("liqs", "oihist", "calendar"))
+    and all(f'"{x}"' in api.split("PAID_PATHS = frozenset(")[1][:900] for x in ("liqs", "oihist"))
+    # Правило владельца 29.12.2026: Премиум на календарь не распространяется.
+    and '"calendar"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]
+    and '"calendar"] as const;' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]
     and "location /xr/binance-ws/" in _ngx2 and "location /xr/bybit-ws/" in _ngx2
     and 'proxy_set_header Upgrade $http_upgrade;' in _ngx2
     and all(x in read(f"{APP}/src/screens/registry.ts") for x in ("liqs: LiqsScreen", "oihist: OiHistScreen", "calendar: CalendarScreen")))
@@ -2207,12 +2210,17 @@ say("ликвидации, история интереса и фандинга, 
 _wcal = read(f"{APP}/wt_calendar.py")
 # Решение владельца 29.12.2026: ForexFactory, Nasdaq, отчёты компаний и
 # Binance убраны (их условия запрещают показ); макро — расписания самих
-# ведомств; отдельный модуль до уровня халвинга.
-say("календарь: модуль wt_calendar — расписания ведомств (ФРС, BLS, BEA, Census, Минтруд, ЕЦБ, Банк Англии, Банк Японии), листинги OKX и Bybit",
-    all(f"def parse_{x}(" in _wcal for x in ("bls", "bea", "census", "ecb", "boe", "boj", "okx", "bybit"))
+# ведомств; отдельный модуль до уровня халвинга. В тот же день: календарь
+# бесплатный и только с разрешённым — листинги OKX и Bybit, Банк Англии,
+# экспирации опционов и разлоки убраны.
+say("календарь: модуль wt_calendar — расписания ведомств (ФРС, BLS, BEA, Census, Минтруд, ЕЦБ, Банк Японии) и CME; без Банка Англии, листингов, опционов и разлоков",
+    all(f"def parse_{x}(" in _wcal for x in ("bls", "bea", "census", "ecb", "boj"))
+    and all(x not in _wcal for x in ("def parse_boe(", "def parse_okx(", "def parse_bybit(", "def set_options(", "def set_unlocks(",
+                                     "bankofengland", "okx.com", "bybit.com"))
+    and "wt_calendar.set_options(" not in api and "wt_calendar.set_unlocks(" not in api and "def _cal_options(" not in api
     and "def fed_decisions(" in _wcal and "def claims(" in _wcal and "def minutes(" in _wcal and "def cme(" in _wcal
     and "def good_friday(" in _wcal and "calendar_data = wt_calendar.data" in api
-    and "wt_calendar.set_options(_cal_options)" in api and "wt_calendar.set_cache_dir(CACHE_DIR)" in api
+    and "wt_calendar.set_cache_dir(CACHE_DIR)" in api
     and 'con.execute("DROP TABLE IF EXISTS cal_ev2")' in api
     and all(x not in api + _wcal for x in ("nfs.faireconomy.media", "api.nasdaq.com/api/calendar", "bapi/composite/v1/public/cms"))
     and "calendar_data()" in pybody(api, "def liq_warm_refresher(")
@@ -2249,9 +2257,9 @@ say("дайджест v3: все вкладки — ликвидации, инт
     and "<FoldCtx.Provider value>" in read(f"{APP}/src/screens/DigestTab.tsx")
     and ".dg-fold-l.up::before" in read(f"{APP}/src/styles/app.css"))
 _cal = read(f"{APP}/src/screens/CalendarScreen.tsx")
-say("календарь понятен: объяснение по нажатию с источником ведомства, страна словами, экспирации без жаргона",
+say("календарь понятен: объяснение по нажатию с источником ведомства, страна словами",
     "const explain = (lang: Lang, e: CalEv): string => t(lang, explainKey(e));" in _cal and '<div className="cal-x">' in _cal
-    and "const COUNTRY: Record<string, DictKey> = {" in _cal and 't(lang, "cal_opt_sub"' in _cal
+    and "const COUNTRY: Record<string, DictKey> = {" in _cal
     and 'cal_tap_hint' in _cal and 't(lang, "cal_src_one", { x: SRC_NAME[e.src] ?? e.src })' in _cal
     and "export function explainKey(e: CalEv): DictKey {" in read(f"{APP}/src/lib/calendar.ts"))
 say("картинки выпуска для скачивания из приложения нет — выпуск картинками только в канале",
@@ -2358,9 +2366,8 @@ say("перекосы фандинга на уровне халвинга: св�
     and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
     and '<Boundary name="fund"' in _fscr
     and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])
-say("календарь: экспирации опционов и в первой сборке после запуска, CME — до праздника",
-    "cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)" in pybody(api, "def _cal_options(")
-    and "if (g.tm_mon, g.tm_mday) in ((12, 25), good_friday(g.tm_year)):" in _wcal
+say("календарь: CME — до праздника, старые выпуски дайджеста понятны",
+    "if (g.tm_mon, g.tm_mday) in ((12, 25), good_friday(g.tm_year)):" in _wcal
     # Старые выпуски дайджеста — по тексту: ADP проверяется раньше NFP.
     and (lambda leg: leg.index('"cal_m_adp"') < leg.index('"cal_m_nfp"'))(read(f"{APP}/src/lib/calendar.ts").split("const LEGACY")[1]))
 say("календарь: подписан часовой пояс, у каждого события — отсчёт до него",

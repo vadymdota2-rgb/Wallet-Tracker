@@ -1135,29 +1135,23 @@ export interface CalEv {
   k: "macro" | "fomc" | "opt" | "unl" | "earn" | "list" | "cme";
   t: number;
   imp: "high" | "mid" | "low";
-  /** Валюта страны данных: USD, EUR, GBP, JPY. */
+  /** Валюта страны данных: USD, EUR, JPY (GBP — в старых выпусках дайджеста). */
   cc?: string;
   /** Макро: код события (cpi, nfp, rate…) и кто его публикует (BLS, ECB…). */
   m?: string;
   src?: string;
   /** Событие дня: час не назначен (решение Банка Японии). */
   day?: boolean;
-  when?: "pre" | "post" | "day";
-  /** Листинг: биржа, ссылка на объявление, делистинг ли. */
-  ex?: string;
-  url?: string;
-  de?: boolean;
+  /** Английское название ведомства (для источника в раскрытии). */
   title?: string;
-  tent?: boolean;
+  /** Поля событий только из выпусков дайджеста до 29.12.2026 (отчёты,
+   *  экспирации опционов, разлоки). */
+  when?: "pre" | "post" | "day";
   sym?: string;
   n?: number;
   mp?: number;
-  pcr?: number | null;
-  px?: number;
-  name?: string;
   usd?: number;
   pct?: number | null;
-  kind?: string;
 }
 
 export interface CalReply {

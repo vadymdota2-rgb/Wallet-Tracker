@@ -1,49 +1,44 @@
 """Календарь событий, которые двигают рынок, — отдельный модуль API (/api/calendar).
 
-Одна лента по дням:
+Календарь бесплатный (решение владельца 29.12.2026: Премиум на него не
+распространяется), и в нём только то, что разрешено показывать без
+договорённостей:
   macro — расписания самих ведомств: США — BLS (занятость, инфляция CPI и
           PPI, вакансии JOLTS), BEA (ВВП, расходы и инфляция PCE, торговый
           баланс), Census (розничные продажи, заказы товаров длительного
           пользования, жильё), заявки на пособие (Минтруд США, по его
           правилу: четверг 8:30 по Нью-Йорку, в праздник — среда) и протоколы
           ФРС (по её правилу: через три недели после решения, 14:00);
-          решения ЕЦБ, Банка Англии и Банка Японии — с их сайтов;
+          решения ЕЦБ и Банка Японии — с их сайтов;
   fomc  — решения ФРС с её сайта (запасной список — CAL_FOMC);
-  list  — листинги и делистинги OKX и Bybit, из их открытых API объявлений;
-  cme   — экспирация фьючерсов CME на BTC: последняя пятница месяца;
-  opt   — экспирации опционов BTC и ETH: номинал, Max Pain, Put/Call — из
-          модуля опционов сервера (set_options);
-  unl   — разлоки токенов из своего календаря разлоков сервера (set_unlocks).
+  cme   — экспирация фьючерсов CME на BTC: последняя пятница месяца, по
+          правилам контракта (данных CME не берём — считаем сами).
 Прошедшая неделя тоже в ответе — приложение показывает её по кнопке.
 
-Права (проверено 29.12.2026, README «Календарь»):
+Права (проверено 29.12.2026, README «Календарь событий»):
   - ФРС, BLS, BEA, Census, Минтруд США — сайты правительства США,
-    общественное достояние;
+    общественное достояние; просят указывать источник — он указан;
   - ЕЦБ: информацию сайта можно свободно использовать, точно и со ссылкой
-    на ЕЦБ; Банк Англии и Банк Японии — сайты для некоммерческого
-    использования, поэтому от них берём только даты заседаний (факты) и
-    называем источник;
-  - объявления OKX и Bybit — только заголовок, время и ссылка на саму
-    биржу; Binance убран (внутренний адрес сайта и обход блокировки по
-    стране, который Binance прямо запрещает). Обход блокировок здесь не
-    используется: биржа закрыта для страны сервера — её листингов нет;
-  - ForexFactory (их база календаря защищена, распространять её запрещено)
-    и Nasdaq (только личное некоммерческое использование) убраны совсем —
-    вместе с прогнозами аналитиков и отчётами компаний (решение владельца
-    29.12.2026).
+    на ЕЦБ как источник;
+  - Банк Японии: копировать можно с указанием источника, кроме копирования
+    в коммерческих целях — календарь бесплатный, источник назван;
+  - убрано всё, на что разрешения нет: ForexFactory и Nasdaq (с ними —
+    прогнозы аналитиков и отчёты компаний), Binance, листинги OKX и Bybit
+    (их условия запрещают показ без письменного согласия), Банк Англии
+    (повторное использование — только с их разрешения; запрос подан),
+    экспирации опционов (данные Deribit и OKX — ждём их ответа) и разлоки
+    (часть расписаний собрана по платным агрегаторам).
 
 Сеть — как у wt_fng: только https и только к HOSTS, без перенаправлений и
 прокси из окружения, TLS не ниже 1.2, ответ ограничен по размеру и по
 времени целиком; разбор — без NaN, бесконечностей и сверхглубокой
 вложенности; в журнал — без управляющих символов. Текст источников наружу
-уходит только у листингов (заголовок объявления — проверенный, короткий,
-без управляющих символов); у макро-событий название — наше (MACRO_NAMES).
-Снаружи модуль ничего не принимает: у /api/calendar нет параметров. Какой
-код в модуле допустим, проверяет tests/test_calendar_policy.py.
+не уходит ни одного слова: название события — наше (MACRO_NAMES), время —
+число. Снаружи модуль ничего не принимает: у /api/calendar нет параметров.
+Какой код в модуле допустим, проверяет tests/test_calendar_policy.py.
 
 Модуль ни от чего в whale_api не зависит: сеть — через _fetch (тесты
-подменяют только её), часы — через _now; опционы и разлоки — через
-set_options и set_unlocks.
+подменяют только её), часы — через _now.
 """
 from __future__ import annotations
 
@@ -52,7 +47,6 @@ import contextlib
 import html
 import http.client
 import json
-import math
 import os
 import re
 import ssl
@@ -81,11 +75,6 @@ RETRY = 900.0
 # Окно ленты: неделя назад и полтора месяца вперёд.
 PAST_DAYS = 7
 DAYS = 45
-# Листинги — свежие объявления за неделю.
-LIST_DAYS = 7
-# Порог экспираций опционов и разлоков, $.
-OPT_MIN = {"BTC": 300_000_000.0, "ETH": 100_000_000.0}
-UNL_MIN = 10_000_000.0
 # Бюджет одной сборки и предел на один запрос, с.
 BUDGET = 40.0
 HOP = 20.0
@@ -94,15 +83,8 @@ LOG_MAX = 300
 CHUNK = 65_536
 # Предел ответа источника, байт (страницы ведомств — 40–170 КБ).
 PAGE_MAX = 2 << 20
-LIST_MAX = 1 << 20
-# Заголовок объявления биржи — не длиннее, символов.
-TITLE_MAX = 140
-# Сколько объявлений с одной ленты.
-FEED_MAX = 50
-# Правдоподобные границы: время события, номинал, цена.
+# Правдоподобное время события, unix с.
 T_MIN, T_MAX = 1_600_000_000, 2_200_000_000
-USD_MAX = 1e13
-PX_MAX = 1e8
 
 NY = ZoneInfo("America/New_York")
 LONDON = ZoneInfo("Europe/London")
@@ -114,16 +96,10 @@ BLS_URL = "https://www.bls.gov/schedule/news_release/bls.ics"
 BEA_URL = "https://apps.bea.gov/API/signup/release_dates.json"
 CENSUS_URL = "https://www.census.gov/economic-indicators/calendar-listview.html"
 ECB_URL = "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
-BOE_URL = "https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates"
 BOJ_URL = "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
-OKX_URL = "https://www.okx.com/api/v5/support/announcements?annType="
-BYBIT_URL = "https://api.bybit.com/v5/announcements/index?locale=en-US&limit=20&type="
 
 HOSTS = frozenset({"www.federalreserve.gov", "www.bls.gov", "apps.bea.gov", "www.census.gov",
-                   "www.ecb.europa.eu", "www.bankofengland.co.uk", "www.boj.or.jp",
-                   "www.okx.com", "api.bybit.com"})
-# Куда может вести ссылка объявления: только на саму биржу.
-LINK_HOSTS = frozenset({"www.okx.com", "okx.com", "announcements.bybit.com", "www.bybit.com", "bybit.com"})
+                   "www.ecb.europa.eu", "www.boj.or.jp"})
 SCHEMES = frozenset({"https"})
 # BLS отвечает 403 запросу без контакта в User-Agent. Контакт — из окружения
 # службы (тот же WT_SEC_UA, что у запросов к SEC); нет его — расписания BLS
@@ -161,7 +137,7 @@ CENSUS_PICK = (("Advance Monthly Sales for Retail and Food Services", "retail", 
                ("New Residential Construction", "housing", "mid"),
                ("New Residential Sales", "housing", "mid"))
 # Кто публикует: источник события в ответе (приложение называет его).
-SRC = ("FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOE", "BOJ")
+SRC = ("FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ")
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun",
                                       "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
 
@@ -211,11 +187,6 @@ class _State:
     hit: tuple[float, Ev] | None = None  # (monotonic, ответ)
     # Расписание каждого ведомства: (monotonic, когда спросить снова, события).
     sched: dict[str, tuple[float, list[Ev]]] = field(default_factory=dict)
-    # Последний удачный ответ каждой ленты объявлений.
-    feeds: dict[str, list[Ev]] = field(default_factory=dict)
-    # Откуда брать опционы и разлоки (set_options, set_unlocks).
-    options: Callable[[str], object] | None = None
-    unlocks: Callable[[], object] | None = None
     # Где держать копию расписаний (set_cache_dir); копия уже читалась.
     dir: str | None = None
     loaded: bool = False
@@ -410,22 +381,6 @@ def parse_ecb(page: str) -> list[Ev]:
     return out
 
 
-def parse_boe(page: str) -> list[Ev]:
-    """Решения Банка Англии: даты под «ГГГГ confirmed dates» и «ГГГГ
-    provisional dates» (предварительные — tent), 12:00 по Лондону."""
-    out = []
-    text = html.unescape(re.sub(r"<[^>]+>", " ", page))
-    parts = re.split(r"(\d{4}) (confirmed|provisional) dates", text)
-    for i in range(1, len(parts) - 2, 3):
-        y, kind, body = int(parts[i]), parts[i + 1], parts[i + 2]
-        for d, mon in re.findall(r"(?:Monday|Tuesday|Wednesday|Thursday|Friday)\s+(\d{1,2})\s+([A-Z][a-z]+)", body):
-            mo = MONTHS.get(mon[:3].lower())
-            t = _local(y, mo, int(d), 12, 0, LONDON) if mo else None
-            if t is not None:
-                out.append(_macro(t, "GBP", "rate", "high", "BOE", **({"tent": True} if kind == "provisional" else {})))
-    return out
-
-
 def parse_boj(page: str) -> list[Ev]:
     """Решения Банка Японии: последний день заседания из таблицы года. Час
     решения банк не назначает — событие дня (day); время — полдень по Токио
@@ -526,12 +481,11 @@ SOURCES: dict[str, tuple[str, int, Callable[[bytes], list[Ev]]]] = {
     "bea": (BEA_URL, PAGE_MAX, lambda raw: parse_bea(_json(raw))),
     "census": (CENSUS_URL, PAGE_MAX, lambda raw: parse_census(_text(raw))),
     "ecb": (ECB_URL, PAGE_MAX, lambda raw: parse_ecb(_text(raw))),
-    "boe": (BOE_URL, PAGE_MAX, lambda raw: parse_boe(_text(raw))),
     "boj": (BOJ_URL, PAGE_MAX, lambda raw: parse_boj(_text(raw))),
     "fed": (FED_URL, PAGE_MAX, lambda raw: [{"k": "fomc", "t": t, "imp": "high"} for t in fed_decisions(_text(raw))]),
 }
 # Меньше этого событий — страница не та (переделали сайт), прошлое лучше.
-SOURCE_MIN = {"bls": 4, "bea": 3, "census": 4, "ecb": 2, "boe": 2, "boj": 2, "fed": 4}
+SOURCE_MIN = {"bls": 4, "bea": 3, "census": 4, "ecb": 2, "boj": 2, "fed": 4}
 SAVED = "calendar_sched.json"
 
 
@@ -542,9 +496,9 @@ def _ev_ok(e: object) -> bool:
     if e.get("k") == "fomc":
         return set(e) == {"k", "t", "imp"} and e["imp"] == "high"
     return (e.get("k") == "macro" and e.get("m") in MACRO_NAMES and e.get("title") == MACRO_NAMES[e["m"]]
-            and e.get("cc") in ("USD", "EUR", "GBP", "JPY") and e.get("imp") in ("high", "mid")
-            and e.get("src") in SRC and set(e) <= {"k", "t", "cc", "m", "title", "imp", "src", "tent", "day"}
-            and all(e[k] is True for k in ("tent", "day") if k in e))
+            and e.get("cc") in ("USD", "EUR", "JPY") and e.get("imp") in ("high", "mid")
+            and e.get("src") in SRC and set(e) <= {"k", "t", "cc", "m", "title", "imp", "src", "day"}
+            and e.get("day", True) is True)
 
 
 def _load() -> None:
@@ -612,154 +566,6 @@ def _schedules() -> dict[str, list[Ev]]:
         return {k: list(v[1]) for k, v in _st.sched.items()}
 
 
-# ── листинги бирж ───────────────────────────────────────────────────────
-
-def _link(url: object) -> str:
-    """Ссылка объявления — только https на саму биржу; иначе без ссылки."""
-    if not isinstance(url, str) or len(url) > 400 or not url.isprintable():
-        return ""
-    try:
-        u = urllib.parse.urlsplit(url)
-        port = u.port
-    except ValueError:
-        return ""
-    return url if u.scheme == "https" and u.hostname in LINK_HOSTS and not u.username and port is None else ""
-
-
-def _title(s: object) -> str:
-    if not isinstance(s, str):
-        return ""
-    s = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in html.unescape(s))).strip()
-    return s[:TITLE_MAX]
-
-
-def _ms(v: object) -> int:
-    """Время объявления (мс, числом или строкой) → с; не то — 0."""
-    if isinstance(v, str) and re.fullmatch(r"\d{10,14}", v):
-        v = int(v)
-    if type(v) is not int:
-        return 0
-    t = v // 1000
-    return t if T_MIN <= t <= T_MAX else 0
-
-
-def parse_okx(data: object, delist: bool) -> list[Ev] | None:
-    """Объявления OKX; не тот ответ — None (тогда — прошлый удачный)."""
-    if not isinstance(data, dict) or str(data.get("code")) != "0" or not isinstance(data.get("data"), list):
-        return None
-    out = []
-    for blk in data["data"]:
-        for a in (blk.get("details") if isinstance(blk, dict) else None) or []:
-            if isinstance(a, dict):
-                out.append(("OKX", _title(a.get("title")), _ms(a.get("pTime")), _link(a.get("url")), delist))
-    return [_list_ev(*a) for a in out[:FEED_MAX] if a[1] and a[2]]
-
-
-def parse_bybit(data: object, delist: bool) -> list[Ev] | None:
-    """Объявления Bybit; не тот ответ — None."""
-    if not isinstance(data, dict) or data.get("retCode") != 0 or not isinstance(data.get("result"), dict):
-        return None
-    rows = data["result"].get("list")
-    out = []
-    for a in rows if isinstance(rows, list) else []:
-        if isinstance(a, dict):
-            t = _ms(a.get("publishTime")) or _ms(a.get("dateTimestamp"))
-            out.append(("Bybit", _title(a.get("title")), t, _link(a.get("url")), delist))
-    return [_list_ev(*a) for a in out[:FEED_MAX] if a[1] and a[2]]
-
-
-def _list_ev(ex: str, title: str, t: int, url: str, delist: bool) -> Ev:
-    e: Ev = {"k": "list", "t": t, "ex": ex, "title": title, "de": delist, "imp": "mid"}
-    if url:
-        e["url"] = url
-    return e
-
-
-FEEDS: tuple[tuple[str, str, bool, Callable[[object, bool], list[Ev] | None]], ...] = (
-    ("okx-new", OKX_URL + "announcements-new-listings", False, parse_okx),
-    ("okx-del", OKX_URL + "announcements-delistings", True, parse_okx),
-    ("bybit-new", BYBIT_URL + "new_crypto", False, parse_bybit),
-    ("bybit-del", BYBIT_URL + "delistings", True, parse_bybit),
-)
-
-
-def _listings(lo: int) -> list[Ev]:
-    """Каждая лента — отдельно: не ответила одна — её прошлый удачный ответ."""
-    out = []
-    for key, url, delist, parse in FEEDS:
-        got = parse(_json(_fetch(url, LIST_MAX)), delist)
-        with _lock:
-            if got is not None:
-                _st.feeds[key] = got
-            else:
-                _log(f"{key}: лента объявлений не пришла — прошлая")
-            out += [e for e in _st.feeds.get(key) or [] if e["t"] >= lo]
-    return out
-
-
-# ── опционы и разлоки (данные сервера) ──────────────────────────────────
-
-def _num(v: object, hi: float) -> float | None:
-    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) \
-        and 0 <= v <= hi else None
-
-
-def _options(lo: int, hi: int) -> list[Ev]:
-    """Экспирации BTC и ETH от модуля опционов: номинал от порога, Max Pain,
-    Put/Call. Не тот ответ — без экспираций, а не мусор."""
-    out = []
-    src = _st.options
-    for sym, floor in OPT_MIN.items():
-        try:
-            r = src(sym) if src else None
-        except Exception as err:  # noqa: BLE001 — сбой опционов не роняет календарь
-            _log(f"опционы {sym}: {type(err).__name__}")
-            continue
-        if not isinstance(r, dict) or r.get("ok") is not True or not isinstance(r.get("exp"), list):
-            continue
-        px = _num(r.get("px"), PX_MAX)
-        if not px:
-            continue
-        for e in r["exp"]:
-            if not isinstance(e, dict):
-                continue
-            ts, c, p, mp = e.get("ts"), _num(e.get("c"), USD_MAX), _num(e.get("p"), USD_MAX), _num(e.get("mp"), PX_MAX)
-            if type(ts) is not int or c is None or p is None or mp is None or not lo <= ts <= hi:
-                continue
-            n = (c + p) * px
-            if n < floor or n > USD_MAX:
-                continue
-            out.append({"k": "opt", "t": ts, "sym": sym, "n": round(n), "mp": mp,
-                        "pcr": round(p / c, 2) if c else None, "px": px, "imp": "high" if n >= 1e9 else "mid"})
-    return out
-
-
-def _unlocks(lo: int, hi: int) -> list[Ev]:
-    """Разлоки от $10M из календаря разлоков сервера."""
-    src = _st.unlocks
-    try:
-        u = src() if src else None
-    except Exception as err:  # noqa: BLE001 — сбой разлоков не роняет календарь
-        _log(f"разлоки: {type(err).__name__}")
-        return []
-    items = u.get("items") if isinstance(u, dict) else None
-    out = []
-    for e in items if isinstance(items, list) else []:
-        if not isinstance(e, dict):
-            continue
-        ts, usd, sym = e.get("ts"), _num(e.get("usd"), USD_MAX), e.get("sym")
-        if type(ts) is not int or usd is None or not isinstance(sym, str) or not re.fullmatch(r"[A-Z0-9]{1,15}", sym):
-            continue
-        if not lo <= ts <= hi or usd < UNL_MIN:
-            continue
-        pct = _num(e.get("pct"), 100.0)
-        name = _title(e.get("name"))[:40] or sym
-        kind = e.get("kind") if isinstance(e.get("kind"), str) and re.fullmatch(r"[a-z]{1,12}", e["kind"]) else None
-        out.append({"k": "unl", "t": ts, "sym": sym, "name": name, "usd": round(usd), "pct": pct, "kind": kind,
-                    "imp": "high" if (pct or 0) >= 2 or usd >= 50e6 else "mid"})
-    return out
-
-
 # ── сборка ─────────────────────────────────────────────────────────────
 
 def build() -> Ev:
@@ -770,7 +576,6 @@ def build() -> Ev:
     _dl.at = time.monotonic() + BUDGET
     try:
         sched = _schedules()
-        listings = _listings(now - LIST_DAYS * DAY)
     finally:
         _dl.at = 0.0
     fomc = [e["t"] for e in sched.get("fed") or []] or fed_fallback()
@@ -778,12 +583,12 @@ def build() -> Ev:
     for name in SOURCES:
         if name != "fed":
             ev += sched.get(name) or []
-    ev += minutes(fomc) + claims(lo, hi) + cme(lo, hi) + listings + _options(lo, hi) + _unlocks(lo, hi)
-    # Торговый баланс выпускают BEA и Census вместе — одно событие.
+    ev += minutes(fomc) + claims(lo, hi) + cme(lo, hi)
+    # Дубли одного выпуска (у BEA бывают) — одно событие.
     seen: set[tuple[object, ...]] = set()
     items = []
-    for e in sorted(ev, key=lambda x: (x["t"], x["k"], str(x.get("m") or x.get("sym") or x.get("title") or ""))):
-        key = (e["k"], e["t"], e.get("m"), e.get("cc"), e.get("sym"), e.get("title") if e["k"] == "list" else None)
+    for e in sorted(ev, key=lambda x: (x["t"], x["k"], str(x.get("m") or ""))):
+        key = (e["k"], e["t"], e.get("m"), e.get("cc"))
         if key in seen or not lo <= e["t"] <= hi:
             continue
         seen.add(key)
@@ -828,15 +633,3 @@ def set_cache_dir(path: str | None) -> None:
     with _lock:
         _st.dir = path
         _st.loaded = False
-
-
-def set_options(fn: Callable[[str], object] | None) -> None:
-    """Откуда брать ответ опционов монеты (как /api/options)."""
-    with _lock:
-        _st.options = fn
-
-
-def set_unlocks(fn: Callable[[], object] | None) -> None:
-    """Откуда брать календарь разлоков (как /api/unlocks)."""
-    with _lock:
-        _st.unlocks = fn

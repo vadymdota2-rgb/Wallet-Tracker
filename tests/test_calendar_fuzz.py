@@ -6,13 +6,12 @@
 
 Источники отвечают то годным, то мусором: обрезанные страницы, вставленные
 байты, перепутанные цифры, чужой JSON, NaN, огромные числа, управляющие
-символы, сломанные модули опционов и разлоков. Сборка не падает никогда, а
+символы. Сборка не падает никогда, а
 каждый ответ сервера приложение принимает целиком (validCal в
 src/lib/calendar.ts): сервер и приложение понимают ответ одинаково.
 """
 import io
 import json
-import math
 import os
 import random
 import shutil
@@ -65,42 +64,13 @@ def spoil(r: random.Random, body: bytes) -> bytes | None:
     return next((fn(r, body) for edge, fn in SPOILERS if x < edge), body)
 
 
-def junk_options(r: random.Random):
-    if r.random() < 0.5:
-        return lambda s: fake.opt_reply()
-    rows = [{"ts": r.choice([fake.ts(2027, 1, 29, 8), r.choice(JUNK)]), "c": r.choice([9000.0, r.choice(JUNK)]),
-             "p": r.choice([6000.0, r.choice(JUNK)]), "mp": r.choice([98000.0, r.choice(JUNK)])} for _ in range(3)]
-    reply = r.choice([fake.opt_reply(px=r.choice([50_000.0, r.choice(JUNK)]), rows=rows), r.choice(JUNK)])
-
-    def fn(_s):
-        if r.random() < 0.1:
-            raise ValueError("сломалось")
-        return reply
-    return fn
-
-
-def junk_unlocks(r: random.Random):
-    if r.random() < 0.5:
-        return fake.unl_reply
-    items = [{"ts": r.choice([fake.ts(2027, 1, 20), r.choice(JUNK)]), "sym": r.choice(["ARB", r.choice(JUNK)]),
-              "usd": r.choice([6e7, r.choice(JUNK)]), "pct": r.choice([1.0, r.choice(JUNK)]),
-              "name": r.choice(["Arb", r.choice(JUNK)]), "kind": r.choice(["team", r.choice(JUNK)])} for _ in range(4)]
-    reply = r.choice([{"items": items}, r.choice(JUNK)])
-    return lambda: reply
-
-
+# Только разрешённое (решение владельца 29.12.2026): макро ведомств, решения
+# ФРС, экспирации CME — листингов, опционов и разлоков нет.
 KEYS = {
-    "macro": {"k", "t", "cc", "m", "title", "imp", "src", "tent", "day"},
+    "macro": {"k", "t", "cc", "m", "title", "imp", "src", "day"},
     "fomc": {"k", "t", "imp"},
     "cme": {"k", "t", "imp"},
-    "list": {"k", "t", "ex", "title", "de", "imp", "url"},
-    "opt": {"k", "t", "sym", "n", "mp", "pcr", "px", "imp"},
-    "unl": {"k", "t", "sym", "name", "usd", "pct", "kind", "imp"},
 }
-
-
-def finite(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
 class FuzzTest(unittest.TestCase):
@@ -110,8 +80,6 @@ class FuzzTest(unittest.TestCase):
                   mock.patch.dict(os.environ, {cal.UA_ENV: "wallet-tracker-test contact@example.com"})):
             p.start()
             self.addCleanup(p.stop)
-        self.addCleanup(cal.set_options, None)
-        self.addCleanup(cal.set_unlocks, None)
 
     def check(self, n: int, reply: dict) -> None:
         self.assertEqual((reply["ok"], reply["at"]), (True, fake.NOW), n)
@@ -125,18 +93,6 @@ class FuzzTest(unittest.TestCase):
             self.assertIn(e["imp"], ("high", "mid"), n)
             if e["k"] in ("macro", "fomc"):
                 self.assertTrue(cal._ev_ok(e), (n, e))
-            if e["k"] == "list":
-                self.assertTrue(0 < len(e["title"]) <= cal.TITLE_MAX and e["title"].isprintable(), (n, e))
-                self.assertEqual(cal._link(e.get("url", "")), e.get("url", ""), n)
-            for k in ("n", "mp", "px", "usd"):
-                if k in e:
-                    self.assertTrue(finite(e[k]) and e[k] >= 0, (n, k, e))
-            for k in ("pcr", "pct"):
-                if e.get(k) is not None:
-                    self.assertTrue(finite(e[k]) and e[k] >= 0, (n, k, e))
-            if e["k"] == "unl":
-                self.assertRegex(e["sym"], r"^[A-Z0-9]{1,15}$")
-                self.assertTrue(e["name"].isprintable(), n)
         json.dumps(reply, allow_nan=False)
 
     def test_any_source_never_breaks_the_build(self):
@@ -145,8 +101,6 @@ class FuzzTest(unittest.TestCase):
         for n in range(CASES):
             cal._st = cal._State()
             pages = {k: spoil(r, v) for k, v in fake.PAGES.items()}
-            cal.set_options(junk_options(r))
-            cal.set_unlocks(junk_unlocks(r))
             with mock.patch.object(cal, "_fetch", fake.Net(pages).fetch):
                 try:
                     reply = cal.build()
@@ -185,14 +139,13 @@ class FuzzTest(unittest.TestCase):
         for n in range(300):
             raw = bytes(r.randrange(256) for _ in range(r.randrange(0, 400)))
             text = raw.decode("utf-8", "replace")
-            for fn in (cal.parse_bls, cal.parse_census, cal.parse_ecb, cal.parse_boe, cal.parse_boj, cal.fed_decisions):
+            for fn in (cal.parse_bls, cal.parse_census, cal.parse_ecb, cal.parse_boj, cal.fed_decisions):
                 try:
                     fn(text)
                 except Exception as e:  # noqa: BLE001
                     self.fail(f"{fn.__name__} случай {n}: {type(e).__name__}")
-            for fn in (cal.parse_bea, lambda x: cal.parse_okx(x, False), lambda x: cal.parse_bybit(x, True)):
-                fn(cal._json(raw))
-                fn(r.choice(JUNK))
+            cal.parse_bea(cal._json(raw))
+            cal.parse_bea(r.choice(JUNK))
 
 
 if __name__ == "__main__":

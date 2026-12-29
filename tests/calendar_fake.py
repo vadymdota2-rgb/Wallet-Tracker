@@ -1,6 +1,6 @@
 """Выдуманные источники календаря (wt_calendar) для тестов.
 
-Страницы — того же устройства, что у ведомств и бирж на 29.12.2026, но
+Страницы — того же устройства, что у ведомств на 29.12.2026, но
 целиком придуманные: ни одной копии чужой страницы в репозитории.
 «Сейчас» — NOW (воскресенье 10.01.2027, 12:00 UTC).
 """
@@ -51,15 +51,6 @@ def ecb_html(rows):
     return f"<html><dl>{body}</dl></html>".encode()
 
 
-def boe_html(years):
-    """years: [(год, "confirmed"|"provisional", ["Thursday 4 February", ...])]."""
-    body = ""
-    for y, kind, dates in years:
-        body += f"<h3>{y} {kind} dates</h3>"
-        body += "".join(f"<p>{d}&nbsp;</p><p>MPC Summary and minutes</p>" for d in dates)
-    return f"<html><body><h2>Monetary Policy Committee dates</h2>{body}<p>Next due: 4 February 2027</p></body></html>".encode()
-
-
 def boj_html(years):
     """years: [(год, ["Jan. 21 (Thurs.), 22 (Fri.)", ...])]."""
     body = ""
@@ -78,18 +69,6 @@ def fed_html(years):
             body += (f'<div class="row fomc-meeting"><div class="fomc-meeting__month col-xs-5"><strong>{mon}</strong></div>'
                      f'<div class="fomc-meeting__date col-xs-4">{date}</div></div>')
     return f"<html><body>{body}</body></html>".encode()
-
-
-def okx_json(rows):
-    """rows: [(title, pTime мс, url)]."""
-    return json.dumps({"code": "0", "msg": "", "data": [{"details": [
-        {"annType": "x", "title": t, "url": u, "pTime": str(p)} for t, p, u in rows]}]}).encode()
-
-
-def bybit_json(rows):
-    """rows: [(title, publishTime мс, url)]."""
-    return json.dumps({"retCode": 0, "retMsg": "OK", "result": {"total": len(rows), "list": [
-        {"title": t, "url": u, "publishTime": p, "dateTimestamp": p} for t, p, u in rows]}}).encode()
 
 
 # Расписания вокруг NOW (окно ленты — с 03.01 по 24.02.2027).
@@ -124,23 +103,13 @@ ECB = ecb_html([
     ("17/03/2027", "Governing Council of the ECB: monetary policy meeting in Frankfurt (Day 1)"),
     ("18/03/2027", "Governing Council of the ECB: monetary policy meeting in Frankfurt (Day 2), followed by press conference"),
 ])
-BOE = boe_html([(2027, "confirmed", ["Thursday 4 February", "Thursday 18 March"]),
-                (2028, "provisional", ["Thursday 3 February", "Thursday 9 March"])])
 BOJ = boj_html([(2027, ["Jan. 21 (Thurs.), 22 (Fri.)", "Mar. 17 (Wed.), 18 (Thurs.)", "Apr. 30 (Thurs.), May 1 (Fri.)"])])
 FED = fed_html([(2026, [("December", "8-9*")]),
                 (2027, [("January", "26-27"), ("February", "3 (notation vote)"), ("March", "16-17*"),
                         ("April/May", "30-1"), ("June", "8-9*")])])
-OKX_NEW = okx_json([("OKX will launch ABC/USDT for spot trading", (NOW - 2 * DAY) * 1000, "https://www.okx.com/en-us/help/abc"),
-                    ("OKX will list OLD", (NOW - 9 * DAY) * 1000, "https://www.okx.com/en-us/help/old")])
-OKX_DEL = okx_json([("OKX to delist XYZ spot pairs", (NOW - 1 * DAY) * 1000, "https://www.okx.com/en-us/help/xyz")])
-BYBIT_NEW = bybit_json([("New listing: DEF/USDT", (NOW - 3 * DAY) * 1000, "https://announcements.bybit.com/en/article/def")])
-BYBIT_DEL = bybit_json([])
-
 PAGES = {
     "www.bls.gov": BLS, "apps.bea.gov": BEA, "www.census.gov": CENSUS, "www.ecb.europa.eu": ECB,
-    "www.bankofengland.co.uk": BOE, "www.boj.or.jp": BOJ, "www.federalreserve.gov": FED,
-    "announcements-new-listings": OKX_NEW, "announcements-delistings": OKX_DEL,
-    "type=new_crypto": BYBIT_NEW, "type=delistings": BYBIT_DEL,
+    "www.boj.or.jp": BOJ, "www.federalreserve.gov": FED,
 }
 
 
@@ -158,20 +127,3 @@ class Net:
             if part in url:
                 return body if body is None or len(body) <= limit else None
         return None
-
-
-def opt_reply(px=50_000.0, rows=None):
-    """Ответ модуля опционов: экспирации с интересом в монетах."""
-    rows = rows if rows is not None else [
-        {"ts": ts(2027, 1, 29, 8), "c": 9000.0, "p": 6000.0, "mp": 98000.0},   # $750M, BTC
-        {"ts": ts(2027, 1, 15, 8), "c": 1000.0, "p": 500.0, "mp": 97000.0},    # $75M — мало
-    ]
-    return {"ok": True, "px": px, "exp": rows}
-
-
-def unl_reply():
-    return {"ok": True, "items": [
-        {"ts": ts(2027, 1, 20), "sym": "ARB", "name": "Arbitrum", "usd": 60e6, "pct": 1.2, "kind": "team"},
-        {"ts": ts(2027, 1, 21), "sym": "SMALL", "name": "Small", "usd": 5e6, "pct": 3.0, "kind": "team"},
-        {"ts": ts(2027, 1, 22), "sym": "OP", "name": "Optimism", "usd": 20e6, "pct": 2.5, "kind": "cliff"},
-    ]}

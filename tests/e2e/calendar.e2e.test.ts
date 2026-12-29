@@ -5,9 +5,10 @@
  * ответ сервера образцом (tests/fixtures/calendar.json — сборка wt_calendar
  * из выдуманных источников), закрывает сеть наружу и проверяет то, что видит
  * человек: шапку «ближайшее важное», ленту по дням, фильтры, объяснение с
- * источником ведомства, ссылку объявления только на биржу, отсутствие
- * убранного (ForexFactory, Nasdaq, отчёты компаний, Binance), сбой сервера и
- * копию на устройстве, 16 языков, ширины 320–1280, арабский, контрастность.
+ * источником ведомства, отсутствие убранного (ForexFactory, Nasdaq, отчёты
+ * компаний, Binance, листинги OKX и Bybit, Банк Англии, опционы, разлоки),
+ * открытый календарь без Премиума, сбой сервера и копию на устройстве,
+ * 16 языков, ширины 320–1280, арабский, контрастность.
  */
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +24,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".ttf": "font/ttf", ".ico": "image/x-icon",
 };
 
-interface Ev { k: string; t: number; imp: string; m?: string; src?: string; title?: string; url?: string; ex?: string; sym?: string }
+interface Ev { k: string; t: number; imp: string; m?: string; src?: string; title?: string; day?: boolean }
 const REAL = JSON.parse(await readFile(new URL("../fixtures/calendar.json", import.meta.url), "utf8")) as {
   ok: true; at: number; items: Ev[]; now: number;
 };
@@ -66,6 +67,8 @@ interface Opts {
   replies?: unknown[];
   store?: Record<string, string>;
   forcedColors?: boolean;
+  /** План из bootstrap: по умолчанию Премиум. */
+  plan?: string;
 }
 interface Opened { ctx: BrowserContext; page: Page; errors: string[]; external: string[] }
 
@@ -83,7 +86,7 @@ async function open(o: Opts = {}): Promise<Opened> {
   await page.clock.setFixedTime(T * 1000);
   await ctx.route((url) => !url.href.startsWith(base), (r) => { external.push(r.request().url()); return r.abort(); });
   await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
-  await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, me: { plan: "premium" } }) }));
+  await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, me: { plan: o.plan ?? "premium" } }) }));
   let n = 0;
   const replies = o.replies ?? [REAL];
   await ctx.route(`${base}/api/calendar`, async (r) => {
@@ -129,12 +132,15 @@ describe("Календарь", () => {
     const hero = sp(await page.locator(".cal-hero b").innerText());
     assert.equal(hero, tr("cal_m_cpi"));
     // Лента: будущие события по умолчанию — без прошедшей недели.
-    const next = REAL.items.filter((e) => e.t + (e.k === "unl" ? 86400 : 3600) >= T);
+    const next = REAL.items.filter((e) => e.t + (e.day ? 86400 : 3600) >= T);
     assert.equal(await page.locator(".cal-item").count(), next.length);
     const body = await page.locator(".sheet").innerText();
-    // Ни ForexFactory, ни Nasdaq, ни отчётов компаний, ни Binance.
-    assert.doesNotMatch(body, /ForexFactory|Nasdaq|Binance/);
-    assert.equal(await page.locator(".chip", { hasText: "Отчёты" }).count(), 0);
+    // Ни ForexFactory, ни Nasdaq, ни отчётов компаний, ни Binance; ни листингов
+    // бирж, ни Банка Англии, ни опционов, ни разлоков (нет разрешения на показ).
+    assert.doesNotMatch(body, /ForexFactory|Nasdaq|Binance|OKX|Bybit|Банк Англии|Bank of England|Британия|🇬🇧/);
+    assert.deepEqual(await page.locator(".op-exps .chip[role=tab]").allInnerTexts(),
+      [tr("cal_f_all"), tr("cal_f_macro"), tr("cal_f_opt")]);
+    assert.equal(await page.locator(".cal-x-go, .cal-ex, img").count(), 0);
     assert.equal(sp(await page.locator(".lq-src").innerText()), sp(tr("cal_src")));
     assert.match(body, /Банк Японии|ЕЦБ|BLS/);
     // Наружу — только скрипт самого Telegram (он есть в каждой мини-аппке).
@@ -143,7 +149,7 @@ describe("Календарь", () => {
     await ctx.close();
   });
 
-  test("объяснение называет ведомство; листинг ведёт только на биржу", async () => {
+  test("объяснение называет ведомство; ссылок наружу нет", async () => {
     const { ctx, page, errors } = await open();
     await ready(page);
     const cpi = page.locator(".cal-item", { hasText: tr("cal_m_cpi") }).first();
@@ -156,11 +162,10 @@ describe("Календарь", () => {
     assert.equal(sp(await boj.locator(".cal-time").innerText()), "");
     await boj.locator(".cal-row").click();
     assert.ok(sp(await boj.locator(".cal-x").innerText()).includes("Bank of Japan"));
-    // Прошедшая неделя: листинги OKX и Bybit — по кнопке.
+    // Прошедшая неделя — по кнопке: там только данные ведомств.
     await page.locator(".cal-past").click();
-    const okx = page.locator(".cal-item", { hasText: "OKX to delist" }).first();
-    await okx.locator(".cal-row").click();
-    assert.equal(await okx.locator(".cal-x-go").count(), 1);
+    assert.equal(await page.locator(".cal-row.past").count(), REAL.items.filter((e) => e.t + (e.day ? 86400 : 3600) < T).length);
+    assert.equal(await page.locator(".sheet a, .cal-x-go").count(), 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });
@@ -174,16 +179,29 @@ describe("Календарь", () => {
     const macro = await count();
     await page.locator(".chip", { hasText: tr("cal_f_opt") }).first().click();
     const opt = await count();
-    await page.locator(".chip", { hasText: tr("cal_f_unl") }).first().click();
-    const unl = await count();
-    await page.locator(".chip", { hasText: tr("cal_f_list") }).first().click();
-    const list = await count();
-    assert.equal(macro + opt + unl + list, all);
-    assert.equal(opt, 3); // BTC и ETH 29.01, CME 29.01
+    assert.equal(macro + opt, all);
+    assert.equal(opt, 1); // CME 29.01
     await page.locator(".chip", { hasText: tr("cal_f_all") }).first().click();
     await page.locator(".chip", { hasText: tr("cal_only_high") }).first().click();
     const high = await page.locator(".cal-row").evaluateAll((els) => els.every((el) => el.classList.contains("hi")));
     assert.ok(high);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("без Премиума календарь открыт: в меню без замка, экран — не замок", async () => {
+    const { ctx, page, errors } = await open({ plan: "free" });
+    await ready(page);
+    assert.equal(await page.locator(".sheet .cal-hero").count(), 1);
+    assert.equal(sp(await page.locator(".cal-hero b").innerText()), tr("cal_m_cpi"));
+    assert.equal(await page.locator(".sheet").getByText(tr("lk_title")).count(), 0);
+    // Под календарём — замок вкладки: человек и правда без Премиума.
+    assert.ok(await page.locator(".body").getByText(tr("lk_title")).count() > 0);
+    // В меню замок — у платных разделов, у календаря — нет.
+    await page.locator(".burger").evaluate((el: HTMLElement) => el.click());
+    const row = page.locator(".drawer-row", { hasText: tr("cal_title") });
+    assert.equal(await row.locator(".drawer-lock").count(), 0);
+    assert.ok(await page.locator(".drawer-row .drawer-lock").count() > 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   });

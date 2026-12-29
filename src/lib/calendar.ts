@@ -10,8 +10,9 @@
 import type { DictKey } from "../i18n/types";
 import type { CalEv, CalReply } from "./types";
 
-/** Вид события на экране и в фильтре. */
-export type CalKind = "all" | "macro" | "opt" | "unl" | "list";
+/** Фильтр экрана: всё, макро (с решениями ФРС), экспирации (CME). Листинги,
+ *  опционы и разлоки убраны 29.12.2026 — на их показ нет разрешения. */
+export type CalKind = "all" | "macro" | "opt";
 export type CalImp = CalEv["imp"];
 
 /** Сколько событий принимаем (с запасом: обычно около сотни). */
@@ -19,9 +20,10 @@ export const ITEMS_MAX = 2000;
 /** Правдоподобное время события, unix с. */
 const T_MIN = 1_600_000_000;
 const T_MAX = 2_200_000_000;
-const USD_MAX = 1e13;
-const PX_MAX = 1e8;
 const TEXT_MAX = 140;
+
+/** Свой ключ словаря, а не унаследованный («constructor», «toString»…). */
+const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 
 /** Код макро-события от сервера → наше название на 16 языках. */
 export const MACRO_KEY: Readonly<Record<string, DictKey>> = {
@@ -33,7 +35,7 @@ export const MACRO_KEY: Readonly<Record<string, DictKey>> = {
 /** Кто публикует событие — так и называем (имена собственные). */
 export const SRC_NAME: Readonly<Record<string, string>> = {
   FED: "Federal Reserve", BLS: "BLS", BEA: "BEA", CENSUS: "Census Bureau", DOL: "US DOL",
-  ECB: "ECB", BOE: "Bank of England", BOJ: "Bank of Japan",
+  ECB: "ECB", BOJ: "Bank of Japan",
 };
 
 /**
@@ -58,7 +60,7 @@ const LEGACY: readonly (readonly [RegExp, DictKey])[] = [
 
 /** Название макро-события: по коду, а у старых выпусков — по английскому тексту. */
 export function macroKey(e: Pick<CalEv, "m" | "title">): DictKey | null {
-  const byCode = e.m === undefined ? undefined : MACRO_KEY[e.m];
+  const byCode = e.m !== undefined && own(MACRO_KEY, e.m) ? MACRO_KEY[e.m] : undefined;
   if (byCode) return byCode;
   const title = e.title ?? "";
   return LEGACY.find(([re]) => re.test(title))?.[1] ?? null;
@@ -82,10 +84,7 @@ export function explainKey(e: CalEv): DictKey {
     const key = macroKey(e);
     return (key && TOPIC[key]) || "cal_x_other";
   }
-  const byKind: Record<Exclude<CalEv["k"], "macro">, DictKey> = {
-    fomc: "cal_x_fomc", opt: "cal_x_opt", unl: "cal_x_unl", earn: "cal_x_other", list: "cal_x_list", cme: "cal_x_cme",
-  };
-  return byKind[e.k];
+  return e.k === "fomc" ? "cal_x_fomc" : e.k === "cme" ? "cal_x_cme" : "cal_x_other";
 }
 
 /** Событие дня, а не часа: разлок, решение Банка Японии (час не назначен),
@@ -104,18 +103,17 @@ export function dayKey(ts: number): number {
  *  когда кончился его день. */
 export const isPast = (e: CalEv, nowSec: number): boolean => (allDay(e) ? e.t + 86400 : e.t + 3600) < nowSec;
 
-/** Подходит ли событие под фильтр: макро — с решениями ФРС, экспирации — с CME. */
+/** Подходит ли событие под фильтр: макро — с решениями ФРС, экспирации — CME. */
 export function inKind(e: CalEv, kind: CalKind): boolean {
   if (kind === "all") return true;
   if (kind === "macro") return e.k === "macro" || e.k === "fomc";
-  if (kind === "opt") return e.k === "opt" || e.k === "cme";
-  return e.k === kind;
+  return e.k === "cme";
 }
 
-/** Ближайшее важное — назначенное на час и ещё не наступившее: листинг —
- *  уже новость, у события дня нет точного отсчёта. Важного нет — ближайшее. */
+/** Ближайшее важное — назначенное на час и ещё не наступившее: у события дня
+ *  нет точного отсчёта. Важного нет — ближайшее. */
 export function pickHero(next: readonly CalEv[], nowSec: number): CalEv | null {
-  const timed = (e: CalEv) => e.t > nowSec && e.k !== "list";
+  const timed = (e: CalEv) => e.t > nowSec;
   return next.find((e) => e.imp === "high" && !allDay(e) && timed(e)) ?? next.find(timed) ?? null;
 }
 
@@ -144,26 +142,13 @@ type Raw = Record<string, unknown>;
 const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
 const isInt = (v: unknown, lo: number, hi: number): v is number =>
   typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi;
-const isNum = (v: unknown, lo: number, hi: number): v is number =>
-  typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
 // Текст источника — без управляющих символов и не длиннее TEXT_MAX.
 // eslint-disable-next-line no-control-regex
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= TEXT_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
 const IMP: readonly string[] = ["high", "mid", "low"];
-const CC: readonly string[] = ["USD", "EUR", "GBP", "JPY"];
-const SYM = /^[A-Z0-9]{1,15}$/;
-
-/** Ссылка объявления — только https на саму биржу (как проверяет сервер). */
-export function linkOk(url: unknown): url is string {
-  if (typeof url !== "string" || url.length > 400) return false;
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && !u.username && !u.password && !u.port
-      && ["www.okx.com", "okx.com", "announcements.bybit.com", "www.bybit.com", "bybit.com"].includes(u.hostname);
-  } catch {
-    return false;
-  }
-}
+/** Страны данных: США, еврозона, Япония (Банк Англии убран 29.12.2026 — его
+ *  материалы без разрешения показывать нельзя). */
+const CC: readonly string[] = ["USD", "EUR", "JPY"];
 
 /** Одно событие ленты: того вида — копия только известных полей, иначе null. */
 export function validEv(r: unknown): CalEv | null {
@@ -173,49 +158,18 @@ export function validEv(r: unknown): CalEv | null {
   switch (r["k"]) {
     case "macro": {
       const m = r["m"];
-      if (typeof m !== "string" || !MACRO_KEY[m] || typeof r["cc"] !== "string" || !CC.includes(r["cc"])) return null;
+      if (typeof m !== "string" || !own(MACRO_KEY, m) || typeof r["cc"] !== "string" || !CC.includes(r["cc"])) return null;
       const src = r["src"];
-      if (typeof src !== "string" || !SRC_NAME[src]) return null;
+      if (typeof src !== "string" || !own(SRC_NAME, src)) return null;
       const e: CalEv = { k: "macro", t, imp, m, cc: r["cc"], src };
       if (isText(r["title"])) e.title = r["title"];
-      if (r["tent"] === true) e.tent = true;
       if (r["day"] === true) e.day = true;
       return e;
     }
-    case "fomc": {
-      const e: CalEv = { k: "fomc", t, imp };
-      if (r["tent"] === true) e.tent = true;
-      return e;
-    }
+    case "fomc":
+      return { k: "fomc", t, imp };
     case "cme":
       return { k: "cme", t, imp };
-    case "list": {
-      if (!isText(r["title"]) || (r["ex"] !== "OKX" && r["ex"] !== "Bybit") || typeof r["de"] !== "boolean") return null;
-      const e: CalEv = { k: "list", t, imp, ex: r["ex"], title: r["title"], de: r["de"] };
-      if (r["url"] !== undefined) {
-        if (!linkOk(r["url"])) return null;
-        e.url = r["url"];
-      }
-      return e;
-    }
-    case "opt": {
-      const sym = r["sym"];
-      if ((sym !== "BTC" && sym !== "ETH") || !isNum(r["n"], 0, USD_MAX) || !isNum(r["mp"], 0, PX_MAX)) return null;
-      const pcr = r["pcr"];
-      if (pcr !== null && !isNum(pcr, 0, 1e6)) return null;
-      const e: CalEv = { k: "opt", t, imp, sym, n: r["n"], mp: r["mp"], pcr };
-      if (isNum(r["px"], 0, PX_MAX)) e.px = r["px"];
-      return e;
-    }
-    case "unl": {
-      const sym = r["sym"];
-      if (typeof sym !== "string" || !SYM.test(sym) || !isNum(r["usd"], 0, USD_MAX)) return null;
-      const pct = r["pct"];
-      if (pct !== null && pct !== undefined && !isNum(pct, 0, 100)) return null;
-      const e: CalEv = { k: "unl", t, imp, sym, usd: r["usd"], pct: pct ?? null };
-      if (isText(r["name"])) e.name = r["name"];
-      return e;
-    }
     default:
       return null;
   }

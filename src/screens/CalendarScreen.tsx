@@ -1,28 +1,28 @@
 /**
  * Календарь событий, которые двигают рынок: данные и решения центробанков
  * по расписаниям самих ведомств (ФРС, BLS, BEA, Census, Минтруд США, ЕЦБ,
- * Банк Англии, Банк Японии), листинги и делистинги OKX и Bybit, экспирации
- * опционов и фьючерсов CME, разлоки токенов.
+ * Банк Японии) и экспирации фьючерсов CME на биткоин (по правилам биржи).
+ * Бесплатный — Премиум на него не распространяется (решение владельца
+ * 29.12.2026); листинги бирж, Банк Англии, экспирации опционов и разлоки
+ * убраны: разрешения на их показ нет.
  *
  * Сверху — ближайшее важное событие с обратным отсчётом. Ниже — лента по
  * дням: время по часам телефона, вид события цветной меткой и словом,
  * важность точками, подробности одной строкой. Касание раскрывает
- * объяснение и источник; у экспирации — переход к опционам монеты, у
- * разлока — к календарю разлоков, у листинга — к объявлению биржи.
- * Прошедшая неделя — по кнопке. Расчёты и проверка ответа — src/lib/calendar.ts.
+ * объяснение и источник. Прошедшая неделя — по кнопке. Расчёты и проверка
+ * ответа — src/lib/calendar.ts.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store/app";
 import { t } from "../i18n/t";
 import type { DictKey } from "../i18n/types";
-import { dateLong, pct, px, usd } from "../lib/format";
-import { haptic, openExternal } from "../lib/telegram";
+import { dateLong } from "../lib/format";
+import { haptic } from "../lib/telegram";
 import { fetchCalendar, peekCalendar } from "../lib/api";
 import { useNow } from "../lib/tick";
 import {
   SRC_NAME, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey, pickHero, type CalKind,
 } from "../lib/calendar";
-import { CoinIcon } from "../components/CoinIcon";
 import { Card, Empty, Skeleton } from "../components/ui";
 import type { CalEv, CalReply } from "../lib/types";
 import { Frame } from "./Screen";
@@ -33,10 +33,7 @@ type Lang = Parameters<typeof t>[0];
 const explain = (lang: Lang, e: CalEv): string => t(lang, explainKey(e));
 
 /** Валюта данных → страна словами: флаг один не все узнают. */
-const COUNTRY: Record<string, DictKey> = {
-  USD: "cal_cc_usd", EUR: "cal_cc_eur", GBP: "cal_cc_gbp", JPY: "cal_cc_jpy", CNY: "cal_cc_cny", CAD: "cal_cc_cad",
-  AUD: "cal_cc_aud", NZD: "cal_cc_nzd", CHF: "cal_cc_chf", All: "cal_cc_all",
-};
+const COUNTRY: Record<string, DictKey> = { USD: "cal_cc_usd", EUR: "cal_cc_eur", JPY: "cal_cc_jpy" };
 
 /** Валюта страны данных → флаг: страну видно сразу, без подписи. */
 export const FLAG: Record<string, string> = {
@@ -75,7 +72,6 @@ function countdown(lang: Lang, sec: number): string {
 
 /** Отсчёт в строке: до часа события, а у события дня — сколько дней до него. */
 function rowCountdown(lang: Lang, e: CalEv, nowSec: number, today: number): { text: string; soon: boolean } | null {
-  if (e.k === "list") return null; // объявление биржи — уже случившаяся новость
   if (allDay(e)) {
     const d = Math.round((dayKey(e.t) - today) / 86400);
     return d >= 1 ? { text: t(lang, "cal_in_d", { d }), soon: false } : null;
@@ -109,63 +105,36 @@ export function calTitle(lang: Lang, e: CalEv): string {
   /* Отчёт компании — только в выпусках дайджеста до 29.12.2026. */
   if (e.k === "earn") return t(lang, "cal_earn", { s: e.sym ?? "" });
   if (e.k === "cme") return t(lang, "cal_cme");
-  /* Объявление биржи — как есть, по-английски: в нём тикеры и точное время. */
-  if (e.k === "list") return e.title ?? "";
   const key = macroKey(e);
   return key ? t(lang, key) : e.title ?? "";
 }
 
-/** Цветная метка вида события: макро, экспирации, разлоки, листинги. */
-const mark = (e: CalEv) => (e.k === "fomc" ? "macro" : e.k === "cme" ? "opt" : e.k);
+/** Цветная метка вида события: макро (с решениями ФРС) или экспирация CME. */
+const mark = (e: CalEv) => (e.k === "cme" ? "opt" : "macro");
 
-function Row({ lang, e, past, nowSec, today, onOpen }: {
-  lang: Lang; e: CalEv; past: boolean; nowSec: number; today: number; onOpen: (e: CalEv) => void;
+function Row({ lang, e, past, nowSec, today }: {
+  lang: Lang; e: CalEv; past: boolean; nowSec: number; today: number;
 }) {
-  /* Нажатие раскрывает объяснение; у экспирации, разлока и листинга под ним —
-     переход к подробностям (вкладка опционов, разлоки, объявление биржи). */
-  const tap = e.k === "opt" || e.k === "unl" || (e.k === "list" && Boolean(e.url));
+  /* Нажатие раскрывает объяснение и источник. */
   const [open, setOpen] = useState(false);
   const cd = past ? null : rowCountdown(lang, e, nowSec, today);
   const country = e.cc && COUNTRY[e.cc] ? t(lang, COUNTRY[e.cc]!) : e.cc;
   const body = (
     <>
-      {/* Разлок и отчёт без объявленного часа назначены на день — время не пишем. */}
+      {/* Решение Банка Японии без объявленного часа назначено на день — время не пишем. */}
       <span className="cal-time">{allDay(e) ? "" : hm(e.t)}</span>
       <span className={`cal-k ${mark(e)}`} aria-hidden="true" />
       <span className="cal-m">
         <span className="cal-t">
-          {e.k === "opt" || e.k === "unl" ? <CoinIcon sym={e.sym ?? ""} size={18} /> : null}
           {e.k === "macro" && e.cc ? <span className="cal-flag" aria-label={e.cc}>{FLAG[e.cc] ?? e.cc}</span> : null}
-          {e.k === "list" ? <em className={e.de ? "cal-ex de" : "cal-ex"}>{e.ex}</em> : null}
-          <b className={e.k === "list" ? "cal-news" : undefined}>{calTitle(lang, e)}</b>
+          <b>{calTitle(lang, e)}</b>
           <span className={`cal-imp ${e.imp}`} role="img"
             aria-label={t(lang, e.imp === "high" ? "cal_imp_high" : e.imp === "mid" ? "cal_imp_mid" : "cal_imp_low")}>
             <i /><i /><i />
           </span>
         </span>
-        {e.k === "macro" ? (
-          /* Страна словами; предварительная дата — так и сказано. Кто
-             публикует — в раскрытом объяснении. */
-          <small>{[country, e.tent ? t(lang, "cal_tent") : ""].filter(Boolean).join(" · ")}</small>
-        ) : e.k === "list" ? (
-          <small>{t(lang, e.de ? "cal_delist" : "cal_list")}</small>
-        ) : e.k === "cme" ? (
-          <small>{t(lang, "cal_cme_sub")}</small>
-        ) : e.k === "fomc" ? (
-          <small>{t(lang, "cal_fomc_sub")}{e.tent ? ` · ${t(lang, "cal_tent")}` : ""}</small>
-        ) : e.k === "opt" ? (
-          /* Без жаргона: сколько истекает, куда тянет цену (Max Pain) и чьих
-             ставок больше (Put/Call). Термины — в объяснении по нажатию. */
-          <small>
-            {t(lang, "cal_opt_sub", { n: usd(e.n), p: px(e.mp) })}
-            {e.pcr ? ` · ${t(lang, e.pcr > 1 ? "cal_opt_dn" : e.pcr < 0.7 ? "cal_opt_up" : "cal_opt_eq")}` : ""}
-          </small>
-        ) : (
-          <small>
-            {usd(e.usd)}{e.pct ? ` · ${t(lang, "cal_unl_pct", { x: pct(e.pct, 1, false) })}` : ""}
-            {e.name && e.name !== e.sym ? ` · ${e.name}` : ""}
-          </small>
-        )}
+        {/* Страна словами; кто публикует — в раскрытом объяснении. */}
+        <small>{e.k === "macro" ? country : t(lang, e.k === "cme" ? "cal_cme_sub" : "cal_fomc_sub")}</small>
         {cd ? <span className={cd.soon ? "cal-cd soon" : "cal-cd"}>{cd.text}</span> : null}
       </span>
       <span className={open ? "cal-go on" : "cal-go"} aria-hidden="true">⌄</span>
@@ -182,11 +151,6 @@ function Row({ lang, e, past, nowSec, today, onOpen }: {
           {e.k === "macro" && e.src ? (
             <small>{t(lang, "cal_src_one", { x: SRC_NAME[e.src] ?? e.src })}{e.title ? ` · ${e.title}` : ""}</small>
           ) : null}
-          {tap ? (
-            <button type="button" className="cal-x-go" onClick={() => { haptic("select"); onOpen(e); }}>
-              {t(lang, e.k === "list" ? "cal_x_read" : "cal_x_more")} ›
-            </button>
-          ) : null}
         </div>
       ) : null}
     </div>
@@ -195,8 +159,6 @@ function Row({ lang, e, past, nowSec, today, onOpen }: {
 
 export function CalendarScreen() {
   const lang = useApp((s) => s.lang);
-  const open = useApp((s) => s.open);
-  const setOptSym = useApp((s) => s.setOptSym);
   const [kind, setKind] = useState<CalKind>("all");
   const [onlyHigh, setOnlyHigh] = useState(false);
   const [showPast, setShowPast] = useState(false);
@@ -230,23 +192,13 @@ export function CalendarScreen() {
   const today = dayKey(nowSec);
   const items = useMemo(() => (reply?.items ?? []).filter((e) => inKind(e, kind) && (!onlyHigh || e.imp === "high")),
     [reply, kind, onlyHigh]);
-  /* Разлок назначен на день, не на час: он «прошёл», только когда кончился день. */
+  /* Событие дня «прошло», только когда кончился его день. */
   const past = items.filter((e) => isPast(e, nowSec));
   const next = items.filter((e) => !isPast(e, nowSec));
   const hero = pickHero(next, nowSec);
   const groups = groupDays([...(showPast ? past : []), ...next]);
 
-  const onOpen = (e: CalEv) => {
-    if (e.k === "opt" && e.sym) {
-      setOptSym(e.sym);
-      open("options");
-    } else if (e.k === "unl") open("unlocks");
-    else if (e.k === "list" && e.url) openExternal(e.url);
-  };
-
-  const kinds: [CalKind, DictKey][] = [
-    ["all", "cal_f_all"], ["macro", "cal_f_macro"], ["list", "cal_f_list"], ["opt", "cal_f_opt"], ["unl", "cal_f_unl"],
-  ];
+  const kinds: [CalKind, DictKey][] = [["all", "cal_f_all"], ["macro", "cal_f_macro"], ["opt", "cal_f_opt"]];
 
   return (
     <Frame title={t(lang, "cal_title")}>
@@ -292,7 +244,7 @@ export function CalendarScreen() {
               <h3 className={k === today ? "today" : k < today ? "past" : ""}>{dayTitle(lang, k, today)}</h3>
               <Card>
                 {list.map((e, i) => <Row key={`${e.k}-${e.t}-${e.sym ?? e.m ?? e.title}-${i}`} lang={lang} e={e} past={isPast(e, nowSec)}
-                  nowSec={nowSec} today={today} onOpen={onOpen} />)}
+                  nowSec={nowSec} today={today} />)}
               </Card>
             </section>
           )) : <Empty text={t(lang, "cal_none")} />}
@@ -300,8 +252,6 @@ export function CalendarScreen() {
           <div className="op-legend cal-legend">
             <span><i className="cal-k macro" />{t(lang, "cal_f_macro")}</span>
             <span><i className="cal-k opt" />{t(lang, "cal_f_opt")}</span>
-            <span><i className="cal-k unl" />{t(lang, "cal_f_unl")}</span>
-            <span><i className="cal-k list" />{t(lang, "cal_f_list")}</span>
             <span><span className="cal-imp high" aria-hidden="true"><i /><i /><i /></span>{t(lang, "cal_imp_high")}</span>
           </div>
           <p className="lq-src">{t(lang, "cal_src")}</p>

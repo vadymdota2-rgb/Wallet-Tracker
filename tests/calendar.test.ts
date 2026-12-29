@@ -9,8 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ITEMS_MAX, MACRO_KEY, SRC_NAME, TOPIC, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, linkOk,
-  macroKey, pickHero, validCal, validEv,
+  ITEMS_MAX, MACRO_KEY, SRC_NAME, TOPIC, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey,
+  pickHero, validCal, validEv,
 } from "../src/lib/calendar.ts";
 import type { CalEv } from "../src/lib/types.ts";
 
@@ -50,45 +50,27 @@ test("плохое событие выпадает, остальная лент�
 test("событие макро: код, страна, источник; лишнее — мимо", () => {
   const base = { k: "macro", t: T, imp: "high", m: "cpi", cc: "USD", src: "BLS", title: "Consumer Price Index" };
   assert.deepEqual(validEv(base), base);
-  assert.deepEqual(validEv({ ...base, tent: true, day: true, extra: "<b>" }), { ...base, tent: true, day: true });
-  assert.deepEqual(validEv({ ...base, tent: 1, day: "yes", title: "a\u0000b" }), { k: "macro", t: T, imp: "high", m: "cpi", cc: "USD", src: "BLS" });
+  assert.deepEqual(validEv({ ...base, tent: true, day: true, extra: "<b>" }), { ...base, day: true });
+  assert.deepEqual(validEv({ ...base, day: "yes", title: "a\u0000b" }), { k: "macro", t: T, imp: "high", m: "cpi", cc: "USD", src: "BLS" });
+  assert.deepEqual(validEv({ ...base, cc: "JPY", src: "BOJ" }), { ...base, cc: "JPY", src: "BOJ" });
+  // Банк Англии убран 29.12.2026 (нет разрешения): ни его, ни фунта.
   for (const bad of [{ ...base, m: "eps" }, { ...base, cc: "RUB" }, { ...base, src: "FF" }, { ...base, imp: "top" },
+    { ...base, src: "BOE" }, { ...base, cc: "GBP" }, { ...base, m: "constructor" }, { ...base, src: "toString" },
     { ...base, t: 1.5 }, { ...base, t: "1799582400" }, { ...base, src: 5 }, { ...base, m: 5 }, { ...base, t: 5 },
     { ...base, t: 3_000_000_000 }]) {
     assert.equal(validEv(bad), null, JSON.stringify(bad));
   }
 });
 
-test("листинг: биржа, заголовок, ссылка только на биржу", () => {
-  const base = { k: "list", t: T, imp: "mid", ex: "OKX", title: "OKX will list ABC", de: false };
-  assert.deepEqual(validEv(base), base);
-  assert.deepEqual(validEv({ ...base, url: "https://www.okx.com/x" }), { ...base, url: "https://www.okx.com/x" });
-  for (const bad of [{ ...base, url: "https://evil.com/" }, { ...base, url: "javascript:alert(1)" }, { ...base, ex: "Binance" },
-    { ...base, title: "" }, { ...base, title: "x".repeat(141) }, { ...base, de: "no" }, { ...base, title: "a\nb" }]) {
-    assert.equal(validEv(bad), null, JSON.stringify(bad));
-  }
-  assert.equal(linkOk("https://announcements.bybit.com/en/a"), true);
-  for (const bad of ["http://www.okx.com/", "https://u:p@www.okx.com/", "https://www.okx.com:8443/", "not a url", 5, "x".repeat(401)]) {
-    assert.equal(linkOk(bad), false, String(bad));
-  }
-});
-
-test("экспирации, разлоки, CME и решения ФРС", () => {
-  const opt = { k: "opt", t: T, imp: "mid", sym: "BTC", n: 7.5e8, mp: 98000, pcr: 0.67, px: 50000 };
-  assert.deepEqual(validEv(opt), opt);
-  assert.deepEqual(validEv({ ...opt, pcr: null, px: -1 }), { k: "opt", t: T, imp: "mid", sym: "BTC", n: 7.5e8, mp: 98000, pcr: null });
-  for (const bad of [{ ...opt, sym: "DOGE" }, { ...opt, n: Infinity }, { ...opt, n: -1 }, { ...opt, n: 2e13 }, { ...opt, mp: -1 },
-    { ...opt, pcr: "1" }]) {
-    assert.equal(validEv(bad), null, JSON.stringify(bad));
-  }
-  const unl = { k: "unl", t: T, imp: "high", sym: "ARB", usd: 6e7, pct: 1.2, name: "Arbitrum" };
-  assert.deepEqual(validEv(unl), unl);
-  assert.deepEqual(validEv({ ...unl, pct: undefined, name: 5 }), { k: "unl", t: T, imp: "high", sym: "ARB", usd: 6e7, pct: null });
-  for (const bad of [{ ...unl, sym: "a b" }, { ...unl, usd: NaN }, { ...unl, pct: 500 }]) assert.equal(validEv(bad), null);
+test("CME и решения ФРС; листингов, опционов, разлоков и отчётов нет", () => {
   assert.deepEqual(validEv({ k: "cme", t: T, imp: "mid", x: 1 }), { k: "cme", t: T, imp: "mid" });
-  assert.deepEqual(validEv({ k: "fomc", t: T, imp: "high", tent: true }), { k: "fomc", t: T, imp: "high", tent: true });
-  // Отчётов компаний в календаре больше нет — такое событие не принимается.
-  assert.equal(validEv({ k: "earn", t: T, imp: "high", sym: "COIN" }), null);
+  assert.deepEqual(validEv({ k: "fomc", t: T, imp: "high", tent: true }), { k: "fomc", t: T, imp: "high" });
+  // Убраны 29.12.2026 — на их показ нет разрешения; старый ответ с ними не проходит.
+  for (const bad of [{ k: "list", t: T, imp: "mid", ex: "OKX", title: "OKX will list ABC", de: false },
+    { k: "opt", t: T, imp: "mid", sym: "BTC", n: 7.5e8, mp: 98000, pcr: 0.67 },
+    { k: "unl", t: T, imp: "high", sym: "ARB", usd: 6e7, pct: 1.2 }, { k: "earn", t: T, imp: "high", sym: "COIN" }]) {
+    assert.equal(validEv(bad), null, JSON.stringify(bad));
+  }
 });
 
 test("название макро: по коду, у старых выпусков — по тексту (ADP раньше NFP)", () => {
@@ -99,6 +81,8 @@ test("название макро: по коду, у старых выпуско
   assert.equal(macroKey({ title: "CPI y/y" }), "cal_m_cpi");
   assert.equal(macroKey({ title: "Something Else" }), null);
   assert.equal(macroKey({}), null);
+  // Унаследованное имя объекта — не код события.
+  assert.equal(macroKey({ m: "constructor" }), null);
   // Каждое наше название объяснено своей темой.
   for (const key of Object.values(MACRO_KEY)) assert.ok(TOPIC[key], key);
 });
@@ -108,9 +92,9 @@ test("объяснение: по виду, у макро — по названи
   assert.equal(explainKey({ k: "macro", t: T, imp: "high", m: "rate" }), "cal_x_rate");
   assert.equal(explainKey({ k: "macro", t: T, imp: "mid", title: "Unknown" }), "cal_x_other");
   assert.equal(explainKey({ k: "fomc", t: T, imp: "high" }), "cal_x_fomc");
-  assert.equal(explainKey({ k: "list", t: T, imp: "mid" }), "cal_x_list");
-  assert.equal(explainKey({ k: "earn", t: T, imp: "mid" }), "cal_x_other");
-  assert.deepEqual(Object.keys(SRC_NAME).sort(), ["BEA", "BLS", "BOE", "BOJ", "CENSUS", "DOL", "ECB", "FED"]);
+  assert.equal(explainKey({ k: "cme", t: T, imp: "mid" }), "cal_x_cme");
+  assert.equal(explainKey({ k: "list", t: T, imp: "mid" }), "cal_x_other");
+  assert.deepEqual(Object.keys(SRC_NAME).sort(), ["BEA", "BLS", "BOJ", "CENSUS", "DOL", "ECB", "FED"]);
 });
 
 test("событие дня, прошедшее, фильтр", () => {
@@ -127,25 +111,22 @@ test("событие дня, прошедшее, фильтр", () => {
   assert.equal(isPast(boj, T + DAY + 1), true);
   const fomc: CalEv = { k: "fomc", t: T, imp: "high" };
   const cme: CalEv = { k: "cme", t: T, imp: "mid" };
-  const list: CalEv = { k: "list", t: T, imp: "mid" };
-  const opt: CalEv = { k: "opt", t: T, imp: "mid" };
-  const all = [cpi, fomc, cme, list, opt, unl];
-  assert.deepEqual(all.filter((e) => inKind(e, "macro")), [cpi, fomc]);
-  assert.deepEqual(all.filter((e) => inKind(e, "opt")), [cme, opt]);
-  assert.deepEqual(all.filter((e) => inKind(e, "list")), [list]);
-  assert.deepEqual(all.filter((e) => inKind(e, "unl")), [unl]);
+  const all = [cpi, fomc, cme, boj];
+  assert.deepEqual(all.filter((e) => inKind(e, "macro")), [cpi, fomc, boj]);
+  assert.deepEqual(all.filter((e) => inKind(e, "opt")), [cme]);
   assert.equal(all.filter((e) => inKind(e, "all")).length, all.length);
 });
 
-test("ближайшее важное — назначенное на час и не листинг", () => {
-  const list: CalEv = { k: "list", t: T + 10, imp: "high" };
+test("ближайшее важное — назначенное на час", () => {
   const boj: CalEv = { k: "macro", t: T + 20, imp: "high", day: true };
   const claims: CalEv = { k: "macro", t: T + 30, imp: "mid" };
   const cpi: CalEv = { k: "macro", t: T + 40, imp: "high" };
-  assert.equal(pickHero([list, boj, claims, cpi], T), cpi);
-  assert.equal(pickHero([list, boj, claims], T), boj);
-  assert.equal(pickHero([list], T), null);
+  assert.equal(pickHero([boj, claims, cpi], T), cpi);
+  assert.equal(pickHero([boj, claims], T), boj);
+  assert.equal(pickHero([claims], T), claims);
   assert.equal(pickHero([{ ...cpi, t: T - 5 }], T), null);
+  // Наступившее ровно сейчас — уже не «ближайшее»: отсчитывать нечего.
+  assert.equal(pickHero([{ ...cpi, t: T }], T), null);
   assert.equal(pickHero([], T), null);
 });
 
@@ -165,12 +146,11 @@ test("лента по местным дням, отсчёт по частям", 
   assert.equal(T - dayKey(T) < DAY, true);
 });
 
-test("в образце — всё, что обещано: макро ведомств, листинги, экспирации, разлоки", () => {
+test("в образце — всё, что обещано: макро ведомств, решения ФРС, CME — и только это", () => {
   const r = validCal(REAL)!;
-  const kinds = new Set(r.items.map((e) => e.k));
-  for (const k of ["macro", "fomc", "list", "cme", "opt", "unl"]) assert.ok(kinds.has(k as CalEv["k"]), k);
+  assert.deepEqual([...new Set(r.items.map((e) => e.k))].sort(), ["cme", "fomc", "macro"]);
   const srcs = new Set(r.items.filter((e) => e.k === "macro").map((e) => e.src));
-  for (const s of ["BLS", "BEA", "CENSUS", "DOL", "ECB", "BOE", "BOJ", "FED"]) assert.ok(srcs.has(s), s);
+  assert.deepEqual([...srcs].sort(), ["BEA", "BLS", "BOJ", "CENSUS", "DOL", "ECB", "FED"]);
   assert.ok(r.items.every((e) => e.t >= NOW - 8 * DAY && e.t <= NOW + 46 * DAY));
   assert.ok(pickHero(r.items.filter((e) => !isPast(e, NOW)), NOW));
 });

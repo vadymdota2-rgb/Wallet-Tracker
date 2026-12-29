@@ -93,15 +93,6 @@ class ParseTest(Base):
         self.assertEqual(summer[0]["t"], ts(2027, 4, 29, 12, 15))
         self.assertEqual(cal.parse_ecb(fake.ecb_html([("31/02/2027", "monetary policy meeting (Day 2)")]).decode()), [])
 
-    def test_boe_noon_london_and_provisional_dates(self):
-        evs = cal.parse_boe(fake.BOE.decode())
-        self.assertEqual([(e["t"], e.get("tent")) for e in evs],
-                         [(ts(2027, 2, 4, 12), None), (ts(2027, 3, 18, 12), None),
-                          (ts(2028, 2, 3, 12), True), (ts(2028, 3, 9, 12), True)])
-        summer = cal.parse_boe(fake.boe_html([(2027, "confirmed", ["Thursday 17 June"])]).decode())
-        self.assertEqual(summer[0]["t"], ts(2027, 6, 17, 11))
-        self.assertEqual(cal.parse_boe(fake.boe_html([(2027, "confirmed", ["Thursday 31 Febtember", "Thursday 30 February"])]).decode()), [])
-
     def test_boj_last_day_as_a_day_event(self):
         evs = cal.parse_boj(fake.BOJ.decode())
         self.assertEqual([e["t"] for e in evs], [ts(2027, 1, 22, 3), ts(2027, 3, 18, 3), ts(2027, 5, 1, 3)])
@@ -160,55 +151,7 @@ class ParseTest(Base):
         self.assertIsNone(cal._local(99999, 1, 1, 0, 0, cal.NY))
 
 
-class FeedTest(Base):
-    def test_okx_and_bybit_announcements(self):
-        got = cal.parse_okx(json.loads(fake.OKX_NEW), False)
-        self.assertEqual([(e["ex"], e["de"], e["url"]) for e in got],
-                         [("OKX", False, "https://www.okx.com/en-us/help/abc"), ("OKX", False, "https://www.okx.com/en-us/help/old")])
-        got = cal.parse_bybit(json.loads(fake.BYBIT_NEW), True)
-        self.assertEqual((got[0]["ex"], got[0]["de"], got[0]["t"]), ("Bybit", True, fake.NOW - 3 * DAY))
-        self.assertEqual(cal.parse_bybit(json.loads(fake.BYBIT_DEL), True), [])
-        for junk in (None, [], {"code": "1"}, {"code": "0", "data": "x"}):
-            self.assertIsNone(cal.parse_okx(junk, False))
-        for junk in (None, {"retCode": 10001}, {"retCode": 0, "result": []}):
-            self.assertIsNone(cal.parse_bybit(junk, False))
-        # Объявление без заголовка или времени — мимо; без годной ссылки — без ссылки.
-        raw = {"code": "0", "data": [{"details": [{"title": "", "pTime": "1799000000000"}, {"title": "A", "pTime": "x"},
-                                                  {"title": "B", "pTime": 1799000000000, "url": "http://evil"}, 5]}, 7]}
-        got = cal.parse_okx(raw, False)
-        self.assertEqual([(e["title"], "url" in e) for e in got], [("B", False)])
-        raw = {"retCode": 0, "result": {"list": [{"title": "C", "dateTimestamp": 1799000000000}, "x"]}}
-        self.assertEqual([e["t"] for e in cal.parse_bybit(raw, False)], [1799000000])
-        raw = {"retCode": 0, "result": {"list": "x"}}
-        self.assertEqual(cal.parse_bybit(raw, False), [])
-
-    def test_feed_keeps_only_the_last_week(self):
-        with mock.patch.object(cal, "_fetch", fake.Net().fetch):
-            got = cal._listings(fake.NOW - 7 * DAY)
-        self.assertEqual(sorted(e["title"] for e in got),
-                         ["New listing: DEF/USDT", "OKX to delist XYZ spot pairs", "OKX will launch ABC/USDT for spot trading"])
-
-    def test_feed_is_capped(self):
-        rows = [(f"T{i}", (fake.NOW - DAY) * 1000, "") for i in range(cal.FEED_MAX + 10)]
-        self.assertEqual(len(cal.parse_okx(json.loads(fake.okx_json(rows)), False)), cal.FEED_MAX)
-
-    def test_silent_feed_keeps_its_last_answer(self):
-        r = self.build()
-        self.assertEqual(len(at(r["items"], "list")), 3)  # объявление старше недели — мимо
-        r = self.build(fake.Net({"announcements-new-listings": None, "type=new_crypto": b"junk"}))
-        self.assertEqual(len(at(r["items"], "list")), 3)
-        self.assertIn("okx-new: лента объявлений не пришла", self.err.getvalue())
-        self.assertIn("bybit-new: лента объявлений не пришла", self.err.getvalue())
-
-
 class BuildTest(Base):
-    def setUp(self):
-        super().setUp()
-        cal.set_options(lambda s: fake.opt_reply() if s == "BTC" else None)
-        cal.set_unlocks(fake.unl_reply)
-        self.addCleanup(cal.set_options, None)
-        self.addCleanup(cal.set_unlocks, None)
-
     def test_one_feed_in_order(self):
         r = self.build()
         self.assertEqual((r["ok"], r["at"]), (True, fake.NOW))
@@ -216,30 +159,34 @@ class BuildTest(Base):
         self.assertEqual([e["t"] for e in items], sorted(e["t"] for e in items))
         lo, hi = fake.NOW // DAY * DAY - 7 * DAY, fake.NOW + 45 * DAY
         self.assertTrue(all(lo <= e["t"] <= hi for e in items))
-        self.assertEqual({e["k"] for e in items}, {"macro", "fomc", "list", "cme", "opt", "unl"})
+        # Только то, на что есть разрешение (решение владельца 29.12.2026):
+        # макро ведомств, решения ФРС и экспирации CME по правилам биржи.
+        self.assertEqual({e["k"] for e in items}, {"macro", "fomc", "cme"})
+        self.assertEqual({e["src"] for e in at(items, "macro")}, {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ"})
+        self.assertEqual({e["cc"] for e in at(items, "macro")}, {"USD", "EUR", "JPY"})
         self.assertEqual(sorted({e["m"] for e in at(items, "macro")}),
                          ["claims", "cpi", "durable", "gdp", "housing", "jolts", "minutes", "nfp", "pce", "ppi", "rate", "retail", "trade"])
         # Дубль торгового баланса у BEA — одно событие.
         self.assertEqual(len(at(items, "macro", m="trade", t=ts(2027, 1, 7, 13, 30))), 1)
-        # Решения центробанков: ФРС, ЕЦБ, Банк Англии, Банк Японии.
+        # Решения центробанков: ФРС, ЕЦБ, Банк Японии.
         self.assertEqual(len(at(items, "fomc")), 1)
-        self.assertEqual({e["src"] for e in at(items, "macro", m="rate")}, {"ECB", "BOE", "BOJ"})
+        self.assertEqual({e["src"] for e in at(items, "macro", m="rate")}, {"ECB", "BOJ"})
         # Названия — наши, ни слова источника.
         for e in at(items, "macro"):
             self.assertEqual(e["title"], cal.MACRO_NAMES[e["m"]])
-        # Опционы: от порога; разлоки: от $10M, важность — от 2 % или $50M.
-        self.assertEqual([(e["sym"], e["n"], e["mp"], e["pcr"], e["imp"]) for e in at(items, "opt")],
-                         [("BTC", 750_000_000, 98000.0, 0.67, "mid")])
-        self.assertEqual([(e["sym"], e["imp"]) for e in at(items, "unl")], [("ARB", "high"), ("OP", "high")])
+        # Ни одного поля сверх договора с приложением.
+        for e in items:
+            self.assertTrue(cal._ev_ok(e) if e["k"] != "cme" else set(e) == {"k", "t", "imp"}, e)
 
     def test_sources_asked_once_per_schedule_ttl(self):
         net = fake.Net()
         self.build(net)
         first = len(net.urls)
         self.build(net)
-        # Второй раз — только ленты объявлений (их четыре).
-        self.assertEqual(len(net.urls) - first, 4)
-        self.assertEqual(first, 11)
+        # Второй раз — никого: расписания живут SCHED_TTL.
+        self.assertEqual(len(net.urls), first)
+        self.assertEqual(first, len(cal.SOURCES))
+        self.assertEqual(sorted(cal.SOURCES), ["bea", "bls", "boj", "census", "ecb", "fed"])
 
     def test_silent_agency_keeps_its_last_schedule(self):
         self.build()
@@ -264,50 +211,10 @@ class BuildTest(Base):
         self.assertEqual([e["t"] for e in at(r["items"], "macro", m="minutes")], [ts(2027, 2, 17, 19)])
 
     def test_nothing_from_anyone_still_a_calendar(self):
-        cal.set_options(None)
-        cal.set_unlocks(None)
         r = self.build(fake.Net({k: None for k in fake.PAGES}))
         self.assertTrue(r["ok"])
         self.assertEqual({e["k"] for e in r["items"]}, {"fomc", "macro", "cme"})
         self.assertEqual({e["m"] for e in at(r["items"], "macro")}, {"claims", "minutes"})
-
-    def test_options_and_unlocks_are_checked(self):
-        bad_opt = [None, {"ok": False}, {"ok": True, "exp": "x"}, {"ok": True, "px": 0, "exp": []},
-                   fake.opt_reply(rows=[5, {"ts": "x", "c": 1, "p": 1, "mp": 1}, {"ts": ts(2027, 1, 29), "c": float("nan"), "p": 1, "mp": 1},
-                                        {"ts": ts(2027, 1, 29), "c": True, "p": 1, "mp": 1},
-                                        {"ts": ts(2027, 1, 29), "c": 1e20, "p": 1, "mp": 1},
-                                        {"ts": ts(2028, 1, 29), "c": 1e5, "p": 1, "mp": 1}])]
-        for r in bad_opt:
-            cal.set_options(lambda s, r=r: r)
-            self.assertEqual(cal._options(fake.NOW - 7 * DAY, fake.NOW + 45 * DAY), [], r)
-        # Ровно миллиард номинала — уже важная.
-        cal.set_options(lambda s: fake.opt_reply(rows=[{"ts": ts(2027, 1, 29, 8), "c": 10_000.0, "p": 10_000.0, "mp": 9.0}]))
-        self.assertEqual({e["imp"] for e in cal._options(fake.NOW - 7 * DAY, fake.NOW + 45 * DAY)}, {"high"})
-        cal.set_options(lambda s: fake.opt_reply(rows=[{"ts": ts(2027, 1, 29, 8), "c": 0.0, "p": 30_000.0, "mp": 9.0}]))
-        got = cal._options(fake.NOW - 7 * DAY, fake.NOW + 45 * DAY)
-        self.assertEqual([(e["sym"], e["pcr"], e["imp"]) for e in got], [("BTC", None, "high"), ("ETH", None, "high")])
-
-        def boom(_s):
-            raise RuntimeError("опционы упали")
-        cal.set_options(boom)
-        self.assertEqual(cal._options(0, 2**40), [])
-        self.assertIn("опционы BTC: RuntimeError", self.err.getvalue())
-
-        for u in (None, {"items": "x"}, {"items": [5, {"ts": "x"}, {"ts": ts(2027, 1, 20), "usd": 6e7, "sym": "bad sym"},
-                                                   {"ts": ts(2027, 1, 20), "usd": 6e7, "sym": "ARB", "pct": 500}]}):
-            cal.set_unlocks(lambda u=u: u)
-            got = cal._unlocks(fake.NOW - 7 * DAY, fake.NOW + 45 * DAY)
-            self.assertTrue(all(e["pct"] is None for e in got), u)
-            self.assertLessEqual(len(got), 1)
-        cal.set_unlocks(lambda: {"items": [{"ts": ts(2027, 1, 20), "usd": 6e7, "sym": "ARB", "name": None, "kind": "BAD!"}]})
-        got = cal._unlocks(fake.NOW - 7 * DAY, fake.NOW + 45 * DAY)
-        self.assertEqual((got[0]["name"], got[0]["kind"]), ("ARB", None))
-
-        def boom2():
-            raise RuntimeError("разлоки упали")
-        cal.set_unlocks(boom2)
-        self.assertEqual(cal._unlocks(0, 2**40), [])
-        self.assertIn("разлоки: RuntimeError", self.err.getvalue())
 
 
 class CacheTest(Base):
@@ -336,7 +243,7 @@ class CacheTest(Base):
                 "imp": "high", "src": "BLS"}
         spoiled = {
             "bls": [good, dict(good, title="<b>evil</b>")], "bea": [dict(good, src="X")], "census": [dict(good, t="1")],
-            "ecb": [dict(good, extra=1)], "boe": [dict(good, tent=1)], "boj": [dict(good, cc="RUB")],
+            "ecb": [dict(good, extra=1)], "boj": [dict(good, cc="RUB")], "boe": [dict(good, cc="GBP", src="BOE")],
             "fed": [{"k": "fomc", "t": ts(2027, 1, 27, 19), "imp": "mid"}],
         }
         with open(path, "w", encoding="utf-8") as f:
@@ -360,10 +267,14 @@ class CacheTest(Base):
         good = {"k": "macro", "t": ts(2027, 1, 22, 3), "cc": "JPY", "m": "rate", "title": cal.MACRO_NAMES["rate"],
                 "imp": "high", "src": "BOJ", "day": True}
         with open(path, "w", encoding="utf-8") as f:
-            json.dump({"boj": [good], "fed": [{"k": "fomc", "t": ts(2027, 1, 27, 19), "imp": "high"}]}, f)
+            # Копия прежней версии: Банк Англии в ней был — теперь не берётся.
+            boe = dict(good, cc="GBP", src="BOE", t=ts(2027, 2, 4, 12))
+            boe.pop("day")
+            json.dump({"boj": [good], "boe": [boe], "fed": [{"k": "fomc", "t": ts(2027, 1, 27, 19), "imp": "high"}]}, f)
         cal._st = cal._State(dir=self.dir)
         cal._load()
         self.assertEqual(cal._st.sched["boj"][1], [good])
+        self.assertEqual(sorted(cal._st.sched), ["boj", "fed"])
         self.assertEqual(cal._st.sched["boj"][0], float("-inf"))
 
     def test_unwritable_copy_is_logged_not_fatal(self):
@@ -477,10 +388,6 @@ class FixtureTest(Base):
     def test_fixture_is_what_the_server_builds(self):
         # Образец для тестов приложения (tests/fixtures/calendar.json) — ответ
         # самого сервера на выдуманных источниках; разошёлся — пересобрать.
-        cal.set_options(lambda s: fake.opt_reply())
-        cal.set_unlocks(fake.unl_reply)
-        self.addCleanup(cal.set_options, None)
-        self.addCleanup(cal.set_unlocks, None)
         with open(os.path.join(ROOT, "tests", "fixtures", "calendar.json"), encoding="utf-8") as f:
             saved = json.load(f)
         self.assertEqual(saved.pop("now"), fake.NOW)

@@ -1,11 +1,10 @@
 """Атаки на календарь (wt_calendar.py): npm test.
 
-Модель угрозы — как у «Страха и жадности»: источник (ведомство, биржа)
-взломан или ответ подменён. Он не должен: увести сервер на чужой или
-внутренний адрес (SSRF), уронить сборку или сжечь процессор хитрым JSON,
-держать поток часами, подделать журнал, протащить ссылку на чужой сайт или
-свой текст в название макро-события, а копия расписаний на диске — подсунуть
-мусор. Сетевые проверки — на настоящем HTTP-сервере на 127.0.0.1, через ту
+Модель угрозы — как у «Страха и жадности»: источник (ведомство) взломан
+или ответ подменён. Он не должен: увести сервер на чужой или внутренний
+адрес (SSRF), уронить сборку или сжечь процессор хитрым JSON, держать поток
+часами, подделать журнал, протащить свой текст в название события, а копия
+расписаний на диске — подсунуть мусор. Сетевые проверки — на настоящем HTTP-сервере на 127.0.0.1, через ту
 же «открывалку», что в бою (адрес пропускается подменой _allowed).
 """
 import contextlib
@@ -134,8 +133,12 @@ class NetTest(unittest.TestCase):
 
 class AddressTest(unittest.TestCase):
     def test_only_https_to_known_hosts(self):
-        for good in (cal.BLS_URL, cal.ECB_URL, cal.FED_URL, cal.OKX_URL + "x", cal.BYBIT_URL + "x"):
+        for good in (cal.BLS_URL, cal.BEA_URL, cal.CENSUS_URL, cal.ECB_URL, cal.BOJ_URL, cal.FED_URL):
             self.assertTrue(cal._allowed(good), good)
+        # Убранные 29.12.2026 источники (нет разрешения на показ) — больше не адрес.
+        for gone in ("https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates",
+                     "https://www.okx.com/api/v5/support/announcements", "https://api.bybit.com/v5/announcements/index"):
+            self.assertFalse(cal._allowed(gone), gone)
         for bad in ("http://www.bls.gov/x", "https://www.bls.gov.evil.com/x", "https://evil.com/www.bls.gov",
                     "https://user:pw@www.bls.gov/x", "https://www.bls.gov:8443/x", "https://www.bls.gov:abc/x",
                     "ftp://www.bls.gov/x", "file:///etc/passwd", "https://127.0.0.1/", "https://[::1]/", "//www.bls.gov/x",
@@ -143,22 +146,8 @@ class AddressTest(unittest.TestCase):
             self.assertFalse(cal._allowed(bad), bad)
         self.assertIsNone(cal._fetch("https://evil.com/", 10))
 
-    def test_links_only_to_the_exchange(self):
-        for good in ("https://www.okx.com/en-us/help/x", "https://announcements.bybit.com/en/article/x"):
-            self.assertEqual(cal._link(good), good)
-        for bad in ("http://www.okx.com/x", "https://okx.com.evil/x", "javascript:alert(1)", "https://evil.com/okx.com",
-                    "https://u@www.okx.com/x", "https://www.okx.com:81/x", "https://www.okx.com:abc/x",
-                    "https://www.okx.com/\n", "https://[bad", "x" * 401, 5, None, ["https://www.okx.com/"]):
-            self.assertEqual(cal._link(bad), "", bad)
-
 
 class TextTest(unittest.TestCase):
-    def test_titles_are_clean_text(self):
-        self.assertEqual(cal._title("A\x00B\u202e\nC&amp;D   E"), "A B C&D E")
-        self.assertEqual(len(cal._title("x" * 1000)), cal.TITLE_MAX)
-        self.assertEqual(cal._title(5), "")
-        self.assertEqual(cal._title(None), "")
-
     def test_log_is_one_clean_line(self):
         err = io.StringIO()
         with mock.patch("sys.stderr", err):
@@ -181,23 +170,12 @@ class TextTest(unittest.TestCase):
         self.assertIsNone(cal._json(None))
         self.assertEqual(cal._json(b'{"a": 1}'), {"a": 1})
 
-    def test_times_must_be_plausible(self):
-        self.assertEqual(cal._ms("1799000000000"), 1799000000)
-        self.assertEqual(cal._ms(1799000000000), 1799000000)
-        for bad in (True, 1.7e12, "1e12", "-1799000000000", 0, 10**20, "1799000000000x", None):
-            self.assertEqual(cal._ms(bad), 0, bad)
-
     def test_macro_titles_are_never_the_sources_text(self):
         evil = fake.bls_ics([("Consumer Price Index", "20270113T083000"),
                              ("<img src=x onerror=alert(1)>", "20270113T083000")]).decode()
         evs = cal.parse_bls(evil.replace("UID:0@example", "UID:<script>"))
         self.assertEqual([e["title"] for e in evs], [cal.MACRO_NAMES["cpi"]])
-        self.assertTrue(all(set(e) <= {"k", "t", "cc", "m", "title", "imp", "src", "tent", "day"} for e in evs))
-
-    def test_numbers_from_the_server_modules_are_checked(self):
-        for v in (float("nan"), float("inf"), -1, True, "5", None, 1e30):
-            self.assertIsNone(cal._num(v, 1e13), v)
-        self.assertEqual(cal._num(5, 10), 5.0)
+        self.assertTrue(all(set(e) <= {"k", "t", "cc", "m", "title", "imp", "src", "day"} for e in evs))
 
 
 class CopyTest(unittest.TestCase):
@@ -205,11 +183,12 @@ class CopyTest(unittest.TestCase):
         good = {"k": "macro", "t": fake.ts(2027, 1, 13, 13, 30), "cc": "USD", "m": "cpi",
                 "title": cal.MACRO_NAMES["cpi"], "imp": "high", "src": "BLS"}
         self.assertTrue(cal._ev_ok(good))
-        self.assertTrue(cal._ev_ok(dict(good, tent=True, day=True)))
+        self.assertTrue(cal._ev_ok(dict(good, day=True)))
         self.assertTrue(cal._ev_ok({"k": "fomc", "t": good["t"], "imp": "high"}))
         for bad in (dict(good, title="x"), dict(good, m="evil"), dict(good, t=True), dict(good, t=10),
                     dict(good, cc="RUB"), dict(good, imp="low"), dict(good, src="X"), dict(good, x=1),
-                    dict(good, tent=False), dict(good, k="list"), {"k": "fomc", "t": good["t"], "imp": "high", "x": 1},
+                    dict(good, tent=True), dict(good, day=False), dict(good, k="list"), dict(good, cc="GBP", src="BOE"),
+                    dict(good, src="BOE"), dict(good, cc="GBP"), {"k": "fomc", "t": good["t"], "imp": "high", "x": 1},
                     "x", None, []):
             self.assertFalse(cal._ev_ok(bad), bad)
 

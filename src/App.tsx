@@ -329,7 +329,8 @@ export default function App() {
                       onClick={() => { haptic("select"); openFromMenu(m.name); }}>
                 <span aria-hidden="true">{m.glyph}</span>
                 {bare(t(lang, m.key))}
-                {locked ? <em className="drawer-lock" aria-hidden="true">🔒</em> : null}
+                {locked && !(LOCK_OPEN_SCREENS as readonly string[]).includes(m.name)
+                  ? <em className="drawer-lock" aria-hidden="true">🔒</em> : null}
               </button>
             ))}
             {/* Только владельцу (поле owner сервер кладёт лишь ему; данные

@@ -2,8 +2,10 @@
 
 Если кто-то — человек или ИИ-агент — впишет в модуль опасное (eval,
 процессы, новый адрес в сети, вставку HTML) или вернёт источник, который
-владелец убрал (ForexFactory, Nasdaq, Binance; решение 29.12.2026: их
-условия запрещают показ), или обход блокировки по стране, тест упадёт.
+владелец убрал (ForexFactory, Nasdaq, Binance, листинги OKX и Bybit, Банк
+Англии, экспирации опционов, разлоки; решение 29.12.2026: разрешения на их
+показ нет), спрячет календарь за Премиум или обход блокировки по стране,
+тест упадёт.
 Сервер проверяется по дереву разбора Python (AST), а не поиском текста.
 """
 import ast
@@ -20,7 +22,7 @@ sys.path.insert(0, ROOT)
 import wt_calendar as cal  # noqa: E402 — модуль лежит в корне репозитория
 
 SERVER = os.path.join(ROOT, "wt_calendar.py")
-IMPORTS = {"__future__", "calendar", "collections.abc", "contextlib", "html", "http.client", "json", "math", "os",
+IMPORTS = {"__future__", "calendar", "collections.abc", "contextlib", "html", "http.client", "json", "os",
            "re", "ssl", "sys", "threading", "time", "urllib.error", "urllib.parse", "urllib.request", "dataclasses",
            "datetime", "typing", "zoneinfo"}
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", "globals", "locals", "vars",
@@ -29,7 +31,8 @@ BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", 
 FILE_FUNCS = {"_load", "_save"}
 OS_CALLS = {"path.join", "replace", "remove", "getpid"}
 # Убранные источники, их адреса и обход блокировок — ни в коде, ни в приложении.
-BANNED_SOURCES = re.compile(r"(?i)binance|forexfactory|faireconomy|nasdaq|coinbase|kraken|coingecko|/xr/|relay|ретранслят")
+BANNED_SOURCES = re.compile(r"(?i)binance|forexfactory|faireconomy|nasdaq|coinbase|kraken|coingecko|/xr/|relay|ретранслят"
+                            r"|bankofengland|okx|bybit|deribit|tokenomist|defillama|cryptorank|tokenomics")
 CLIENT = ["src/lib/calendar.ts", "src/screens/CalendarScreen.tsx"]
 CLIENT_BANNED = [r"innerHTML", r"outerHTML", r"dangerouslySetInnerHTML", r"insertAdjacentHTML", r"document\.write",
                  r"\beval\s*\(", r"new\s+Function\b", r"\bfetch\s*\(", r"XMLHttpRequest", r"WebSocket", r"\bimport\s*\(",
@@ -118,13 +121,25 @@ class ServerPolicyTest(unittest.TestCase):
         self.assertFalse([n for n in ast.walk(tree) if isinstance(n, ast.JoinedStr)
                           and any("://" in str(getattr(v, "value", "")) for v in n.values)], "адрес с подстановкой")
         self.assertEqual(sorted(urls), sorted([cal.FED_URL, cal.BLS_URL, cal.BEA_URL, cal.CENSUS_URL, cal.ECB_URL,
-                                               cal.BOE_URL, cal.BOJ_URL, cal.OKX_URL, cal.BYBIT_URL]))
+                                               cal.BOJ_URL]))
         for u in urls:
             self.assertTrue(cal._allowed(u + "x"), u)
             self.assertRegex(u, r"^https://[a-z.]+/")
         self.assertEqual(set(cal.HOSTS), {urlhost(u) for u in urls})
-        # Ссылки объявлений — только на сами биржи.
-        self.assertEqual(set(cal.LINK_HOSTS), {"www.okx.com", "okx.com", "announcements.bybit.com", "www.bybit.com", "bybit.com"})
+        self.assertEqual(set(cal.HOSTS), {"www.federalreserve.gov", "www.bls.gov", "apps.bea.gov", "www.census.gov",
+                                          "www.ecb.europa.eu", "www.boj.or.jp"})
+
+    def test_only_permitted_kinds_and_no_outside_modules(self):
+        # Ни опционов, ни разлоков от сервера, ни ссылок наружу: модуль сам
+        # строит только макро ведомств, решения ФРС и экспирации CME.
+        for gone in ("set_options", "set_unlocks", "LINK_HOSTS", "parse_boe", "parse_okx", "parse_bybit", "_listings",
+                     "_options", "_unlocks", "BOE_URL", "OKX_URL", "BYBIT_URL"):
+            self.assertFalse(hasattr(cal, gone), gone)
+        self.assertEqual(set(cal.SRC), {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ"})
+        kinds = {v.value for d in ast.walk(server_tree()) if isinstance(d, ast.Dict)
+                 for k, v in zip(d.keys, d.values, strict=True)
+                 if isinstance(k, ast.Constant) and k.value == "k" and isinstance(v, ast.Constant)}
+        self.assertEqual(kinds, {"macro", "fomc", "cme"})
 
     def test_no_removed_sources_or_relays_in_code(self):
         # Имена убранных источников — только в пояснениях (почему их нет), не в коде.
@@ -139,11 +154,26 @@ class ServerPolicyTest(unittest.TestCase):
     def test_whale_api_does_not_bring_them_back(self):
         api = read("whale_api.py")
         for gone in ("nfs.faireconomy.media", "api.nasdaq.com/api/calendar", "bapi/composite/v1/public/cms",
-                     "/xr/binance-www/", "cal_ev2 VALUES", "def _cal_earnings("):
+                     "/xr/binance-www/", "cal_ev2 VALUES", "def _cal_earnings(", "def _cal_options(",
+                     "wt_calendar.set_options", "wt_calendar.set_unlocks"):
             self.assertNotIn(gone, api)
         self.assertNotIn("location /xr/binance-www/", read("nginx.conf"))
         self.assertIn('self._json(200, calendar_data())', api)
         self.assertIn("calendar_data = wt_calendar.data", api)
+
+    def test_calendar_is_free(self):
+        # Решение владельца 29.12.2026: Премиум на календарь не распространяется —
+        # ни на сервере, ни в приложении (экран открыт, в меню без замка).
+        api = read("whale_api.py")
+        paid = api[api.index("PAID_PATHS = frozenset("):][:900]
+        paid = paid[:paid.index(") for p in")]
+        self.assertIn('"options"', paid)
+        self.assertNotIn('"calendar"', paid)
+        upsell = read("src/lib/upsell.ts")
+        line = next(x for x in upsell.splitlines() if x.startswith("export const LOCK_OPEN_SCREENS"))
+        self.assertIn('"calendar"', line)
+        app = read("src/App.tsx")
+        self.assertIn("{locked && !(LOCK_OPEN_SCREENS as readonly string[]).includes(m.name)", app)
 
     def test_endpoint_takes_nothing_from_outside(self):
         params = inspect.signature(cal.data).parameters
@@ -210,13 +240,12 @@ class ClientPolicyTest(unittest.TestCase):
         self.assertTrue(all(re.match(r"\s*import type\b", i) for i in imports), imports)
         self.assertIsNone(re.search(r"\brequire\s*\(", code))
 
-    def test_outside_links_only_to_checked_announcements(self):
-        code = strip_comments(read("src/screens/CalendarScreen.tsx"))
-        self.assertEqual(re.findall(r"https?://[^\"'`\s]+", code), [])
-        self.assertEqual(code.count("openExternal("), 1)
-        self.assertIn('else if (e.k === "list" && e.url) openExternal(e.url);', code)
-        lib = strip_comments(read("src/lib/calendar.ts"))
-        self.assertIn('if (!linkOk(r["url"])) return null;', lib)
+    def test_no_outside_links(self):
+        for path in CLIENT:
+            code = strip_comments(read(path))
+            self.assertEqual(re.findall(r"https?://[^\"'`\s]+", code), [], path)
+            self.assertNotIn("openExternal", code, path)
+            self.assertNotIn("CoinIcon", code, path)
 
     def test_device_copy_is_checked(self):
         api = read("src/lib/api.ts")

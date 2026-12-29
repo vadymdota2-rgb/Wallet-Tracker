@@ -17,7 +17,7 @@ description: Проверка Wallet-Tracker на боевом сервере �
 | Страх и жадность (разметка цен, копия ответа, закрытия по дням, тесты модуля) | `docs/check-fng-server.md` (здесь) |
 | Доминация и альтсезон (пересчёт индекса по копии свечей, доли CoinMarketCap и длина их истории, тесты) | `docs/check-dom-server.md` (здесь) |
 | Институциональные потоки (ETF): копии ответа и отчётов SEC, сверка с набором TFTC, подпись SoSoValue, тесты | `docs/check-etf-server.md` (здесь) |
-| Календарь событий: расписания ведомств на диске, источники сейчас, листинги OKX и Bybit, тесты | `docs/check-calendar-server.md` (здесь) |
+| Календарь событий (бесплатный): расписания ведомств на диске, источники сейчас, ответ без подписи, тесты | `docs/check-calendar-server.md` (здесь) |
 | Автоторговля (служба, вкладка, ключи, Bitget) | `docs/check-autotrade-server.md` в WhaleScanner и его навык `server-check` |
 | Сканер биткоина (потоки и крупные ордера BTC) | `docs/check-btc-server.md` в WhaleScanner |
 | Выкат, служба API, nginx | раздел ниже |

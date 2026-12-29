@@ -115,13 +115,16 @@ DEALS_MAX = 50
 # «Бонусы», «Токен проекта» и приглашения: через них Премиум и получают.
 # Открыт и халвинг: отсчёт стоит внизу меню у всех, а без Премиума там было
 # пусто (сервер отвечал 403). Это общедоступные данные блокчейна.
+# Открыт и календарь событий (решение владельца 29.12.2026): в нём только
+# открытые расписания ведомств и правила CME — Премиум на него не
+# распространяется.
 PAID_PATHS = frozenset(
     p for name in (
     "flow", "fund", "rot", "ls", "deals", "token",
     "wallet", "fng", "btc/flow", "btc/big", "btc/rank", "bsc/exflow",
     # mcap — доминация CoinMarketCap: тоже только подписчикам (их данные — внутри
     # продукта, не открытой выдачей для сборщиков).
-    "btc/wallet", "dom", "mcap", "etf", "liqcoins", "liqmap", "options", "liqs", "oihist", "calendar", "digest",
+    "btc/wallet", "dom", "mcap", "etf", "liqcoins", "liqmap", "options", "liqs", "oihist", "digest",
     "digest/translate", "digest/comments", "unlocks", "symbols", "big", "chart/liqs", "chart/whales", "markets",
     "markets/candles", "screener",
     ) for p in ("/" + name, "/api/" + name)
@@ -14205,25 +14208,10 @@ def options_data(sym: str) -> dict:
 
 
 # --- Календарь событий (wt_calendar.py) ---------------------------------
-# Модуль сам ходит к расписаниям ведомств и лентам объявлений OKX и Bybit;
-# экспирации опционов и разлоки отдаёт ему сервер. ForexFactory, Nasdaq,
-# отчёты компаний и Binance убраны (решение владельца 29.12.2026: их
-# условия запрещают показ; README «Календарь»).
-def _cal_options(sym: str):
-    """Ответ опционов монеты для календаря. Сразу после запуска опционы ещё
-    не прогреты — ждём их сборку: иначе первый календарь (он живёт пять
-    минут) вышел бы без экспираций."""
-    with _small_lock:
-        hit = _OPT.get(sym)
-    if not hit:
-        cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)
-        with _small_lock:
-            hit = _OPT.get(sym)
-    return hit[1] if isinstance(hit, tuple) else None
-
-
-wt_calendar.set_options(_cal_options)
-wt_calendar.set_unlocks(lambda: unlocks())
+# Модуль сам ходит к расписаниям ведомств. Бесплатный (решение владельца
+# 29.12.2026) и только с тем, что разрешено показывать: ForexFactory, Nasdaq,
+# отчёты компаний, Binance, листинги OKX и Bybit, Банк Англии, экспирации
+# опционов и разлоки убраны (README «Календарь событий»).
 calendar_data = wt_calendar.data
 
 
