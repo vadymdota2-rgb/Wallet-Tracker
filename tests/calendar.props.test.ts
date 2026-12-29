@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ITEMS_MAX, MACRO_KEY, SRC_NAME, allDay, countdownParts, groupDays, inKind, isPast, pickHero, validCal, validEv,
+  COUNTRIES, ITEMS_MAX, MACRO_KEY, SRC_NAME, allDay, countdownParts, groupDays, inKind, isPast, pickHero, validCal, validEv,
   type CalKind,
 } from "../src/lib/calendar.ts";
 import type { CalEv } from "../src/lib/types.ts";
@@ -60,7 +60,7 @@ test("validCal не падает и отдаёт только годные со�
     for (const e of got.items) {
       assert.ok(Number.isInteger(e.t), `случай ${n}`);
       assert.ok(["high", "mid", "low"].includes(e.imp), `случай ${n}`);
-      assert.ok(["macro", "fomc", "cme"].includes(e.k), `случай ${n}`);
+      assert.ok(["macro", "fomc"].includes(e.k), `случай ${n}`);
       if (e.k === "macro") assert.ok(Object.hasOwn(MACRO_KEY, e.m ?? "") && Object.hasOwn(SRC_NAME, e.src ?? ""), `случай ${n}`);
       // Проверка повторяется сама: годное событие остаётся тем же.
       assert.deepEqual(validEv(e), e, `случай ${n}`);
@@ -76,7 +76,8 @@ test("фильтры делят ленту без потерь, прошедше
   for (let n = 0; n < 300; n++) {
     const now = NOW + Math.floor((r() - 0.5) * 60 * 86400);
     const items = all.filter(() => r() < 0.8);
-    const parts: CalKind[] = ["macro", "opt"];
+    // Страны делят ленту без потерь: у каждого события ровно одна страна.
+    const parts: CalKind[] = [...COUNTRIES];
     const counted = parts.reduce((s, k) => s + items.filter((e) => inKind(e, k)).length, 0);
     assert.equal(counted, items.length, `случай ${n}`);
     const past = items.filter((e) => isPast(e, now));

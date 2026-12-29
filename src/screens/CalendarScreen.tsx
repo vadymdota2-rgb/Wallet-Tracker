@@ -1,10 +1,10 @@
 /**
- * Календарь событий, которые двигают рынок: данные и решения центробанков
- * по расписаниям самих ведомств (ФРС, BLS, BEA, Census, Минтруд США, ЕЦБ,
- * Банк Японии) и экспирации фьючерсов CME на биткоин (по правилам биржи).
- * Бесплатный — Премиум на него не распространяется (решение владельца
- * 29.12.2026); листинги бирж, Банк Англии, экспирации опционов и разлоки
- * убраны: разрешения на их показ нет.
+ * Календарь макро-событий, которые двигают рынок: данные и решения
+ * центробанков по расписаниям самих ведомств (ФРС, BLS, BEA, Census, Минтруд
+ * США, ЕЦБ, Банк Японии, Банк Канады, Резервный банк Австралии, Швейцарский
+ * национальный банк). Бесплатный — Премиум на него не распространяется
+ * (решения владельца 29.12.2026); только макро: листинги бирж, экспирации и
+ * разлоки убраны, Банк Англии — до его разрешения. Фильтр — по странам.
  *
  * Сверху — ближайшее важное событие с обратным отсчётом. Ниже — лента по
  * дням: время по часам телефона, вид события цветной меткой и словом,
@@ -21,7 +21,8 @@ import { haptic } from "../lib/telegram";
 import { fetchCalendar, peekCalendar } from "../lib/api";
 import { useNow } from "../lib/tick";
 import {
-  SRC_NAME, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey, pickHero, type CalKind,
+  SRC_NAME, allDay, countdownParts, countriesIn, dayKey, explainKey, groupDays, inKind, isPast, macroKey, pickHero,
+  type CalKind,
 } from "../lib/calendar";
 import { Card, Empty, Skeleton } from "../components/ui";
 import type { CalEv, CalReply } from "../lib/types";
@@ -33,7 +34,9 @@ type Lang = Parameters<typeof t>[0];
 const explain = (lang: Lang, e: CalEv): string => t(lang, explainKey(e));
 
 /** Валюта данных → страна словами: флаг один не все узнают. */
-const COUNTRY: Record<string, DictKey> = { USD: "cal_cc_usd", EUR: "cal_cc_eur", JPY: "cal_cc_jpy" };
+const COUNTRY: Record<string, DictKey> = {
+  USD: "cal_cc_usd", EUR: "cal_cc_eur", JPY: "cal_cc_jpy", CAD: "cal_cc_cad", AUD: "cal_cc_aud", CHF: "cal_cc_chf",
+};
 
 /** Валюта страны данных → флаг: страну видно сразу, без подписи. */
 export const FLAG: Record<string, string> = {
@@ -109,9 +112,6 @@ export function calTitle(lang: Lang, e: CalEv): string {
   return key ? t(lang, key) : e.title ?? "";
 }
 
-/** Цветная метка вида события: макро (с решениями ФРС) или экспирация CME. */
-const mark = (e: CalEv) => (e.k === "cme" ? "opt" : "macro");
-
 function Row({ lang, e, past, nowSec, today }: {
   lang: Lang; e: CalEv; past: boolean; nowSec: number; today: number;
 }) {
@@ -123,7 +123,7 @@ function Row({ lang, e, past, nowSec, today }: {
     <>
       {/* Решение Банка Японии без объявленного часа назначено на день — время не пишем. */}
       <span className="cal-time">{allDay(e) ? "" : hm(e.t)}</span>
-      <span className={`cal-k ${mark(e)}`} aria-hidden="true" />
+      <span className="cal-k macro" aria-hidden="true" />
       <span className="cal-m">
         <span className="cal-t">
           {e.k === "macro" && e.cc ? <span className="cal-flag" aria-label={e.cc}>{FLAG[e.cc] ?? e.cc}</span> : null}
@@ -134,7 +134,7 @@ function Row({ lang, e, past, nowSec, today }: {
           </span>
         </span>
         {/* Страна словами; кто публикует — в раскрытом объяснении. */}
-        <small>{e.k === "macro" ? country : t(lang, e.k === "cme" ? "cal_cme_sub" : "cal_fomc_sub")}</small>
+        <small>{e.k === "macro" ? country : t(lang, "cal_fomc_sub")}</small>
         {cd ? <span className={cd.soon ? "cal-cd soon" : "cal-cd"}>{cd.text}</span> : null}
       </span>
       <span className={open ? "cal-go on" : "cal-go"} aria-hidden="true">⌄</span>
@@ -198,7 +198,10 @@ export function CalendarScreen() {
   const hero = pickHero(next, nowSec);
   const groups = groupDays([...(showPast ? past : []), ...next]);
 
-  const kinds: [CalKind, DictKey][] = [["all", "cal_f_all"], ["macro", "cal_f_macro"], ["opt", "cal_f_opt"]];
+  /* Фильтр — все и страны, что есть в ленте (флаг и название словами). */
+  const countries = useMemo(() => countriesIn(reply?.items ?? []), [reply]);
+  const kinds: [CalKind, string][] = [["all", t(lang, "cal_f_all")],
+    ...countries.map((c): [CalKind, string] => [c, `${FLAG[c] ?? ""} ${t(lang, COUNTRY[c]!)}`])];
 
   return (
     <Frame title={t(lang, "cal_title")}>
@@ -206,10 +209,10 @@ export function CalendarScreen() {
       <p className="cal-tz">🕐 {t(lang, "cal_tz", { z: zoneLabel() })}</p>
       <p className="cal-tz">👆 {t(lang, "cal_tap_hint")}</p>
       <div className="op-exps" role="tablist">
-        {kinds.map(([k, key]) => (
+        {kinds.map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "chip on" : "chip"}
             onClick={() => { if (kind !== k) { haptic("select"); setKind(k); } }}>
-            {t(lang, key)}
+            {label}
           </button>
         ))}
         <button type="button" aria-pressed={onlyHigh} className={onlyHigh ? "chip on" : "chip"}
@@ -250,8 +253,6 @@ export function CalendarScreen() {
           )) : <Empty text={t(lang, "cal_none")} />}
 
           <div className="op-legend cal-legend">
-            <span><i className="cal-k macro" />{t(lang, "cal_f_macro")}</span>
-            <span><i className="cal-k opt" />{t(lang, "cal_f_opt")}</span>
             <span><span className="cal-imp high" aria-hidden="true"><i /><i /><i /></span>{t(lang, "cal_imp_high")}</span>
           </div>
           <p className="lq-src">{t(lang, "cal_src")}</p>

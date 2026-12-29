@@ -113,6 +113,15 @@
   },
   {
    "k": "macro",
+   "t": 1801061100,
+   "cc": "CAD",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "mid",
+   "src": "BOC"
+  },
+  {
+   "k": "macro",
    "t": 1801062000,
    "cc": "USD",
    "m": "durable",
@@ -153,11 +162,6 @@
    "src": "BEA"
   },
   {
-   "k": "cme",
-   "t": 1801238400,
-   "imp": "mid"
-  },
-  {
    "k": "macro",
    "t": 1801746900,
    "cc": "EUR",
@@ -192,6 +196,24 @@
    "title": "Employment Situation",
    "imp": "high",
    "src": "BLS"
+  },
+  {
+   "k": "macro",
+   "t": 1802143800,
+   "cc": "AUD",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "mid",
+   "src": "RBA"
+  },
+  {
+   "k": "macro",
+   "t": 1802334600,
+   "cc": "CHF",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "mid",
+   "src": "SNB"
   },
   {
    "k": "macro",

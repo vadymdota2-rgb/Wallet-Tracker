@@ -10,9 +10,13 @@
 import type { DictKey } from "../i18n/types";
 import type { CalEv, CalReply } from "./types";
 
-/** Фильтр экрана: всё, макро (с решениями ФРС), экспирации (CME). Листинги,
- *  опционы и разлоки убраны 29.12.2026 — на их показ нет разрешения. */
-export type CalKind = "all" | "macro" | "opt";
+/** Страны календаря — по валюте данных, в этом порядке и в фильтре:
+ *  США, еврозона, Япония, Канада, Австралия, Швейцария. */
+export const COUNTRIES = ["USD", "EUR", "JPY", "CAD", "AUD", "CHF"] as const;
+export type Country = (typeof COUNTRIES)[number];
+/** Фильтр экрана: всё или одна страна. В календаре только макро (решение
+ *  владельца 29.12.2026): экспирации, листинги, опционы и разлоки убраны. */
+export type CalKind = "all" | Country;
 export type CalImp = CalEv["imp"];
 
 /** Сколько событий принимаем (с запасом: обычно около сотни). */
@@ -35,7 +39,7 @@ export const MACRO_KEY: Readonly<Record<string, DictKey>> = {
 /** Кто публикует событие — так и называем (имена собственные). */
 export const SRC_NAME: Readonly<Record<string, string>> = {
   FED: "Federal Reserve", BLS: "BLS", BEA: "BEA", CENSUS: "Census Bureau", DOL: "US DOL",
-  ECB: "ECB", BOJ: "Bank of Japan",
+  ECB: "ECB", BOJ: "Bank of Japan", BOC: "Bank of Canada", RBA: "Reserve Bank of Australia", SNB: "Swiss National Bank",
 };
 
 /**
@@ -84,7 +88,7 @@ export function explainKey(e: CalEv): DictKey {
     const key = macroKey(e);
     return (key && TOPIC[key]) || "cal_x_other";
   }
-  return e.k === "fomc" ? "cal_x_fomc" : e.k === "cme" ? "cal_x_cme" : "cal_x_other";
+  return e.k === "fomc" ? "cal_x_fomc" : "cal_x_other";
 }
 
 /** Событие дня, а не часа: разлок, решение Банка Японии (час не назначен),
@@ -103,11 +107,17 @@ export function dayKey(ts: number): number {
  *  когда кончился его день. */
 export const isPast = (e: CalEv, nowSec: number): boolean => (allDay(e) ? e.t + 86400 : e.t + 3600) < nowSec;
 
-/** Подходит ли событие под фильтр: макро — с решениями ФРС, экспирации — CME. */
-export function inKind(e: CalEv, kind: CalKind): boolean {
-  if (kind === "all") return true;
-  if (kind === "macro") return e.k === "macro" || e.k === "fomc";
-  return e.k === "cme";
+/** Страна события: решение ФРС — США, остальное — по валюте данных. */
+export const ccOf = (e: Pick<CalEv, "k" | "cc">): string | undefined => (e.k === "fomc" ? "USD" : e.cc);
+
+/** Подходит ли событие под фильтр: всё или страна события. */
+export const inKind = (e: CalEv, kind: CalKind): boolean => kind === "all" || ccOf(e) === kind;
+
+/** Страны, что есть в ленте, — в постоянном порядке COUNTRIES (фильтр
+ *  показывает только их: пустой страны в фильтре нет). */
+export function countriesIn(list: readonly CalEv[]): Country[] {
+  const seen = new Set(list.map(ccOf));
+  return COUNTRIES.filter((c) => seen.has(c));
 }
 
 /** Ближайшее важное — назначенное на час и ещё не наступившее: у события дня
@@ -146,9 +156,9 @@ const isInt = (v: unknown, lo: number, hi: number): v is number =>
 // eslint-disable-next-line no-control-regex
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= TEXT_MAX && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
 const IMP: readonly string[] = ["high", "mid", "low"];
-/** Страны данных: США, еврозона, Япония (Банк Англии убран 29.12.2026 — его
- *  материалы без разрешения показывать нельзя). */
-const CC: readonly string[] = ["USD", "EUR", "JPY"];
+/** Страны данных — COUNTRIES (Банка Англии нет: его материалы без
+ *  разрешения показывать нельзя, решение владельца 29.12.2026). */
+const CC: readonly string[] = COUNTRIES;
 
 /** Одно событие ленты: того вида — копия только известных полей, иначе null. */
 export function validEv(r: unknown): CalEv | null {
@@ -168,8 +178,6 @@ export function validEv(r: unknown): CalEv | null {
     }
     case "fomc":
       return { k: "fomc", t, imp };
-    case "cme":
-      return { k: "cme", t, imp };
     default:
       return null;
   }

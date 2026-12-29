@@ -60,6 +60,37 @@ def boj_html(years):
     return f"<html><body>{body}</body></html>".encode()
 
 
+def boc_html(rows):
+    """rows: [("Month D, YYYY", заголовок, "HH:MM")] — ближайшие события банка."""
+    body = "".join(
+        f"<article class=\"media\" id='post-{i}'><div class=\"media-body\">"
+        f"<span class='media-date pull-right'>{d}</span>\n<h3 class=\"media-heading\">\n"
+        f'<a href="https://example.invalid/{i}">{title}</a>\n</h3>'
+        f"<div class='media-excerpt'><p>{tm} (ET)<br />\nText.</p></div></div></article>"
+        for i, (d, title, tm) in enumerate(rows))
+    return f"<html><body>{body}</body></html>".encode()
+
+
+def rba_html(years):
+    """years: [(год, [(месяц строки, ячейка Monetary Policy Board)])]."""
+    body = ""
+    for y, rows in years:
+        trs = "".join(f'<tr><th scope="row">{mon}</th><td>{cell}</td><td></td></tr>' for mon, cell in rows)
+        body += (f'<table class="table-linear"><caption class="no-wrap">\nBoard meeting schedule {y}\n</caption>'
+                 f"<tbody><tr><th colspan=\"3\">January</th></tr>{trs}</tbody></table>")
+    return f"<html><body>{body}</body></html>".encode()
+
+
+def snb_html(rows):
+    """rows: [("dd.mm.yyyy", "HH:MM", заголовок)]."""
+    body = "".join(
+        f'<li class="col-12 link-list-item"><a href="/x.ics"><div class="publication-meta">'
+        f'<span class="publication-date h-typo-small">{d}</span>\n<span class="publication-type h-typo-small-bold">{tm}</span>'
+        f'</div><div class="publication-title"><h3 class="h-typo-t5">{title}</h3></div></a></li>'
+        for d, tm, title in rows)
+    return f"<html><body><ul>{body}</ul></body></html>".encode()
+
+
 def fed_html(years):
     """years: [(год, [(месяц, "26-27"), ...])]."""
     body = ""
@@ -104,12 +135,24 @@ ECB = ecb_html([
     ("18/03/2027", "Governing Council of the ECB: monetary policy meeting in Frankfurt (Day 2), followed by press conference"),
 ])
 BOJ = boj_html([(2027, ["Jan. 21 (Thurs.), 22 (Fri.)", "Mar. 17 (Wed.), 18 (Thurs.)", "Apr. 30 (Thurs.), May 1 (Fri.)"])])
+BOC = boc_html([("January 21, 2027", "Release: Business Outlook Survey", "10:30"),           # не решение
+                 ("January 27, 2027", "Interest Rate Announcement and Monetary Policy Report", "09:45"),
+                 ("March 3, 2027", "Interest Rate Announcement", "09:45"),
+                 ("April 28, 2027", "Interest Rate Announcement and Monetary Policy Report", "09:45")])
+RBA = rba_html([(2027, [("February", "8&ndash;9 February"), ("March", "22&ndash;23 March"),
+                        ("April/May", "30 April&ndash;1 May"), ("June", "")]),
+                (2028, [("February", "7&ndash;8 February"), ("March", "27&ndash;28 March")])])
+SNB = snb_html([("07.01.2027", "09:30", "Summary of monetary policy discussion"),                # не решение
+                ("11.02.2027", "09:30", "Monetary policy assessment of 11 February 2027 (press release)"),
+                ("11.02.2027", "10:00", "Monetary policy assessment of 11 February 2027 (introductory remarks, news conference)"),
+                ("18.03.2027", "09:30", "Monetary policy assessment of 18 March 2027 (press release)")])
 FED = fed_html([(2026, [("December", "8-9*")]),
                 (2027, [("January", "26-27"), ("February", "3 (notation vote)"), ("March", "16-17*"),
                         ("April/May", "30-1"), ("June", "8-9*")])])
 PAGES = {
     "www.bls.gov": BLS, "apps.bea.gov": BEA, "www.census.gov": CENSUS, "www.ecb.europa.eu": ECB,
     "www.boj.or.jp": BOJ, "www.federalreserve.gov": FED,
+    "www.bankofcanada.ca": BOC, "www.rba.gov.au": RBA, "www.snb.ch": SNB,
 }
 
 

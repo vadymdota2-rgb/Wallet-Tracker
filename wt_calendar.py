@@ -1,18 +1,18 @@
 """Календарь событий, которые двигают рынок, — отдельный модуль API (/api/calendar).
 
 Календарь бесплатный (решение владельца 29.12.2026: Премиум на него не
-распространяется), и в нём только то, что разрешено показывать без
-договорённостей:
+распространяется), в нём только макро (данные и решения центробанков —
+экспирации, листинги, разлоки убраны) и только то, что разрешено
+показывать без договорённостей:
   macro — расписания самих ведомств: США — BLS (занятость, инфляция CPI и
           PPI, вакансии JOLTS), BEA (ВВП, расходы и инфляция PCE, торговый
           баланс), Census (розничные продажи, заказы товаров длительного
           пользования, жильё), заявки на пособие (Минтруд США, по его
           правилу: четверг 8:30 по Нью-Йорку, в праздник — среда) и протоколы
           ФРС (по её правилу: через три недели после решения, 14:00);
-          решения ЕЦБ и Банка Японии — с их сайтов;
-  fomc  — решения ФРС с её сайта (запасной список — CAL_FOMC);
-  cme   — экспирация фьючерсов CME на BTC: последняя пятница месяца, по
-          правилам контракта (данных CME не берём — считаем сами).
+          решения ЕЦБ, Банка Японии, Банка Канады, Резервного банка
+          Австралии и Швейцарского национального банка — с их сайтов;
+  fomc  — решения ФРС с её сайта (запасной список — CAL_FOMC).
 Прошедшая неделя тоже в ответе — приложение показывает её по кнопке.
 
 Права (проверено 29.12.2026, README «Календарь событий»):
@@ -22,12 +22,18 @@
     на ЕЦБ как источник;
   - Банк Японии: копировать можно с указанием источника, кроме копирования
     в коммерческих целях — календарь бесплатный, источник назван;
+  - Банк Канады: воспроизводить можно без особого разрешения, точно, с
+    указанием источника и без намёка на одобрение банка;
+  - Резервный банк Австралии: материалы сайта — CC BY 4.0 (с указанием РБА);
+  - Швейцарский национальный банк: использовать можно в некоммерческих
+    целях со ссылкой на источник — календарь бесплатный, источник назван;
   - убрано всё, на что разрешения нет: ForexFactory и Nasdaq (с ними —
     прогнозы аналитиков и отчёты компаний), Binance, листинги OKX и Bybit
     (их условия запрещают показ без письменного согласия), Банк Англии
     (повторное использование — только с их разрешения; запрос подан),
     экспирации опционов (данные Deribit и OKX — ждём их ответа) и разлоки
-    (часть расписаний собрана по платным агрегаторам).
+    (часть расписаний собрана по платным агрегаторам). Экспирации CME (их
+    дату модуль считал сам по правилам биржи) убраны: это не макро.
 
 Сеть — как у wt_fng: только https и только к HOSTS, без перенаправлений и
 прокси из окружения, TLS не ниже 1.2, ответ ограничен по размеру и по
@@ -87,9 +93,11 @@ PAGE_MAX = 2 << 20
 T_MIN, T_MAX = 1_600_000_000, 2_200_000_000
 
 NY = ZoneInfo("America/New_York")
-LONDON = ZoneInfo("Europe/London")
 FRANKFURT = ZoneInfo("Europe/Berlin")
 TOKYO = ZoneInfo("Asia/Tokyo")
+TORONTO = ZoneInfo("America/Toronto")
+SYDNEY = ZoneInfo("Australia/Sydney")
+ZURICH = ZoneInfo("Europe/Zurich")
 
 FED_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
 BLS_URL = "https://www.bls.gov/schedule/news_release/bls.ics"
@@ -97,9 +105,12 @@ BEA_URL = "https://apps.bea.gov/API/signup/release_dates.json"
 CENSUS_URL = "https://www.census.gov/economic-indicators/calendar-listview.html"
 ECB_URL = "https://www.ecb.europa.eu/press/calendars/mgcgc/html/index.en.html"
 BOJ_URL = "https://www.boj.or.jp/en/mopo/mpmsche_minu/index.htm"
+BOC_URL = "https://www.bankofcanada.ca/press/upcoming-events/"
+RBA_URL = "https://www.rba.gov.au/schedules-events/board-meeting-schedules.html"
+SNB_URL = "https://www.snb.ch/en/services-events/digital-services/event-schedule"
 
 HOSTS = frozenset({"www.federalreserve.gov", "www.bls.gov", "apps.bea.gov", "www.census.gov",
-                   "www.ecb.europa.eu", "www.boj.or.jp"})
+                   "www.ecb.europa.eu", "www.boj.or.jp", "www.bankofcanada.ca", "www.rba.gov.au", "www.snb.ch"})
 SCHEMES = frozenset({"https"})
 # BLS отвечает 403 запросу без контакта в User-Agent. Контакт — из окружения
 # службы (тот же WT_SEC_UA, что у запросов к SEC); нет его — расписания BLS
@@ -137,7 +148,9 @@ CENSUS_PICK = (("Advance Monthly Sales for Retail and Food Services", "retail", 
                ("New Residential Construction", "housing", "mid"),
                ("New Residential Sales", "housing", "mid"))
 # Кто публикует: источник события в ответе (приложение называет его).
-SRC = ("FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ")
+SRC = ("FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ", "BOC", "RBA", "SNB")
+# Страна данных — по валюте: США, еврозона, Япония, Канада, Австралия, Швейцария.
+CCS = ("USD", "EUR", "JPY", "CAD", "AUD", "CHF")
 MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun",
                                       "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
 
@@ -402,6 +415,52 @@ def parse_boj(page: str) -> list[Ev]:
     return out
 
 
+def parse_boc(page: str) -> list[Ev]:
+    """Решения Банка Канады: «Interest Rate Announcement» среди ближайших
+    событий банка — день и час (по Торонто) с той же страницы."""
+    out = []
+    for art in page.split("<article")[1:]:
+        d = re.search(r"media-date[^>]*>\s*([A-Z][a-z]+) (\d{1,2}), (\d{4})\s*<", art)
+        h = re.search(r"media-heading.*?<a[^>]*>([^<]*)</a>", art, re.S)
+        tm = re.search(r"<p>\s*(\d{2}):(\d{2}) \(ET\)", art)
+        if not (d and h and tm and h.group(1).strip().startswith("Interest Rate Announcement")):
+            continue
+        mon = MONTHS.get(d.group(1)[:3].lower())
+        t = _local(int(d.group(3)), mon, int(d.group(2)), int(tm.group(1)), int(tm.group(2)), TORONTO) if mon else None
+        if t is not None:
+            out.append(_macro(t, "CAD", "rate", "mid", "BOC"))
+    return out
+
+
+def parse_rba(page: str) -> list[Ev]:
+    """Решения Резервного банка Австралии: последний день заседания из
+    таблицы года (столбец Monetary Policy Board); решение — в 14:30 по
+    Сиднею во второй день (так пишет сам РБА)."""
+    out = []
+    for y, table in re.findall(r"Board meeting schedule (\d{4})\s*</caption>(.*?)</table>", page, re.S):
+        for row in re.findall(r'<th scope="row">[^<]*</th>\s*<td>(.*?)</td>', table, re.S):
+            last = re.findall(r"(\d{1,2})\s+([A-Za-z]+)", html.unescape(re.sub(r"<[^>]+>", " ", row)))
+            mon = MONTHS.get(last[-1][1][:3].lower()) if last else None
+            t = _local(int(y), mon, int(last[-1][0]), 14, 30, SYDNEY) if mon else None
+            if t is not None:
+                out.append(_macro(t, "AUD", "rate", "mid", "RBA"))
+    return out
+
+
+def parse_snb(page: str) -> list[Ev]:
+    """Решения Швейцарского национального банка: «Monetary policy assessment
+    … (press release)» в расписании банка — день и час (по Цюриху)."""
+    out = []
+    for item in page.split("<li")[1:]:
+        d = re.search(r"publication-date[^>]*>\s*(\d{2})\.(\d{2})\.(\d{4})\s*<", item)
+        tm = re.search(r"publication-type[^>]*>\s*(\d{2}):(\d{2})\s*<", item)
+        if d and tm and re.search(r"<h3[^>]*>\s*Monetary policy assessment of [^<]*\(press release\)\s*</h3>", item):
+            t = _local(int(d.group(3)), int(d.group(2)), int(d.group(1)), int(tm.group(1)), int(tm.group(2)), ZURICH)
+            if t is not None:
+                out.append(_macro(t, "CHF", "rate", "mid", "SNB"))
+    return out
+
+
 def _holidays(y: int) -> set[tuple[int, int]]:
     """Федеральные праздники США, что могут выпасть на четверг: даты
     (1 января, 19 июня, 4 июля, 11 ноября, 25 декабря) и День благодарения."""
@@ -437,44 +496,6 @@ def minutes(decisions: list[int]) -> list[Ev]:
             for t in decisions]
 
 
-def good_friday(y: int) -> tuple[int, int]:
-    """Страстная пятница года (месяц, день): за два дня до католической Пасхи
-    (вычисление Пасхи — по анонимному григорианскому алгоритму)."""
-    a, b, c = y % 19, y // 100, y % 100
-    d, e = b // 4, b % 4
-    g = (8 * b + 13) // 25
-    h = (19 * a + b - d - g + 15) % 30
-    i, k = c // 4, c % 4
-    l7 = (2 * e + 2 * i - h - k + 32) % 7
-    m = (a + 11 * h + 19 * l7) // 433
-    month = (h + l7 - 7 * m + 90) // 25
-    day = (h + l7 - 7 * m + 33 * month + 19) % 32
-    t = time.gmtime(calendar.timegm((y, month, day, 0, 0, 0)) - 2 * DAY)
-    return t.tm_mon, t.tm_mday
-
-
-def cme(lo: int, hi: int) -> list[Ev]:
-    """Экспирация фьючерсов CME на BTC — последняя пятница месяца, 16:00 по
-    Лондону; пятница — не рабочий день биржи (Рождество, Страстная пятница) —
-    рабочий день перед ней (правила контракта CME: 25.12.2026 — пятница,
-    экспирация 24-го; 26.03.2027 — Страстная пятница, экспирация 25-го)."""
-    out = []
-    y, m = time.gmtime(lo).tm_year, time.gmtime(lo).tm_mon
-    for _ in range(3):
-        nxt = calendar.timegm((y + (m == 12), m % 12 + 1, 1, 0, 0, 0))
-        d = nxt - DAY
-        while time.gmtime(d).tm_wday != 4:
-            d -= DAY
-        g = time.gmtime(d)
-        if (g.tm_mon, g.tm_mday) in ((12, 25), good_friday(g.tm_year)):
-            g = time.gmtime(d - DAY)
-        t = _local(g.tm_year, g.tm_mon, g.tm_mday, 16, 0, LONDON)
-        if t is not None and lo <= t <= hi:
-            out.append({"k": "cme", "t": t, "imp": "mid"})
-        y, m = y + (m == 12), m % 12 + 1
-    return out
-
-
 # Источник → (адрес, предел, разбор). Решения ФРС — отдельно (fomc).
 SOURCES: dict[str, tuple[str, int, Callable[[bytes], list[Ev]]]] = {
     "bls": (BLS_URL, PAGE_MAX, lambda raw: parse_bls(_text(raw))),
@@ -482,10 +503,13 @@ SOURCES: dict[str, tuple[str, int, Callable[[bytes], list[Ev]]]] = {
     "census": (CENSUS_URL, PAGE_MAX, lambda raw: parse_census(_text(raw))),
     "ecb": (ECB_URL, PAGE_MAX, lambda raw: parse_ecb(_text(raw))),
     "boj": (BOJ_URL, PAGE_MAX, lambda raw: parse_boj(_text(raw))),
+    "boc": (BOC_URL, PAGE_MAX, lambda raw: parse_boc(_text(raw))),
+    "rba": (RBA_URL, PAGE_MAX, lambda raw: parse_rba(_text(raw))),
+    "snb": (SNB_URL, PAGE_MAX, lambda raw: parse_snb(_text(raw))),
     "fed": (FED_URL, PAGE_MAX, lambda raw: [{"k": "fomc", "t": t, "imp": "high"} for t in fed_decisions(_text(raw))]),
 }
 # Меньше этого событий — страница не та (переделали сайт), прошлое лучше.
-SOURCE_MIN = {"bls": 4, "bea": 3, "census": 4, "ecb": 2, "boj": 2, "fed": 4}
+SOURCE_MIN = {"bls": 4, "bea": 3, "census": 4, "ecb": 2, "boj": 2, "boc": 2, "rba": 4, "snb": 2, "fed": 4}
 SAVED = "calendar_sched.json"
 
 
@@ -496,7 +520,7 @@ def _ev_ok(e: object) -> bool:
     if e.get("k") == "fomc":
         return set(e) == {"k", "t", "imp"} and e["imp"] == "high"
     return (e.get("k") == "macro" and e.get("m") in MACRO_NAMES and e.get("title") == MACRO_NAMES[e["m"]]
-            and e.get("cc") in ("USD", "EUR", "JPY") and e.get("imp") in ("high", "mid")
+            and e.get("cc") in CCS and e.get("imp") in ("high", "mid")
             and e.get("src") in SRC and set(e) <= {"k", "t", "cc", "m", "title", "imp", "src", "day"}
             and e.get("day", True) is True)
 
@@ -583,7 +607,7 @@ def build() -> Ev:
     for name in SOURCES:
         if name != "fed":
             ev += sched.get(name) or []
-    ev += minutes(fomc) + claims(lo, hi) + cme(lo, hi)
+    ev += minutes(fomc) + claims(lo, hi)
     # Дубли одного выпуска (у BEA бывают) — одно событие.
     seen: set[tuple[object, ...]] = set()
     items = []

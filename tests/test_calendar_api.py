@@ -99,6 +99,34 @@ class ParseTest(Base):
         self.assertTrue(all(e["day"] is True and e["cc"] == "JPY" for e in evs))
         self.assertEqual(cal.parse_boj(fake.boj_html([(2027, ["To be announced", "Feb. 30 (Mon.)"])]).decode()), [])
 
+    def test_boc_announcements_in_toronto_time(self):
+        evs = cal.parse_boc(fake.BOC.decode())
+        self.assertEqual([e["t"] for e in evs], [ts(2027, 1, 27, 14, 45), ts(2027, 3, 3, 14, 45), ts(2027, 4, 28, 13, 45)])
+        self.assertEqual({(e["cc"], e["m"], e["src"], e["imp"]) for e in evs}, {("CAD", "rate", "BOC", "mid")})
+        bad = fake.boc_html([("Smarch 3, 2027", "Interest Rate Announcement", "09:45"),
+                             ("March 3, 2027", "Interest Rate Announcement", "29:45"),
+                             ("February 30, 2027", "Interest Rate Announcement", "09:45")])
+        self.assertEqual(cal.parse_boc(bad.decode()), [])
+        self.assertEqual(cal.parse_boc("<article><span class='media-date'>March 3, 2027</span>"), [])
+
+    def test_rba_second_day_at_1430_sydney(self):
+        evs = cal.parse_rba(fake.RBA.decode())
+        # Лето в Сиднее (UTC+11) и осень (UTC+10); заседание через границу месяцев — последний день.
+        self.assertEqual([e["t"] for e in evs], [ts(2027, 2, 9, 3, 30), ts(2027, 3, 23, 3, 30), ts(2027, 5, 1, 4, 30),
+                                                 ts(2028, 2, 8, 3, 30), ts(2028, 3, 28, 3, 30)])
+        self.assertEqual({(e["cc"], e["m"], e["src"], e["imp"]) for e in evs}, {("AUD", "rate", "RBA", "mid")})
+        self.assertEqual(cal.parse_rba(fake.rba_html([(2027, [("Feb", "31 February"), ("Mar", "9 Smarch")])]).decode()), [])
+
+    def test_snb_press_release_in_zurich_time(self):
+        evs = cal.parse_snb(fake.SNB.decode())
+        self.assertEqual([e["t"] for e in evs], [ts(2027, 2, 11, 8, 30), ts(2027, 3, 18, 8, 30)])
+        self.assertEqual({(e["cc"], e["m"], e["src"], e["imp"]) for e in evs}, {("CHF", "rate", "SNB", "mid")})
+        summer = cal.parse_snb(fake.snb_html([("24.06.2027", "09:30", "Monetary policy assessment of 24 June 2027 (press release)")]).decode())
+        self.assertEqual(summer[0]["t"], ts(2027, 6, 24, 7, 30))
+        bad = fake.snb_html([("31.02.2027", "09:30", "Monetary policy assessment of 31 February 2027 (press release)"),
+                             ("18.03.2027", "09:30", "Monetary policy assessment of 18 March 2027 (introductory remarks)")])
+        self.assertEqual(cal.parse_snb(bad.decode()), [])
+
     def test_fed_decisions_skip_notation_votes_and_cross_months(self):
         got = cal.fed_decisions(fake.FED.decode())
         self.assertEqual(got, [ts(2026, 12, 9, 19), ts(2027, 1, 27, 19), ts(2027, 3, 17, 18), ts(2027, 5, 1, 18),
@@ -132,20 +160,6 @@ class ParseTest(Base):
         self.assertEqual({(e["m"], e["src"], e["imp"]) for e in cal.claims(fake.NOW, fake.NOW + 30 * DAY)},
                          {("claims", "DOL", "mid")})
 
-    def test_cme_last_friday_moves_before_holidays(self):
-        def one(y, mo):
-            lo = ts(y, mo, 1)
-            return [time.strftime("%Y-%m-%d %H:%M", time.gmtime(e["t"])) for e in cal.cme(lo, lo + 31 * DAY)]
-        self.assertEqual(one(2027, 1), ["2027-01-29 16:00"])
-        self.assertEqual(one(2027, 7), ["2027-07-30 15:00"])                   # летом Лондон — UTC+1
-        self.assertEqual(one(2026, 12), ["2026-12-24 16:00"])                  # Рождество — пятница
-        self.assertEqual(one(2027, 3), ["2027-03-25 16:00"])                   # Страстная пятница
-        self.assertEqual(one(2024, 3), ["2024-03-28 16:00"])
-        self.assertEqual([cal.good_friday(y) for y in (2024, 2025, 2026, 2027, 2028, 2029, 2030)],
-                         [(3, 29), (4, 18), (4, 3), (3, 26), (4, 14), (3, 30), (4, 19)])
-        lo = ts(2027, 1, 30)
-        self.assertEqual(len(cal.cme(lo, lo + 70 * DAY)), 2)                   # февраль и март, без января
-
     def test_local_time_of_a_date_that_does_not_exist(self):
         self.assertIsNone(cal._local(2027, 2, 30, 12, 0, cal.NY))
         self.assertIsNone(cal._local(99999, 1, 1, 0, 0, cal.NY))
@@ -159,24 +173,25 @@ class BuildTest(Base):
         self.assertEqual([e["t"] for e in items], sorted(e["t"] for e in items))
         lo, hi = fake.NOW // DAY * DAY - 7 * DAY, fake.NOW + 45 * DAY
         self.assertTrue(all(lo <= e["t"] <= hi for e in items))
-        # Только то, на что есть разрешение (решение владельца 29.12.2026):
-        # макро ведомств, решения ФРС и экспирации CME по правилам биржи.
-        self.assertEqual({e["k"] for e in items}, {"macro", "fomc", "cme"})
-        self.assertEqual({e["src"] for e in at(items, "macro")}, {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ"})
-        self.assertEqual({e["cc"] for e in at(items, "macro")}, {"USD", "EUR", "JPY"})
+        # Только макро и только то, на что есть разрешение (решения владельца
+        # 29.12.2026): данные ведомств и решения центробанков.
+        self.assertEqual({e["k"] for e in items}, {"macro", "fomc"})
+        self.assertEqual({e["src"] for e in at(items, "macro")},
+                         {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ", "BOC", "RBA", "SNB"})
+        self.assertEqual({e["cc"] for e in at(items, "macro")}, {"USD", "EUR", "JPY", "CAD", "AUD", "CHF"})
         self.assertEqual(sorted({e["m"] for e in at(items, "macro")}),
                          ["claims", "cpi", "durable", "gdp", "housing", "jolts", "minutes", "nfp", "pce", "ppi", "rate", "retail", "trade"])
         # Дубль торгового баланса у BEA — одно событие.
         self.assertEqual(len(at(items, "macro", m="trade", t=ts(2027, 1, 7, 13, 30))), 1)
-        # Решения центробанков: ФРС, ЕЦБ, Банк Японии.
+        # Решения центробанков: ФРС, ЕЦБ, Банк Японии, Канады, Австралии, Швейцарии.
         self.assertEqual(len(at(items, "fomc")), 1)
-        self.assertEqual({e["src"] for e in at(items, "macro", m="rate")}, {"ECB", "BOJ"})
+        self.assertEqual({e["src"] for e in at(items, "macro", m="rate")}, {"ECB", "BOJ", "BOC", "RBA", "SNB"})
         # Названия — наши, ни слова источника.
         for e in at(items, "macro"):
             self.assertEqual(e["title"], cal.MACRO_NAMES[e["m"]])
         # Ни одного поля сверх договора с приложением.
         for e in items:
-            self.assertTrue(cal._ev_ok(e) if e["k"] != "cme" else set(e) == {"k", "t", "imp"}, e)
+            self.assertTrue(cal._ev_ok(e), e)
 
     def test_sources_asked_once_per_schedule_ttl(self):
         net = fake.Net()
@@ -186,7 +201,7 @@ class BuildTest(Base):
         # Второй раз — никого: расписания живут SCHED_TTL.
         self.assertEqual(len(net.urls), first)
         self.assertEqual(first, len(cal.SOURCES))
-        self.assertEqual(sorted(cal.SOURCES), ["bea", "bls", "boj", "census", "ecb", "fed"])
+        self.assertEqual(sorted(cal.SOURCES), ["bea", "bls", "boc", "boj", "census", "ecb", "fed", "rba", "snb"])
 
     def test_silent_agency_keeps_its_last_schedule(self):
         self.build()
@@ -204,6 +219,11 @@ class BuildTest(Base):
         r = self.build(fake.Net({"www.ecb.europa.eu": fake.ecb_html([("04/02/2027", "monetary policy meeting (Day 2)")])}))
         self.assertFalse(at(r["items"], "macro", src="ECB"))
         self.assertIn("ecb: расписания нет (1 событий)", self.err.getvalue())
+        # РБА: одна строка таблицы — не та страница (их восемь в году).
+        cal._st = cal._State()
+        r = self.build(fake.Net({"www.rba.gov.au": fake.rba_html([(2027, [("February", "8&ndash;9 February")])])}))
+        self.assertFalse(at(r["items"], "macro", src="RBA"))
+        self.assertIn("rba: расписания нет (1 событий)", self.err.getvalue())
 
     def test_fed_fallback_when_the_fed_is_silent(self):
         r = self.build(fake.Net({"www.federalreserve.gov": None}))
@@ -213,7 +233,7 @@ class BuildTest(Base):
     def test_nothing_from_anyone_still_a_calendar(self):
         r = self.build(fake.Net({k: None for k in fake.PAGES}))
         self.assertTrue(r["ok"])
-        self.assertEqual({e["k"] for e in r["items"]}, {"fomc", "macro", "cme"})
+        self.assertEqual({e["k"] for e in r["items"]}, {"fomc", "macro"})
         self.assertEqual({e["m"] for e in at(r["items"], "macro")}, {"claims", "minutes"})
 
 

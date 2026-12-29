@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ITEMS_MAX, MACRO_KEY, SRC_NAME, TOPIC, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey,
+  COUNTRIES, ITEMS_MAX, MACRO_KEY, SRC_NAME, TOPIC, allDay, ccOf, countriesIn, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey,
   pickHero, validCal, validEv,
 } from "../src/lib/calendar.ts";
 import type { CalEv } from "../src/lib/types.ts";
@@ -52,7 +52,9 @@ test("событие макро: код, страна, источник; лиш�
   assert.deepEqual(validEv(base), base);
   assert.deepEqual(validEv({ ...base, tent: true, day: true, extra: "<b>" }), { ...base, day: true });
   assert.deepEqual(validEv({ ...base, day: "yes", title: "a\u0000b" }), { k: "macro", t: T, imp: "high", m: "cpi", cc: "USD", src: "BLS" });
-  assert.deepEqual(validEv({ ...base, cc: "JPY", src: "BOJ" }), { ...base, cc: "JPY", src: "BOJ" });
+  for (const [cc, src] of [["JPY", "BOJ"], ["CAD", "BOC"], ["AUD", "RBA"], ["CHF", "SNB"], ["EUR", "ECB"]]) {
+    assert.deepEqual(validEv({ ...base, m: "rate", cc, src }), { ...base, m: "rate", cc, src });
+  }
   // Банк Англии убран 29.12.2026 (нет разрешения): ни его, ни фунта.
   for (const bad of [{ ...base, m: "eps" }, { ...base, cc: "RUB" }, { ...base, src: "FF" }, { ...base, imp: "top" },
     { ...base, src: "BOE" }, { ...base, cc: "GBP" }, { ...base, m: "constructor" }, { ...base, src: "toString" },
@@ -62,11 +64,10 @@ test("событие макро: код, страна, источник; лиш�
   }
 });
 
-test("CME и решения ФРС; листингов, опционов, разлоков и отчётов нет", () => {
-  assert.deepEqual(validEv({ k: "cme", t: T, imp: "mid", x: 1 }), { k: "cme", t: T, imp: "mid" });
+test("решения ФРС; экспираций, листингов, опционов, разлоков и отчётов нет", () => {
   assert.deepEqual(validEv({ k: "fomc", t: T, imp: "high", tent: true }), { k: "fomc", t: T, imp: "high" });
-  // Убраны 29.12.2026 — на их показ нет разрешения; старый ответ с ними не проходит.
-  for (const bad of [{ k: "list", t: T, imp: "mid", ex: "OKX", title: "OKX will list ABC", de: false },
+  // Убраны 29.12.2026 — только макро, и только с разрешением; старый ответ с ними не проходит.
+  for (const bad of [{ k: "cme", t: T, imp: "mid" }, { k: "list", t: T, imp: "mid", ex: "OKX", title: "OKX will list ABC", de: false },
     { k: "opt", t: T, imp: "mid", sym: "BTC", n: 7.5e8, mp: 98000, pcr: 0.67 },
     { k: "unl", t: T, imp: "high", sym: "ARB", usd: 6e7, pct: 1.2 }, { k: "earn", t: T, imp: "high", sym: "COIN" }]) {
     assert.equal(validEv(bad), null, JSON.stringify(bad));
@@ -92,9 +93,9 @@ test("объяснение: по виду, у макро — по названи
   assert.equal(explainKey({ k: "macro", t: T, imp: "high", m: "rate" }), "cal_x_rate");
   assert.equal(explainKey({ k: "macro", t: T, imp: "mid", title: "Unknown" }), "cal_x_other");
   assert.equal(explainKey({ k: "fomc", t: T, imp: "high" }), "cal_x_fomc");
-  assert.equal(explainKey({ k: "cme", t: T, imp: "mid" }), "cal_x_cme");
+  assert.equal(explainKey({ k: "cme", t: T, imp: "mid" }), "cal_x_other");
   assert.equal(explainKey({ k: "list", t: T, imp: "mid" }), "cal_x_other");
-  assert.deepEqual(Object.keys(SRC_NAME).sort(), ["BEA", "BLS", "BOJ", "CENSUS", "DOL", "ECB", "FED"]);
+  assert.deepEqual(Object.keys(SRC_NAME).sort(), ["BEA", "BLS", "BOC", "BOJ", "CENSUS", "DOL", "ECB", "FED", "RBA", "SNB"]);
 });
 
 test("событие дня, прошедшее, фильтр", () => {
@@ -110,11 +111,22 @@ test("событие дня, прошедшее, фильтр", () => {
   assert.equal(isPast(boj, T + 3601), false);
   assert.equal(isPast(boj, T + DAY + 1), true);
   const fomc: CalEv = { k: "fomc", t: T, imp: "high" };
-  const cme: CalEv = { k: "cme", t: T, imp: "mid" };
-  const all = [cpi, fomc, cme, boj];
-  assert.deepEqual(all.filter((e) => inKind(e, "macro")), [cpi, fomc, boj]);
-  assert.deepEqual(all.filter((e) => inKind(e, "opt")), [cme]);
+  const usd: CalEv = { ...cpi, cc: "USD" };
+  const jpy: CalEv = { ...boj, cc: "JPY" };
+  const chf: CalEv = { k: "macro", t: T, imp: "mid", cc: "CHF" };
+  const all = [usd, fomc, jpy, chf];
+  // Фильтр по стране: решение ФРС — США.
+  assert.deepEqual(all.filter((e) => inKind(e, "USD")), [usd, fomc]);
+  assert.deepEqual(all.filter((e) => inKind(e, "JPY")), [jpy]);
+  assert.deepEqual(all.filter((e) => inKind(e, "CHF")), [chf]);
+  assert.deepEqual(all.filter((e) => inKind(e, "CAD")), []);
   assert.equal(all.filter((e) => inKind(e, "all")).length, all.length);
+  assert.equal(ccOf(fomc), "USD");
+  assert.equal(ccOf({ k: "macro" }), undefined);
+  // В фильтре — только страны ленты, в постоянном порядке.
+  assert.deepEqual(countriesIn([chf, fomc, jpy]), ["USD", "JPY", "CHF"]);
+  assert.deepEqual(countriesIn([]), []);
+  assert.deepEqual([...COUNTRIES], ["USD", "EUR", "JPY", "CAD", "AUD", "CHF"]);
 });
 
 test("ближайшее важное — назначенное на час", () => {
@@ -132,8 +144,8 @@ test("ближайшее важное — назначенное на час", (
 
 test("лента по местным дням, отсчёт по частям", () => {
   const a: CalEv = { k: "fomc", t: T, imp: "high" };
-  const b: CalEv = { k: "cme", t: T + 60, imp: "mid" };
-  const c: CalEv = { k: "cme", t: T + 2 * DAY, imp: "mid" };
+  const b: CalEv = { k: "macro", t: T + 60, imp: "mid" };
+  const c: CalEv = { k: "macro", t: T + 2 * DAY, imp: "mid" };
   const g = groupDays([a, b, c]);
   assert.equal(g.length, 2);
   assert.deepEqual(g[0], [dayKey(T), [a, b]]);
@@ -146,11 +158,12 @@ test("лента по местным дням, отсчёт по частям", 
   assert.equal(T - dayKey(T) < DAY, true);
 });
 
-test("в образце — всё, что обещано: макро ведомств, решения ФРС, CME — и только это", () => {
+test("в образце — всё, что обещано: макро ведомств и решения центробанков — и только это", () => {
   const r = validCal(REAL)!;
-  assert.deepEqual([...new Set(r.items.map((e) => e.k))].sort(), ["cme", "fomc", "macro"]);
+  assert.deepEqual([...new Set(r.items.map((e) => e.k))].sort(), ["fomc", "macro"]);
   const srcs = new Set(r.items.filter((e) => e.k === "macro").map((e) => e.src));
-  assert.deepEqual([...srcs].sort(), ["BEA", "BLS", "BOJ", "CENSUS", "DOL", "ECB", "FED"]);
+  assert.deepEqual([...srcs].sort(), ["BEA", "BLS", "BOC", "BOJ", "CENSUS", "DOL", "ECB", "FED", "RBA", "SNB"]);
+  assert.deepEqual(countriesIn(r.items), [...COUNTRIES]);
   assert.ok(r.items.every((e) => e.t >= NOW - 8 * DAY && e.t <= NOW + 46 * DAY));
   assert.ok(pickHero(r.items.filter((e) => !isPast(e, NOW)), NOW));
 });

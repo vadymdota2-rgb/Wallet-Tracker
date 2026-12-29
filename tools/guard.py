@@ -2213,13 +2213,14 @@ _wcal = read(f"{APP}/wt_calendar.py")
 # ведомств; отдельный модуль до уровня халвинга. В тот же день: календарь
 # бесплатный и только с разрешённым — листинги OKX и Bybit, Банк Англии,
 # экспирации опционов и разлоки убраны.
-say("календарь: модуль wt_calendar — расписания ведомств (ФРС, BLS, BEA, Census, Минтруд, ЕЦБ, Банк Японии) и CME; без Банка Англии, листингов, опционов и разлоков",
-    all(f"def parse_{x}(" in _wcal for x in ("bls", "bea", "census", "ecb", "boj"))
+say("календарь: только макро — расписания ведомств (ФРС, BLS, BEA, Census, Минтруд, ЕЦБ, Банки Японии, Канады, Австралии, Швейцарии); без Банка Англии, CME, листингов, опционов и разлоков",
+    all(f"def parse_{x}(" in _wcal for x in ("bls", "bea", "census", "ecb", "boj", "boc", "rba", "snb"))
+    and "def cme(" not in _wcal and "def good_friday(" not in _wcal
     and all(x not in _wcal for x in ("def parse_boe(", "def parse_okx(", "def parse_bybit(", "def set_options(", "def set_unlocks(",
                                      "bankofengland", "okx.com", "bybit.com"))
     and "wt_calendar.set_options(" not in api and "wt_calendar.set_unlocks(" not in api and "def _cal_options(" not in api
-    and "def fed_decisions(" in _wcal and "def claims(" in _wcal and "def minutes(" in _wcal and "def cme(" in _wcal
-    and "def good_friday(" in _wcal and "calendar_data = wt_calendar.data" in api
+    and "def fed_decisions(" in _wcal and "def claims(" in _wcal and "def minutes(" in _wcal
+    and "calendar_data = wt_calendar.data" in api
     and "wt_calendar.set_cache_dir(CACHE_DIR)" in api
     and 'con.execute("DROP TABLE IF EXISTS cal_ev2")' in api
     and all(x not in api + _wcal for x in ("nfs.faireconomy.media", "api.nasdaq.com/api/calendar", "bapi/composite/v1/public/cms"))
@@ -2366,8 +2367,9 @@ say("перекосы фандинга на уровне халвинга: св�
     and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
     and '<Boundary name="fund"' in _fscr
     and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])
-say("календарь: CME — до праздника, старые выпуски дайджеста понятны",
-    "if (g.tm_mon, g.tm_mday) in ((12, 25), good_friday(g.tm_year)):" in _wcal
+say("календарь: фильтр по странам (решение ФРС — США), старые выпуски дайджеста понятны",
+    'export const ccOf = (e: Pick<CalEv, "k" | "cc">): string | undefined => (e.k === "fomc" ? "USD" : e.cc);'
+    in read(f"{APP}/src/lib/calendar.ts") and "countriesIn(reply?.items ?? [])" in read(f"{APP}/src/screens/CalendarScreen.tsx")
     # Старые выпуски дайджеста — по тексту: ADP проверяется раньше NFP.
     and (lambda leg: leg.index('"cal_m_adp"') < leg.index('"cal_m_nfp"'))(read(f"{APP}/src/lib/calendar.ts").split("const LEGACY")[1]))
 say("календарь: подписан часовой пояс, у каждого события — отсчёт до него",

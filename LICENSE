@@ -26,8 +26,10 @@ their terms; TFTC's work on the ETF flows dataset is CC BY 4.0, and the fund
 flow and asset figures in it are provided by SoSoValue under SoSoValue's terms.
 The event calendar uses the public release schedules of the Federal Reserve,
 BLS, BEA, the Census Bureau and the US Department of Labor (US public domain),
-and of the European Central Bank (source: ECB) and the Bank of Japan (source:
-Bank of Japan); CME expiry dates are computed by us from the exchange's rules.
+of the European Central Bank, the Bank of Japan, the Bank of Canada and the
+Swiss National Bank (each credited as the source), and of the Reserve Bank of
+Australia (CC BY 4.0, source: Reserve Bank of Australia). None of these
+institutions endorses Wallet Tracker.
 
 Contact for permissions: @WalletTrackerHelp (Telegram).
 
@@ -47,6 +49,7 @@ Contact for permissions: @WalletTrackerHelp (Telegram).
 Сторонние компоненты (шрифт IBM Plex Sans — SIL OFL 1.1, флаги Twemoji —
 CC BY 4.0, библиотеки npm и Python) и данные третьих лиц остаются под своими
 лицензиями и условиями. Календарь событий — по открытым расписаниям ФРС, BLS,
-BEA, Census Bureau и Минтруда США (общественное достояние США), ЕЦБ
-(источник: ЕЦБ) и Банка Японии (источник: Банк Японии); даты экспираций CME
-мы считаем сами по правилам биржи. Разрешения — через поддержку: @WalletTrackerHelp.
+BEA, Census Bureau и Минтруда США (общественное достояние США), ЕЦБ, Банка
+Японии, Банка Канады и Швейцарского национального банка (с указанием
+источника), Резервного банка Австралии (CC BY 4.0, источник: Reserve Bank of
+Australia). Эти ведомства Wallet Tracker не одобряли. Разрешения — через поддержку: @WalletTrackerHelp.

@@ -121,25 +121,27 @@ class ServerPolicyTest(unittest.TestCase):
         self.assertFalse([n for n in ast.walk(tree) if isinstance(n, ast.JoinedStr)
                           and any("://" in str(getattr(v, "value", "")) for v in n.values)], "адрес с подстановкой")
         self.assertEqual(sorted(urls), sorted([cal.FED_URL, cal.BLS_URL, cal.BEA_URL, cal.CENSUS_URL, cal.ECB_URL,
-                                               cal.BOJ_URL]))
+                                               cal.BOJ_URL, cal.BOC_URL, cal.RBA_URL, cal.SNB_URL]))
         for u in urls:
             self.assertTrue(cal._allowed(u + "x"), u)
             self.assertRegex(u, r"^https://[a-z.]+/")
         self.assertEqual(set(cal.HOSTS), {urlhost(u) for u in urls})
         self.assertEqual(set(cal.HOSTS), {"www.federalreserve.gov", "www.bls.gov", "apps.bea.gov", "www.census.gov",
-                                          "www.ecb.europa.eu", "www.boj.or.jp"})
+                                          "www.ecb.europa.eu", "www.boj.or.jp", "www.bankofcanada.ca", "www.rba.gov.au",
+                                          "www.snb.ch"})
 
     def test_only_permitted_kinds_and_no_outside_modules(self):
-        # Ни опционов, ни разлоков от сервера, ни ссылок наружу: модуль сам
-        # строит только макро ведомств, решения ФРС и экспирации CME.
+        # Только макро: ни опционов, ни разлоков, ни экспираций CME, ни ссылок
+        # наружу — данные ведомств и решения центробанков.
         for gone in ("set_options", "set_unlocks", "LINK_HOSTS", "parse_boe", "parse_okx", "parse_bybit", "_listings",
-                     "_options", "_unlocks", "BOE_URL", "OKX_URL", "BYBIT_URL"):
+                     "_options", "_unlocks", "BOE_URL", "OKX_URL", "BYBIT_URL", "cme", "good_friday"):
             self.assertFalse(hasattr(cal, gone), gone)
-        self.assertEqual(set(cal.SRC), {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ"})
+        self.assertEqual(set(cal.SRC), {"FED", "BLS", "BEA", "CENSUS", "DOL", "ECB", "BOJ", "BOC", "RBA", "SNB"})
+        self.assertEqual(set(cal.CCS), {"USD", "EUR", "JPY", "CAD", "AUD", "CHF"})
         kinds = {v.value for d in ast.walk(server_tree()) if isinstance(d, ast.Dict)
                  for k, v in zip(d.keys, d.values, strict=True)
                  if isinstance(k, ast.Constant) and k.value == "k" and isinstance(v, ast.Constant)}
-        self.assertEqual(kinds, {"macro", "fomc", "cme"})
+        self.assertEqual(kinds, {"macro", "fomc"})
 
     def test_no_removed_sources_or_relays_in_code(self):
         # Имена убранных источников — только в пояснениях (почему их нет), не в коде.

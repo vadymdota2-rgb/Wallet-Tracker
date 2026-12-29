@@ -64,12 +64,11 @@ def spoil(r: random.Random, body: bytes) -> bytes | None:
     return next((fn(r, body) for edge, fn in SPOILERS if x < edge), body)
 
 
-# Только разрешённое (решение владельца 29.12.2026): макро ведомств, решения
-# ФРС, экспирации CME — листингов, опционов и разлоков нет.
+# Только макро и только разрешённое (решения владельца 29.12.2026): данные
+# ведомств и решения центробанков — без экспираций, листингов и разлоков.
 KEYS = {
     "macro": {"k", "t", "cc", "m", "title", "imp", "src", "day"},
     "fomc": {"k", "t", "imp"},
-    "cme": {"k", "t", "imp"},
 }
 
 
@@ -91,8 +90,7 @@ class FuzzTest(unittest.TestCase):
             self.assertIs(type(e["t"]), int, n)
             self.assertTrue(cal.T_MIN <= e["t"] <= cal.T_MAX, n)
             self.assertIn(e["imp"], ("high", "mid"), n)
-            if e["k"] in ("macro", "fomc"):
-                self.assertTrue(cal._ev_ok(e), (n, e))
+            self.assertTrue(cal._ev_ok(e), (n, e))
         json.dumps(reply, allow_nan=False)
 
     def test_any_source_never_breaks_the_build(self):
@@ -139,7 +137,8 @@ class FuzzTest(unittest.TestCase):
         for n in range(300):
             raw = bytes(r.randrange(256) for _ in range(r.randrange(0, 400)))
             text = raw.decode("utf-8", "replace")
-            for fn in (cal.parse_bls, cal.parse_census, cal.parse_ecb, cal.parse_boj, cal.fed_decisions):
+            for fn in (cal.parse_bls, cal.parse_census, cal.parse_ecb, cal.parse_boj, cal.parse_boc, cal.parse_rba, cal.parse_snb,
+                       cal.fed_decisions):
                 try:
                     fn(text)
                 except Exception as e:  # noqa: BLE001

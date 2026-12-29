@@ -133,7 +133,8 @@ class NetTest(unittest.TestCase):
 
 class AddressTest(unittest.TestCase):
     def test_only_https_to_known_hosts(self):
-        for good in (cal.BLS_URL, cal.BEA_URL, cal.CENSUS_URL, cal.ECB_URL, cal.BOJ_URL, cal.FED_URL):
+        for good in (cal.BLS_URL, cal.BEA_URL, cal.CENSUS_URL, cal.ECB_URL, cal.BOJ_URL, cal.BOC_URL, cal.RBA_URL, cal.SNB_URL,
+                     cal.FED_URL):
             self.assertTrue(cal._allowed(good), good)
         # Убранные 29.12.2026 источники (нет разрешения на показ) — больше не адрес.
         for gone in ("https://www.bankofengland.co.uk/monetary-policy/upcoming-mpc-dates",
@@ -188,7 +189,7 @@ class CopyTest(unittest.TestCase):
         for bad in (dict(good, title="x"), dict(good, m="evil"), dict(good, t=True), dict(good, t=10),
                     dict(good, cc="RUB"), dict(good, imp="low"), dict(good, src="X"), dict(good, x=1),
                     dict(good, tent=True), dict(good, day=False), dict(good, k="list"), dict(good, cc="GBP", src="BOE"),
-                    dict(good, src="BOE"), dict(good, cc="GBP"), {"k": "fomc", "t": good["t"], "imp": "high", "x": 1},
+                    dict(good, src="BOE"), dict(good, cc="GBP"), {"k": "cme", "t": good["t"], "imp": "mid"}, {"k": "fomc", "t": good["t"], "imp": "high", "x": 1},
                     "x", None, []):
             self.assertFalse(cal._ev_ok(bad), bad)
 

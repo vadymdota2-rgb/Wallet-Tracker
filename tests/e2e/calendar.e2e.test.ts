@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".ttf": "font/ttf", ".ico": "image/x-icon",
 };
 
-interface Ev { k: string; t: number; imp: string; m?: string; src?: string; title?: string; day?: boolean }
+interface Ev { k: string; t: number; imp: string; m?: string; src?: string; title?: string; day?: boolean; cc?: string }
 const REAL = JSON.parse(await readFile(new URL("../fixtures/calendar.json", import.meta.url), "utf8")) as {
   ok: true; at: number; items: Ev[]; now: number;
 };
@@ -138,8 +138,12 @@ describe("Календарь", () => {
     // Ни ForexFactory, ни Nasdaq, ни отчётов компаний, ни Binance; ни листингов
     // бирж, ни Банка Англии, ни опционов, ни разлоков (нет разрешения на показ).
     assert.doesNotMatch(body, /ForexFactory|Nasdaq|Binance|OKX|Bybit|Банк Англии|Bank of England|Британия|🇬🇧/);
-    assert.deepEqual(await page.locator(".op-exps .chip[role=tab]").allInnerTexts(),
-      [tr("cal_f_all"), tr("cal_f_macro"), tr("cal_f_opt")]);
+    // Фильтр — все и страны ленты (только макро: ни экспираций, ни листингов, ни разлоков).
+    const chips = (await page.locator(".op-exps .chip[role=tab]").allInnerTexts()).map(sp);
+    assert.equal(chips[0], tr("cal_f_all"));
+    assert.deepEqual(chips.slice(1).map((c) => c.split(" ").slice(1).join(" ")),
+      ["usd", "eur", "jpy", "cad", "aud", "chf"].map((c) => tr(`cal_cc_${c}`)));
+    assert.doesNotMatch(body, /CME|Экспирац/);
     assert.equal(await page.locator(".cal-x-go, .cal-ex, img").count(), 0);
     assert.equal(sp(await page.locator(".lq-src").innerText()), sp(tr("cal_src")));
     assert.match(body, /Банк Японии|ЕЦБ|BLS/);
@@ -170,17 +174,21 @@ describe("Календарь", () => {
     await ctx.close();
   });
 
-  test("фильтры: макро с ФРС, экспирации с CME, только важное", async () => {
+  test("фильтры: по странам (ФРС — США), только важное", async () => {
     const { ctx, page, errors } = await open();
     await ready(page);
     const count = () => page.locator(".cal-item").count();
     const all = await count();
-    await page.locator(".chip", { hasText: tr("cal_f_macro") }).first().click();
-    const macro = await count();
-    await page.locator(".chip", { hasText: tr("cal_f_opt") }).first().click();
-    const opt = await count();
-    assert.equal(macro + opt, all);
-    assert.equal(opt, 1); // CME 29.01
+    const next = REAL.items.filter((e) => e.t + (e.day ? 86400 : 3600) >= T);
+    let sum = 0;
+    for (const cc of ["usd", "eur", "jpy", "cad", "aud", "chf"]) {
+      await page.locator(".chip", { hasText: tr(`cal_cc_${cc}`) }).first().click();
+      const n = await count();
+      const want = next.filter((e) => (e.k === "fomc" ? "USD" : e.cc) === cc.toUpperCase()).length;
+      assert.equal(n, want, cc);
+      sum += n;
+    }
+    assert.equal(sum, all);
     await page.locator(".chip", { hasText: tr("cal_f_all") }).first().click();
     await page.locator(".chip", { hasText: tr("cal_only_high") }).first().click();
     const high = await page.locator(".cal-row").evaluateAll((els) => els.every((el) => el.classList.contains("hi")));
