@@ -152,7 +152,7 @@ def run(path, cmd, muts):
 # ни экран не прячут его за Премиум.
 FREE = [
     (f"{ROOT}/whale_api.py", '"liqs", "oihist", "digest",', '"liqs", "oihist", "calendar", "digest",', "сервер: календарь не платный"),
-    (f"{ROOT}/src/lib/upsell.ts", '"autotrade", "bsccopy", "calendar"] as const;', '"autotrade", "bsccopy"] as const;',
+    (f"{ROOT}/src/lib/upsell.ts", '"autotrade", "bsccopy", "calendar", "macro"] as const;', '"autotrade", "bsccopy", "macro"] as const;',
      "экран: календарь открыт без Премиума"),
     (f"{ROOT}/src/App.tsx", "{locked && !(LOCK_OPEN_SCREENS as readonly string[]).includes(m.name)", "{locked",
      "меню: у календаря нет замка"),
