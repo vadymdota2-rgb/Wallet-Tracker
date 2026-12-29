@@ -1,0 +1,301 @@
+{
+ "ok": true,
+ "at": 1799582400,
+ "items": [
+  {
+   "k": "macro",
+   "t": 1799161200,
+   "cc": "USD",
+   "m": "jolts",
+   "title": "Job Openings and Labor Turnover",
+   "imp": "high",
+   "src": "BLS"
+  },
+  {
+   "k": "list",
+   "t": 1799323200,
+   "ex": "Bybit",
+   "title": "New listing: DEF/USDT",
+   "de": false,
+   "imp": "mid",
+   "url": "https://announcements.bybit.com/en/article/def"
+  },
+  {
+   "k": "macro",
+   "t": 1799328600,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "macro",
+   "t": 1799328600,
+   "cc": "USD",
+   "m": "trade",
+   "title": "International Trade in Goods and Services",
+   "imp": "mid",
+   "src": "BEA"
+  },
+  {
+   "k": "list",
+   "t": 1799409600,
+   "ex": "OKX",
+   "title": "OKX will launch ABC/USDT for spot trading",
+   "de": false,
+   "imp": "mid",
+   "url": "https://www.okx.com/en-us/help/abc"
+  },
+  {
+   "k": "macro",
+   "t": 1799415000,
+   "cc": "USD",
+   "m": "nfp",
+   "title": "Employment Situation",
+   "imp": "high",
+   "src": "BLS"
+  },
+  {
+   "k": "list",
+   "t": 1799496000,
+   "ex": "OKX",
+   "title": "OKX to delist XYZ spot pairs",
+   "de": true,
+   "imp": "mid",
+   "url": "https://www.okx.com/en-us/help/xyz"
+  },
+  {
+   "k": "macro",
+   "t": 1799847000,
+   "cc": "USD",
+   "m": "cpi",
+   "title": "Consumer Price Index",
+   "imp": "high",
+   "src": "BLS"
+  },
+  {
+   "k": "macro",
+   "t": 1799933400,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "macro",
+   "t": 1799933400,
+   "cc": "USD",
+   "m": "ppi",
+   "title": "Producer Price Index",
+   "imp": "high",
+   "src": "BLS"
+  },
+  {
+   "k": "macro",
+   "t": 1800019800,
+   "cc": "USD",
+   "m": "retail",
+   "title": "Retail Sales",
+   "imp": "high",
+   "src": "CENSUS"
+  },
+  {
+   "k": "unl",
+   "t": 1800403200,
+   "sym": "ARB",
+   "name": "Arbitrum",
+   "usd": 60000000,
+   "pct": 1.2,
+   "kind": "team",
+   "imp": "high"
+  },
+  {
+   "k": "macro",
+   "t": 1800451800,
+   "cc": "USD",
+   "m": "housing",
+   "title": "New Residential Construction / Sales",
+   "imp": "mid",
+   "src": "CENSUS"
+  },
+  {
+   "k": "macro",
+   "t": 1800538200,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "unl",
+   "t": 1800576000,
+   "sym": "OP",
+   "name": "Optimism",
+   "usd": 20000000,
+   "pct": 2.5,
+   "kind": "cliff",
+   "imp": "high"
+  },
+  {
+   "k": "macro",
+   "t": 1800586800,
+   "cc": "JPY",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "high",
+   "src": "BOJ",
+   "day": true
+  },
+  {
+   "k": "macro",
+   "t": 1800975600,
+   "cc": "USD",
+   "m": "housing",
+   "title": "New Residential Construction / Sales",
+   "imp": "mid",
+   "src": "CENSUS"
+  },
+  {
+   "k": "macro",
+   "t": 1801062000,
+   "cc": "USD",
+   "m": "durable",
+   "title": "Durable Goods Orders",
+   "imp": "mid",
+   "src": "CENSUS"
+  },
+  {
+   "k": "fomc",
+   "t": 1801076400,
+   "imp": "high"
+  },
+  {
+   "k": "macro",
+   "t": 1801143000,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "macro",
+   "t": 1801143000,
+   "cc": "USD",
+   "m": "gdp",
+   "title": "Gross Domestic Product",
+   "imp": "high",
+   "src": "BEA"
+  },
+  {
+   "k": "macro",
+   "t": 1801143000,
+   "cc": "USD",
+   "m": "pce",
+   "title": "Personal Income and Outlays (PCE)",
+   "imp": "high",
+   "src": "BEA"
+  },
+  {
+   "k": "opt",
+   "t": 1801209600,
+   "sym": "BTC",
+   "n": 750000000,
+   "mp": 98000.0,
+   "pcr": 0.67,
+   "px": 50000.0,
+   "imp": "mid"
+  },
+  {
+   "k": "opt",
+   "t": 1801209600,
+   "sym": "ETH",
+   "n": 750000000,
+   "mp": 98000.0,
+   "pcr": 0.67,
+   "px": 50000.0,
+   "imp": "mid"
+  },
+  {
+   "k": "cme",
+   "t": 1801238400,
+   "imp": "mid"
+  },
+  {
+   "k": "macro",
+   "t": 1801742400,
+   "cc": "GBP",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "high",
+   "src": "BOE"
+  },
+  {
+   "k": "macro",
+   "t": 1801746900,
+   "cc": "EUR",
+   "m": "rate",
+   "title": "Interest Rate Decision",
+   "imp": "high",
+   "src": "ECB"
+  },
+  {
+   "k": "macro",
+   "t": 1801747800,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "macro",
+   "t": 1801747800,
+   "cc": "USD",
+   "m": "trade",
+   "title": "International Trade in Goods and Services",
+   "imp": "mid",
+   "src": "BEA"
+  },
+  {
+   "k": "macro",
+   "t": 1801834200,
+   "cc": "USD",
+   "m": "nfp",
+   "title": "Employment Situation",
+   "imp": "high",
+   "src": "BLS"
+  },
+  {
+   "k": "macro",
+   "t": 1802352600,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  },
+  {
+   "k": "macro",
+   "t": 1802890800,
+   "cc": "USD",
+   "m": "minutes",
+   "title": "FOMC Minutes",
+   "imp": "high",
+   "src": "FED"
+  },
+  {
+   "k": "macro",
+   "t": 1802957400,
+   "cc": "USD",
+   "m": "claims",
+   "title": "Initial Jobless Claims",
+   "imp": "mid",
+   "src": "DOL"
+  }
+ ],
+ "now": 1799582400
+}

@@ -651,12 +651,14 @@ export interface DigestCalEv {
   t: number;
   sym?: string;
   cc?: string;
+  m?: string;
   title?: string;
   n?: number;
   usd?: number;
   pct?: number;
   when?: string;
   mp?: number;
+  day?: boolean;
 }
 
 export interface DigestSignal {
@@ -1126,24 +1128,26 @@ export interface OiHistReply {
   };
 }
 
+/** Событие календаря — договор с wt_calendar.py (проверка — validEv в
+ *  src/lib/calendar.ts). «earn» и when — только в выпусках дайджеста до
+ *  29.12.2026: отчётов компаний в календаре больше нет. */
 export interface CalEv {
   k: "macro" | "fomc" | "opt" | "unl" | "earn" | "list" | "cme";
   t: number;
   imp: "high" | "mid" | "low";
-  /** Валюта страны данных (USD, EUR…; All — ОПЕК и общее). */
+  /** Валюта страны данных: USD, EUR, GBP, JPY. */
   cc?: string;
-  /** Выходной день бирж. */
-  hol?: boolean;
-  /** Отчёт компании: прогноз прибыли на акцию и когда — до открытия, после закрытия, днём. */
-  eps?: string;
+  /** Макро: код события (cpi, nfp, rate…) и кто его публикует (BLS, ECB…). */
+  m?: string;
+  src?: string;
+  /** Событие дня: час не назначен (решение Банка Японии). */
+  day?: boolean;
   when?: "pre" | "post" | "day";
   /** Листинг: биржа, ссылка на объявление, делистинг ли. */
   ex?: string;
   url?: string;
   de?: boolean;
   title?: string;
-  fc?: string;
-  prev?: string;
   tent?: boolean;
   sym?: string;
   n?: number;

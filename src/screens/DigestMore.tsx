@@ -560,7 +560,7 @@ export function AheadSec({ it, lang, icon }: { it: DigestItem; lang: Lang; icon:
             : e.k === "cme" ? <span className="dg-medal" aria-hidden="true">📅</span>
               : <CoinIcon sym={e.sym ?? ""} size={28} />}
           title={calTitle(lang, e)}
-          sub={e.k === "macro" && e.title && !calTitle(lang, e).includes(e.title) ? `${dayTime(lang, e)} · ${e.title}` : dayTime(lang, e)}
+          sub={e.k === "macro" && !e.m && e.title && !calTitle(lang, e).includes(e.title) ? `${dayTime(lang, e)} · ${e.title}` : dayTime(lang, e)}
           value={e.n ? usd(e.n) : e.usd ? usd(e.usd) : undefined}
           valueSub={e.pct ? t(lang, "dg_unl_of", { p: pct(e.pct, 2, false) }) : undefined}
           wrap onClick={() => open("calendar")} />

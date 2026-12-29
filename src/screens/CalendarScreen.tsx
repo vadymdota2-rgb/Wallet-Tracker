@@ -1,14 +1,15 @@
 /**
  * Календарь событий, которые двигают рынок: данные и решения центробанков
- * США и других крупных экономик, отчёты компаний, за которыми ходит крипта,
- * листинги и делистинги крупных бирж, экспирации опционов и фьючерсов CME,
- * разлоки токенов.
+ * по расписаниям самих ведомств (ФРС, BLS, BEA, Census, Минтруд США, ЕЦБ,
+ * Банк Англии, Банк Японии), листинги и делистинги OKX и Bybit, экспирации
+ * опционов и фьючерсов CME, разлоки токенов.
  *
  * Сверху — ближайшее важное событие с обратным отсчётом. Ниже — лента по
  * дням: время по часам телефона, вид события цветной меткой и словом,
- * важность точками, подробности одной строкой. Касание экспирации открывает
- * опционы монеты, разлока — календарь разлоков. Прошедшая неделя — по
- * кнопке: итог недавних данных тоже важен.
+ * важность точками, подробности одной строкой. Касание раскрывает
+ * объяснение и источник; у экспирации — переход к опционам монеты, у
+ * разлока — к календарю разлоков, у листинга — к объявлению биржи.
+ * Прошедшая неделя — по кнопке. Расчёты и проверка ответа — src/lib/calendar.ts.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store/app";
@@ -18,74 +19,18 @@ import { dateLong, pct, px, usd } from "../lib/format";
 import { haptic, openExternal } from "../lib/telegram";
 import { fetchCalendar, peekCalendar } from "../lib/api";
 import { useNow } from "../lib/tick";
+import {
+  SRC_NAME, allDay, countdownParts, dayKey, explainKey, groupDays, inKind, isPast, macroKey, pickHero, type CalKind,
+} from "../lib/calendar";
 import { CoinIcon } from "../components/CoinIcon";
 import { Card, Empty, Skeleton } from "../components/ui";
 import type { CalEv, CalReply } from "../lib/types";
 import { Frame } from "./Screen";
 
 type Lang = Parameters<typeof t>[0];
-type Kind = "all" | "macro" | "opt" | "unl" | "earn" | "list";
-
-/**
- * Названия данных у ForexFactory и Nasdaq → наши слова. Не узнали —
- * оставляем английское: оно точное, а неверный перевод хуже. Порядок
- * важен: ADP проверяется раньше NFP — в обоих есть «Non-Farm».
- */
-const MACRO: [RegExp, DictKey][] = [
-  [/^Core CPI/i, "cal_m_core_cpi"],
-  [/^CPI/i, "cal_m_cpi"],
-  [/^Core PPI/i, "cal_m_core_ppi"],
-  [/^PPI/i, "cal_m_ppi"],
-  [/ADP Non-?Farm/i, "cal_m_adp"],
-  [/Non-?Farm (Employment|Payrolls)/i, "cal_m_nfp"],
-  [/Unemployment Rate/i, "cal_m_unemp"],
-  [/Unemployment Claims|Jobless Claims/i, "cal_m_claims"],
-  [/Core PCE/i, "cal_m_core_pce"],
-  [/GDP/i, "cal_m_gdp"],
-  [/Retail Sales/i, "cal_m_retail"],
-  [/ISM Manufacturing/i, "cal_m_ism_m"],
-  [/ISM Services/i, "cal_m_ism_s"],
-  [/JOLTS/i, "cal_m_jolts"],
-  [/Consumer Sentiment|Consumer Confidence/i, "cal_m_sent"],
-  [/FOMC Meeting Minutes/i, "cal_m_minutes"],
-  [/Powell|Fed Chair/i, "cal_m_powell"],
-  [/FOMC Member|Fed .*Speaks/i, "cal_m_fedspeak"],
-  [/Durable Goods/i, "cal_m_durable"],
-  [/Main Refinancing Rate|Official Bank Rate|BOJ Policy Rate|Cash Rate|Overnight Rate|SNB Policy Rate|Monetary Policy Statement|Interest Rate Decision|Policy Rate/i, "cal_m_rate"],
-  [/OPEC/i, "cal_m_opec"],
-  [/Bank Holiday/i, "cal_m_holiday"],
-  [/Auction/i, "cal_m_auction"],
-  [/Crude Oil Inventories/i, "cal_m_oil"],
-  [/Trade Balance/i, "cal_m_trade"],
-  [/PMI/i, "cal_m_pmi"],
-  [/Home Sales|Housing Starts|Building Permits|HPI/i, "cal_m_housing"],
-  [/Speaks|Testifies/i, "cal_m_speech"],
-];
-
-/** Ключ названия → тема объяснения «что это и как влияет на крипту». Близкие
- *  показатели объясняются одинаково: базовая инфляция — как инфляция. */
-const TOPIC: Partial<Record<DictKey, DictKey>> = {
-  cal_m_core_cpi: "cal_x_cpi", cal_m_cpi: "cal_x_cpi", cal_m_core_ppi: "cal_x_ppi", cal_m_ppi: "cal_x_ppi",
-  cal_m_adp: "cal_x_adp", cal_m_nfp: "cal_x_nfp", cal_m_unemp: "cal_x_unemp", cal_m_claims: "cal_x_claims",
-  cal_m_core_pce: "cal_x_pce", cal_m_gdp: "cal_x_gdp", cal_m_retail: "cal_x_retail", cal_m_ism_m: "cal_x_pmi",
-  cal_m_ism_s: "cal_x_pmi", cal_m_pmi: "cal_x_pmi", cal_m_jolts: "cal_x_jolts", cal_m_sent: "cal_x_sent",
-  cal_m_minutes: "cal_x_minutes", cal_m_powell: "cal_x_speech", cal_m_fedspeak: "cal_x_speech",
-  cal_m_speech: "cal_x_speech", cal_m_durable: "cal_x_durable", cal_m_rate: "cal_x_rate", cal_m_opec: "cal_x_opec",
-  cal_m_holiday: "cal_x_holiday", cal_m_auction: "cal_x_auction", cal_m_oil: "cal_x_oil", cal_m_trade: "cal_x_trade",
-  cal_m_housing: "cal_x_housing",
-};
 
 /** Что это за событие и как оно обычно влияет на крипту — одной-двумя фразами. */
-function explain(lang: Lang, e: CalEv): string {
-  if (e.k === "macro") {
-    const hit = MACRO.find(([re]) => re.test(e.title ?? ""));
-    return t(lang, (hit && TOPIC[hit[1]]) || "cal_x_other");
-  }
-  const byKind: Record<Exclude<CalEv["k"], "macro">, DictKey> = {
-    fomc: "cal_x_fomc", opt: "cal_x_opt", unl: "cal_x_unl", earn: "cal_x_earn", list: "cal_x_list", cme: "cal_x_cme",
-  };
-  return t(lang, byKind[e.k]);
-}
+const explain = (lang: Lang, e: CalEv): string => t(lang, explainKey(e));
 
 /** Валюта данных → страна словами: флаг один не все узнают. */
 const COUNTRY: Record<string, DictKey> = {
@@ -98,24 +43,11 @@ export const FLAG: Record<string, string> = {
   USD: "🇺🇸", EUR: "🇪🇺", GBP: "🇬🇧", JPY: "🇯🇵", CNY: "🇨🇳", CAD: "🇨🇦", AUD: "🇦🇺", NZD: "🇳🇿", CHF: "🇨🇭", All: "🌍",
 };
 
-/** Событие дня, а не часа: разлок, отчёт без объявленного времени. */
-export const allDay = (e: CalEv) => e.k === "unl" || (e.k === "earn" && e.when === "day");
-
-function macroName(lang: Lang, title: string): string | null {
-  const hit = MACRO.find(([re]) => re.test(title));
-  return hit ? t(lang, hit[1]) : null;
-}
+export { allDay };
 
 function hm(ts: number): string {
   const d = new Date(ts * 1000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-/** Начало дня по часам телефона — события группируются по местному дню. */
-function dayKey(ts: number): number {
-  const d = new Date(ts * 1000);
-  d.setHours(0, 0, 0, 0);
-  return Math.floor(d.getTime() / 1000);
 }
 
 function dayTitle(lang: Lang, key: number, today: number): string {
@@ -136,11 +68,9 @@ function dayTitle(lang: Lang, key: number, today: number): string {
 /** «через 2 д 4 ч» / «через 3 ч 5 мин» / «через 12 мин 40 с» — в последний
     час отсчёт идёт по секундам, чтобы было видно, что он живой. */
 function countdown(lang: Lang, sec: number): string {
-  const d = Math.floor(sec / 86400);
-  const h = Math.floor((sec % 86400) / 3600);
-  const m = Math.floor((sec % 3600) / 60);
+  const { d, h, m, s } = countdownParts(sec);
   return d > 0 ? t(lang, "cal_in_dh", { d, h }) : h > 0 ? t(lang, "cal_in_hm", { h, m })
-    : t(lang, "cal_in_ms", { m, s: sec % 60 });
+    : t(lang, "cal_in_ms", { m, s });
 }
 
 /** Отсчёт в строке: до часа события, а у события дня — сколько дней до него. */
@@ -176,14 +106,16 @@ export function calTitle(lang: Lang, e: CalEv): string {
   if (e.k === "fomc") return t(lang, "cal_fomc");
   if (e.k === "opt") return t(lang, "cal_opt", { s: e.sym ?? "" });
   if (e.k === "unl") return t(lang, "cal_unl", { s: e.sym ?? "" });
+  /* Отчёт компании — только в выпусках дайджеста до 29.12.2026. */
   if (e.k === "earn") return t(lang, "cal_earn", { s: e.sym ?? "" });
   if (e.k === "cme") return t(lang, "cal_cme");
   /* Объявление биржи — как есть, по-английски: в нём тикеры и точное время. */
   if (e.k === "list") return e.title ?? "";
-  return macroName(lang, e.title ?? "") ?? e.title ?? "";
+  const key = macroKey(e);
+  return key ? t(lang, key) : e.title ?? "";
 }
 
-/** Цветная метка вида события: макро, экспирации, разлоки, отчёты, листинги. */
+/** Цветная метка вида события: макро, экспирации, разлоки, листинги. */
 const mark = (e: CalEv) => (e.k === "fomc" ? "macro" : e.k === "cme" ? "opt" : e.k);
 
 function Row({ lang, e, past, nowSec, today, onOpen }: {
@@ -212,18 +144,9 @@ function Row({ lang, e, past, nowSec, today, onOpen }: {
           </span>
         </span>
         {e.k === "macro" ? (
-          /* Страна словами и цифры: прогноз и прошлое значение. Английское
-             название — только в раскрытом объяснении, в строке оно шум. */
-          <small>
-            {[country, e.fc ? t(lang, "cal_fc", { x: e.fc }) : "", e.prev ? t(lang, "cal_prev", { x: e.prev }) : ""]
-              .filter(Boolean).join(" · ")}
-          </small>
-        ) : e.k === "earn" ? (
-          <small>
-            {e.name}
-            {" · "}{t(lang, e.when === "pre" ? "cal_earn_pre" : e.when === "post" ? "cal_earn_post" : "cal_earn_day")}
-            {e.eps ? ` · ${t(lang, "cal_eps", { x: e.eps })}` : ""}
-          </small>
+          /* Страна словами; предварительная дата — так и сказано. Кто
+             публикует — в раскрытом объяснении. */
+          <small>{[country, e.tent ? t(lang, "cal_tent") : ""].filter(Boolean).join(" · ")}</small>
         ) : e.k === "list" ? (
           <small>{t(lang, e.de ? "cal_delist" : "cal_list")}</small>
         ) : e.k === "cme" ? (
@@ -256,7 +179,9 @@ function Row({ lang, e, past, nowSec, today, onOpen }: {
       {open ? (
         <div className="cal-x">
           <p>{explain(lang, e)}</p>
-          {e.k === "macro" && e.title && calTitle(lang, e) !== e.title ? <small>{e.title}</small> : null}
+          {e.k === "macro" && e.src ? (
+            <small>{t(lang, "cal_src_one", { x: SRC_NAME[e.src] ?? e.src })}{e.title ? ` · ${e.title}` : ""}</small>
+          ) : null}
           {tap ? (
             <button type="button" className="cal-x-go" onClick={() => { haptic("select"); onOpen(e); }}>
               {t(lang, e.k === "list" ? "cal_x_read" : "cal_x_more")} ›
@@ -272,7 +197,7 @@ export function CalendarScreen() {
   const lang = useApp((s) => s.lang);
   const open = useApp((s) => s.open);
   const setOptSym = useApp((s) => s.setOptSym);
-  const [kind, setKind] = useState<Kind>("all");
+  const [kind, setKind] = useState<CalKind>("all");
   const [onlyHigh, setOnlyHigh] = useState(false);
   const [showPast, setShowPast] = useState(false);
   const [reply, setReply] = useState<CalReply | null>(() => peekCalendar());
@@ -303,29 +228,13 @@ export function CalendarScreen() {
 
   const nowSec = Math.floor(now);
   const today = dayKey(nowSec);
-  const items = useMemo(() => (reply?.items ?? []).filter((e) =>
-    (kind === "all" || (kind === "macro" ? e.k === "macro" || e.k === "fomc" : kind === "opt" ? e.k === "opt" || e.k === "cme" : e.k === kind))
-    && (!onlyHigh || e.imp === "high")), [reply, kind, onlyHigh]);
+  const items = useMemo(() => (reply?.items ?? []).filter((e) => inKind(e, kind) && (!onlyHigh || e.imp === "high")),
+    [reply, kind, onlyHigh]);
   /* Разлок назначен на день, не на час: он «прошёл», только когда кончился день. */
-  const isPast = (e: CalEv) => (allDay(e) ? e.t + 86400 : e.t + 3600) < nowSec;
-  const past = items.filter(isPast);
-  const next = items.filter((e) => !isPast(e));
-  /* Ближайшее важное — то, что назначено на час: листинг — уже новость, а у
-     события дня нет точного отсчёта. */
-  const hero = next.find((e) => e.imp === "high" && !allDay(e) && e.k !== "list" && e.t > nowSec)
-    ?? next.find((e) => e.t > nowSec && e.k !== "list");
-
-  const groups = useMemo(() => {
-    const out: [number, CalEv[]][] = [];
-    for (const e of [...(showPast ? past : []), ...next]) {
-      const k = dayKey(e.t);
-      const g = out[out.length - 1];
-      if (g && g[0] === k) g[1].push(e);
-      else out.push([k, [e]]);
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, showPast, nowSec]);
+  const past = items.filter((e) => isPast(e, nowSec));
+  const next = items.filter((e) => !isPast(e, nowSec));
+  const hero = pickHero(next, nowSec);
+  const groups = groupDays([...(showPast ? past : []), ...next]);
 
   const onOpen = (e: CalEv) => {
     if (e.k === "opt" && e.sym) {
@@ -335,9 +244,8 @@ export function CalendarScreen() {
     else if (e.k === "list" && e.url) openExternal(e.url);
   };
 
-  const kinds: [Kind, DictKey][] = [
-    ["all", "cal_f_all"], ["macro", "cal_f_macro"], ["earn", "cal_f_earn"], ["list", "cal_f_list"],
-    ["opt", "cal_f_opt"], ["unl", "cal_f_unl"],
+  const kinds: [CalKind, DictKey][] = [
+    ["all", "cal_f_all"], ["macro", "cal_f_macro"], ["list", "cal_f_list"], ["opt", "cal_f_opt"], ["unl", "cal_f_unl"],
   ];
 
   return (
@@ -383,7 +291,7 @@ export function CalendarScreen() {
             <section key={k} className="cal-day">
               <h3 className={k === today ? "today" : k < today ? "past" : ""}>{dayTitle(lang, k, today)}</h3>
               <Card>
-                {list.map((e, i) => <Row key={`${e.k}-${e.t}-${e.sym ?? e.title}-${i}`} lang={lang} e={e} past={isPast(e)}
+                {list.map((e, i) => <Row key={`${e.k}-${e.t}-${e.sym ?? e.m ?? e.title}-${i}`} lang={lang} e={e} past={isPast(e, nowSec)}
                   nowSec={nowSec} today={today} onOpen={onOpen} />)}
               </Card>
             </section>
@@ -393,7 +301,6 @@ export function CalendarScreen() {
             <span><i className="cal-k macro" />{t(lang, "cal_f_macro")}</span>
             <span><i className="cal-k opt" />{t(lang, "cal_f_opt")}</span>
             <span><i className="cal-k unl" />{t(lang, "cal_f_unl")}</span>
-            <span><i className="cal-k earn" />{t(lang, "cal_f_earn")}</span>
             <span><i className="cal-k list" />{t(lang, "cal_f_list")}</span>
             <span><span className="cal-imp high" aria-hidden="true"><i /><i /><i /></span>{t(lang, "cal_imp_high")}</span>
           </div>

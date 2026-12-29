@@ -433,7 +433,13 @@ def caption(it: dict, lang: str = "ru") -> str:
 # Разделы идут по важности; что не влезло в страницу — отрезается целиком
 # по строкам, а не наезжает на подвал.
 
-# Названия макро-событий — копия MACRO из src/screens/CalendarScreen.tsx.
+# Названия макро-событий: по коду события (с 29.12.2026 — копия MACRO_KEY из
+# src/lib/calendar.ts), а у выпусков до того — по английскому названию
+# (копия LEGACY оттуда же).
+MACRO_KEY = {"cpi": "cal_m_cpi", "ppi": "cal_m_ppi", "nfp": "cal_m_nfp", "jolts": "cal_m_jolts",
+             "claims": "cal_m_claims", "gdp": "cal_m_gdp", "pce": "cal_m_core_pce", "trade": "cal_m_trade",
+             "retail": "cal_m_retail", "durable": "cal_m_durable", "housing": "cal_m_housing",
+             "minutes": "cal_m_minutes", "rate": "cal_m_rate"}
 MACRO = [
     (r"^Core CPI", "cal_m_core_cpi"), (r"^CPI", "cal_m_cpi"), (r"^Core PPI", "cal_m_core_ppi"), (r"^PPI", "cal_m_ppi"),
     (r"ADP Non-?Farm", "cal_m_adp"), (r"Non-?Farm (Employment|Payrolls)", "cal_m_nfp"),
@@ -459,10 +465,12 @@ def cal_title(e: dict, lang: str) -> str:
     k = e.get("k")
     if k == "fomc":
         return tr(lang, "cal_fomc")
-    if k in ("opt", "unl", "earn"):
+    if k in ("opt", "unl"):
         return tr(lang, f"cal_{k}", s=e.get("sym") or "")
     if k == "cme":
         return tr(lang, "cal_cme")
+    if e.get("m") in MACRO_KEY:
+        return tr(lang, MACRO_KEY[e["m"]])
     title = e.get("title") or ""
     hit = next((key for rx, key in MACRO if re.search(rx, title, re.I)), None)
     return tr(lang, hit) if hit else title
@@ -472,7 +480,7 @@ def when_utc(e: dict, lang: str) -> str:
     """«Wed, Oct 14 · 12:30 UTC» — канал читают в разных поясах, поэтому UTC."""
     g = time.gmtime(int(e["t"]))
     day = f"{_WD[g.tm_wday]}, {_MON3[g.tm_mon - 1]} {g.tm_mday}" if lang == "en" else date_word(lang, int(e["t"]), year=False)
-    all_day = e.get("k") == "unl" or (e.get("k") == "earn" and e.get("when") == "day")
+    all_day = e.get("k") == "unl" or (e.get("k") == "macro" and e.get("day") is True)
     return day if all_day else f"{day} · {g.tm_hour:02d}:{g.tm_min:02d} UTC"
 
 

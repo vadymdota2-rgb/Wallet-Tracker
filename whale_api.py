@@ -37,6 +37,7 @@ import wt_halving as halving  # noqa: E402
 import wt_etf as etf  # noqa: E402
 import wt_dom  # noqa: E402
 import wt_fng  # noqa: E402
+import wt_calendar  # noqa: E402
 import wt_liqmap  # noqa: E402
 import wt_markets  # noqa: E402
 import wt_screen  # noqa: E402
@@ -7493,8 +7494,6 @@ RELAY_HOSTS = {
     "https://eapi.binance.com/": "/xr/binance-o/",
     # Bullish — если и он закрыт по стране; полторы тысячи тикеров за проход.
     "https://api.exchange.bullish.com/": "/xr/bullish/",
-    # Объявления Binance о листингах — для календаря.
-    "https://www.binance.com/": "/xr/binance-www/",
 }
 _relay_first: dict[str, float] = {}
 
@@ -9556,6 +9555,19 @@ def wire() -> None:
     wt_dom.set_cache_dir(CACHE_DIR)
     wt_dom.HL_TAKE = wt_hl_budget.take   # история цен доминации — тоже в общем бюджете Hyperliquid
     wt_fng.set_cache_dir(CACHE_DIR)
+    wt_calendar.set_cache_dir(CACHE_DIR)
+    # Накопленная неделя ForexFactory (cal_ev2) — их база, распространять её
+    # нельзя (29.12.2026): таблица удаляется, календарь её больше не пишет.
+    try:
+        con = _liq_oi_con()
+        try:
+            con.execute("DROP TABLE IF EXISTS cal_ev2")
+            con.execute("DROP TABLE IF EXISTS cal_ev")
+            con.commit()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        print(f"calendar: старая таблица ForexFactory — {type(e).__name__}", file=sys.stderr)
     wt_mcap.set_cache_dir(CACHE_DIR)
     treasury.set_cache_dir(CACHE_DIR)
     liq_disk_load()
@@ -14192,478 +14204,27 @@ def options_data(sym: str) -> dict:
     return {**r, "coins": options_coins()} if isinstance(r, dict) else r
 
 
-# --- Календарь событий ----------------------------------------------------
-# Всё, что двигает рынок, одной лентой по дням:
-#   macro — данные и решения центробанков всех крупных экономик из открытого
-#           недельного календаря ForexFactory: по США — всё, включая мелкое
-#           и выходные бирж, по остальным — важное и среднее (ставки ЕЦБ,
-#           Банка Англии, Банка Японии, данные Китая, ОПЕК…). Источник
-#           отдаёт только текущую неделю, поэтому увиденное копится в
-#           liq_oi.db, и прошедшие дни остаются с прогнозом и прошлым;
-#   fomc  — решения ФРС по расписанию на год вперёд (2026 — утверждено,
-#           2027 — предварительно, без двух дат, где источники расходятся);
-#   earn  — отчёты компаний, за которыми ходит крипта: Coinbase,
-#           MicroStrategy, майнеры, Nvidia, большая техника (Nasdaq);
-#   list  — листинги и делистинги Binance, OKX и Bybit — новости, которые
-#           двигают цену монеты сильнее всего;
-#   cme   — экспирация фьючерсов CME на BTC: последняя пятница месяца;
-#   opt   — экспирации опционов BTC и ETH: номинал, Max Pain, Put/Call;
-#   unl   — разлоки токенов из календаря разлоков, от $10M.
-# Прошедшая неделя тоже в ответе — приложение показывает её по кнопке.
-CAL_TTL = 300.0
-CAL_FF_EVERY = 3600.0
-CAL_DAYS = 45
-CAL_UNL_MIN = 10_000_000.0
-CAL_OPT_MIN = {"BTC": 300_000_000.0, "ETH": 100_000_000.0}
-# Решения ФРС: день и 14:00 по Нью-Йорку (18:00 UTC летом, 19:00 зимой).
-# Расписание раз в сутки читается с сайта ФРС; этот список — запасной, на
-# случай, если сайт не ответил.
-CAL_FOMC = (
-    ("2026-10-28", 18), ("2026-12-09", 19),
-    ("2027-01-27", 19), ("2027-03-17", 18), ("2027-04-28", 18), ("2027-06-09", 18),
-    ("2027-07-28", 18), ("2027-09-15", 18), ("2027-10-27", 18), ("2027-12-08", 19),
-)
-CAL_FOMC_URL = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-# Отчёты каких компаний двигают крипту. Важные — те, что держат биткоин или
-# зарабатывают на нём прямо; остальные — общий риск-аппетит рынка.
-CAL_EARN_HIGH = {"COIN", "MSTR", "NVDA", "HOOD", "CRCL"}
-CAL_EARN = CAL_EARN_HIGH | {"MARA", "RIOT", "CLSK", "CORZ", "IREN", "HUT", "CIFR", "WULF", "GLXY", "BLSH",
-                            "XYZ", "PYPL", "TSLA", "AAPL", "MSFT", "GOOGL", "AMZN", "META", "AMD", "AVGO",
-                            "TSM", "BLK", "GS", "JPM", "SMLR", "BITF", "BTDR"}
-CAL_EARN_EVERY = 6 * 3600.0
-CAL_LIST_DAYS = 7
-_CAL: dict = disk_cache({}, "cal")
-_CAL_SLOW: dict = {}
-_cal_ff_at = 0.0
-
-
-def _cal_con() -> sqlite3.Connection:
-    con = _liq_oi_con()
-    # cal_ev2: с кодом страны. Первая версия (cal_ev) копила только США.
-    con.execute("CREATE TABLE IF NOT EXISTS cal_ev2 (id TEXT PRIMARY KEY, t INTEGER NOT NULL, cc TEXT NOT NULL, "
-                "title TEXT NOT NULL, impact TEXT NOT NULL, forecast TEXT NOT NULL, previous TEXT NOT NULL)")
-    if con.execute("SELECT 1 FROM sqlite_master WHERE name='cal_ev'").fetchone():
-        con.execute("INSERT OR IGNORE INTO cal_ev2 SELECT id, t, 'USD', title, impact, forecast, previous FROM cal_ev")
-        con.execute("DROP TABLE cal_ev")
-        con.commit()
-    return con
-
-
-def _cal_ts(s: str) -> int | None:
-    """«2026-10-04T05:15:00-04:00» → UTC, сек."""
-    try:
-        t = int(calendar.timegm(time.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S")))
-    except ValueError:
-        return None
-    off = str(s)[19:]
-    if re.fullmatch(r"[+-]\d\d:\d\d", off):
-        t -= (1 if off[0] == "+" else -1) * (int(off[1:3]) * 3600 + int(off[4:6]) * 60)
-    return t
-
-
-def _cal_ff_pull() -> None:
-    """Неделя ForexFactory → база. США — всё; остальные — важное и среднее."""
-    global _cal_ff_at
-    if time.monotonic() - _cal_ff_at < CAL_FF_EVERY and _cal_ff_at:
-        return
-    rows = get_json("https://nfs.faireconomy.media/ff_calendar_thisweek.json", 20)
-    if not isinstance(rows, list) or not rows:
-        # Не ответил — пробуем снова через пять минут, со следующей сборкой,
-        # а не через час.
-        _cal_ff_at = time.monotonic() - CAL_FF_EVERY + 300
-        return
-    _cal_ff_at = time.monotonic()
-    put = []
-    for r in rows:
-        cc, imp = str(r.get("country") or ""), str(r.get("impact") or "")
-        if not (cc == "USD" or imp in ("High", "Medium")):
-            continue
-        if imp == "Holiday" and cc != "USD":
-            continue
-        t = _cal_ts(r.get("date") or "")
-        if t is None:
-            continue
-        title = str(r.get("title") or "")[:80]
-        put.append((f"{cc}|{title}|{t}", t, cc[:4], title, imp, str(r.get("forecast") or "")[:20],
-                    str(r.get("previous") or "")[:20]))
-    if not put:
-        return
-    con = _cal_con()
-    try:
-        # Перенесённое или отменённое событие исчезает из недели — убираем его
-        # и из базы: всё, что лежит в границах недели, заменяется свежим.
-        week = [_cal_ts(r.get("date") or "") for r in rows]
-        week = [t for t in week if t is not None]
-        if week:
-            con.execute("DELETE FROM cal_ev2 WHERE t BETWEEN ? AND ?", (min(week), max(week)))
-        con.executemany("INSERT OR REPLACE INTO cal_ev2 VALUES (?,?,?,?,?,?,?)", put)
-        con.execute("DELETE FROM cal_ev2 WHERE t < ?", (now() - 120 * 86400,))
-        con.commit()
-    finally:
-        con.close()
-
-
-def _ny_hour_utc(day: int, hour: int) -> int:
-    """Час по Нью-Йорку в этот день → UTC: летнее время — со второго
-    воскресенья марта до первого воскресенья ноября."""
-    y = time.gmtime(day).tm_year
-
-    def sunday(m: int, n: int) -> int:
-        d = calendar.timegm((y, m, 1, 0, 0, 0))
-        while time.gmtime(d).tm_wday != 6:
-            d += 86400
-        return d + (n - 1) * 7 * 86400
-
-    return day + (hour + (4 if sunday(3, 2) <= day < sunday(11, 1) else 5)) * 3600
-
-
-_cal_fomc: list = []
-_cal_fomc_at = 0.0
-
-
-def _cal_fomc_dates() -> list:
-    """Даты решений ФРС с её сайта — раз в сутки; при сбое — прошлые или запасные."""
-    global _cal_fomc, _cal_fomc_at
-    if _cal_fomc_at and time.monotonic() - _cal_fomc_at < (86400 if _cal_fomc else 3600):
-        return _cal_fomc or [(calendar.timegm(time.strptime(d, "%Y-%m-%d")) + h * 3600, d >= "2027")
-                             for d, h in CAL_FOMC]
-    _cal_fomc_at = time.monotonic()
-    out = []
-    try:
-        req = urllib.request.Request(CAL_FOMC_URL, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            page = r.read(2_000_000).decode("utf-8", "replace")
-        for blk in re.split(r'<h4><a id="\d+">', page)[1:]:
-            y = blk[:4]
-            if not y.isdigit():
-                continue
-            # «April/May» и «30-1»: заседание через границу месяцев — решение
-            # во второй день, значит, берём последний месяц и последнее число.
-            for m in re.finditer(r'fomc-meeting__month[^>]*>\s*<strong>([A-Za-z/]+)</strong>.*?'
-                                 r'fomc-meeting__date[^>]*>\s*(\d+)(?:-(\d+))?', blk, re.S):
-                try:
-                    mon = time.strptime(m.group(1).split("/")[-1][:3], "%b").tm_mon
-                except ValueError:
-                    continue
-                day = calendar.timegm((int(y), mon, int(m.group(3) or m.group(2)), 0, 0, 0))
-                out.append((_ny_hour_utc(day, 14), False))
-    except Exception as e:  # noqa: BLE001
-        print(f"calendar fomc: {e}", file=sys.stderr)
-    if len(out) >= 8:
-        _cal_fomc = sorted(set(out))
-    return _cal_fomc or [(calendar.timegm(time.strptime(d, "%Y-%m-%d")) + h * 3600, d >= "2027")
-                         for d, h in CAL_FOMC]
-
-
-_cal_earn_days: dict = {}  # день → (когда взят, отчёты)
-
-
-def _cal_earnings() -> list:
-    """Отчёты компаний на полтора месяца вперёд — по дню за запрос.
-
-    Каждый день хранится отдельно: ближайшие перечитываются раз в час (время
-    отчёта и прогноз меняются ближе к дате), дальние — раз в шесть часов.
-    Не ответил Nasdaq — остаётся прошлый ответ за этот день, а сам день
-    спрашивается снова на следующей сборке, через пять минут.
-    """
-    day0 = now() // 86400 * 86400
-    mono = time.monotonic()
-
-    def due(i: int) -> bool:
-        hit = _cal_earn_days.get(day0 + i * 86400)
-        return not hit or mono - hit[0] > (3600 if -1 <= i <= 3 else CAL_EARN_EVERY)
-
-    def one(i: int):
-        d = time.strftime("%Y-%m-%d", time.gmtime(day0 + i * 86400))
-        r = _get_json_raw(f"https://api.nasdaq.com/api/calendar/earnings?date={d}", 15,
-                          {"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        if not isinstance(r, dict) or not isinstance(r.get("data"), dict):
-            return None
-        out = []
-        for x in r["data"].get("rows") or []:
-            sym = str(x.get("symbol") or "").upper()
-            if sym not in CAL_EARN:
-                continue
-            when = str(x.get("time") or "")
-            # До открытия — 13:30 UTC (9:30 в Нью-Йорке), после закрытия —
-            # 20:00 UTC; время не дано — событие дня, как разлок.
-            hour = 13.5 if "pre" in when else 20 if "after" in when else None
-            out.append({"k": "earn", "t": day0 + i * 86400 + int((hour or 0) * 3600), "sym": sym,
-                        "name": str(x.get("name") or sym)[:60], "eps": str(x.get("epsForecast") or "")[:12],
-                        "when": "pre" if hour == 13.5 else "post" if hour == 20 else "day",
-                        "imp": "high" if sym in CAL_EARN_HIGH else "mid"})
-        return out
-
-    todo = [i for i in range(-7, CAL_DAYS) if due(i)]
-    if todo:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for i, rows in zip(todo, pool.map(one, todo)):
-                if rows is not None:
-                    _cal_earn_days[day0 + i * 86400] = (mono, rows)
-    for d in [d for d in _cal_earn_days if d < day0 - 7 * 86400]:
-        del _cal_earn_days[d]
-    return [e for i in range(-7, CAL_DAYS) for e in (_cal_earn_days.get(day0 + i * 86400) or (0, []))[1]]
-
-
-_cal_list_last: dict = {}  # источник → последний удачный список
-
-
-def _cal_listings() -> list:
-    """Листинги и делистинги трёх бирж за неделю — новости, не расписание.
-
-    Каждая лента — отдельно: не ответила одна биржа — её объявления берутся
-    из прошлого удачного ответа, а не пропадают из календаря.
-    """
-    def build() -> list:
-        since = (now() - CAL_LIST_DAYS * 86400) * 1000
-        out = []
-
-        def add(ex, title, t_ms, url, delist):
-            if t_ms >= since and title:
-                # Binance Alpha — витрина мелких монет внутри кошелька: шум.
-                low = ex == "Binance" and str(title).startswith("Binance Alpha")
-                out.append({"k": "list", "t": int(t_ms) // 1000, "ex": ex, "title": str(title)[:140],
-                            "url": url, "de": delist,
-                            "imp": "low" if low else "high" if ex == "Binance" and not delist else "mid"})
-
-        def feed(key: str, url: str, ok, walk) -> None:
-            r = get_json(url, 15)
-            if isinstance(r, dict) and ok(r):
-                got: list = []
-                walk(r, lambda *a: got.append(a))
-                _cal_list_last[key] = got
-            for a in _cal_list_last.get(key) or []:
-                add(*a)
-
-        for cat, delist in ((48, False), (161, True)):
-            feed(f"binance{cat}", f"https://www.binance.com/bapi/composite/v1/public/cms/article/list/query"
-                 f"?type=1&catalogId={cat}&pageNo=1&pageSize=20",
-                 lambda r: isinstance(r.get("data"), dict),
-                 lambda r, put, de=delist: [put("Binance", a.get("title"), int(a.get("releaseDate") or 0),
-                                                f"https://www.binance.com/en/support/announcement/{a.get('code')}", de)
-                                            for c in r["data"].get("catalogs") or [] for a in c.get("articles") or []])
-        for typ, delist in (("announcements-new-listings", False), ("announcements-delistings", True)):
-            feed(f"okx{typ}", f"https://www.okx.com/api/v5/support/announcements?annType={typ}",
-                 lambda r: str(r.get("code")) == "0",
-                 lambda r, put, de=delist: [put("OKX", a.get("title"), int(a.get("pTime") or 0), a.get("url") or "", de)
-                                            for blk in r.get("data") or [] for a in blk.get("details") or []])
-        for typ, delist in (("new_crypto", False), ("delistings", True)):
-            feed(f"bybit{typ}", f"https://api.bybit.com/v5/announcements/index?locale=en-US&type={typ}&limit=20",
-                 lambda r: r.get("retCode") == 0,
-                 lambda r, put, de=delist: [put("Bybit", a.get("title"),
-                                                int(a.get("publishTime") or a.get("dateTimestamp") or 0),
-                                                a.get("url") or "", de)
-                                            for a in (r.get("result") or {}).get("list") or []])
-        return out
-
-    return cached_small(_CAL_SLOW, "list", CAL_TTL, build)
-
-
-# Макро после недели ForexFactory — из календаря Nasdaq: он знает недели на
-# три вперёд, но без важности — её даём сами, по названию. США — важное и
-# среднее; остальные страны — только решения по ставкам, инфляция, ВВП и
-# главы центробанков. Мелочь (индексы ипотеки, аукционы векселей, подсчёты
-# нефти по видам) не берём — ею неделя ForexFactory и так полна.
-CAL_NQ_CC = {"United States": "USD", "Euro Zone": "EUR", "Germany": "EUR", "United Kingdom": "GBP",
-             "Japan": "JPY", "China": "CNY", "Canada": "CAD", "Australia": "AUD", "New Zealand": "NZD",
-             "Switzerland": "CHF"}
-CAL_NQ_HIGH = re.compile(
-    r"^(Core )?CPI$|^(Core )?PPI$|Nonfarm Payrolls|^Unemployment Rate|^Retail Sales$|^Core Retail Sales"
-    r"|^GDP|PCE Price Index|Interest Rate Decision|Deposit Facility Rate|^Rate Decision|Monetary Policy Statement"
-    r"|FOMC (Meeting )?Minutes|Fed Chair|ISM (Manufacturing|Non-Manufacturing|Services) PMI$|JOLTS Job Openings$"
-    r"|ECB Press Conference|BoJ Press Conference|ECB President|BoE Gov |BoJ Gov", re.I)
-CAL_NQ_MID = re.compile(
-    r"Initial Jobless Claims|ADP Nonfarm Employment Change$|Michigan Consumer Sentiment$|CB Consumer Confidence"
-    r"|^Durable Goods Orders|Philadelphia Fed Manufacturing Index|NY Empire State Manufacturing Index"
-    r"|^(Existing|New|Pending) Home Sales$|^Housing Starts$|^Building Permits$|^Crude Oil Inventories$"
-    r"|Beige Book|Fed .*Speaks|FOMC Member|(10|20|30)-Year (Bond|Note) Auction|^Industrial Production$"
-    r"|^Trade Balance$|S&P Global (Composite|Manufacturing|Services) PMI|OPEC|Average Hourly Earnings|Employment Cost", re.I)
-CAL_NQ_DAYS = 28
-_cal_nq_days: dict = {}  # день (полночь UTC по дате в Нью-Йорке) → (когда взят, события)
-
-
-def _cal_nasdaq_macro() -> list:
-    """Макро Nasdaq на четыре недели вперёд, по дню за запрос.
-
-    Две странности источника: время в «gmt» — нью-йоркское, а параметр
-    `date` сдвинут на день вперёд (за четверг отвечает запрос пятницы) —
-    проверено по известным событиям недели ForexFactory.
-    """
-    day0 = now() // 86400 * 86400
-    mono = time.monotonic()
-
-    def one(i: int):
-        day = day0 + i * 86400
-        q = time.strftime("%Y-%m-%d", time.gmtime(day + 86400))
-        r = _get_json_raw(f"https://api.nasdaq.com/api/calendar/economicevents?date={q}", 15,
-                          {"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
-        if not isinstance(r, dict) or not isinstance(r.get("data"), (dict, type(None))):
-            return None
-        out, seen = [], set()
-        for x in (r.get("data") or {}).get("rows") or []:
-            cc = CAL_NQ_CC.get(str(x.get("country") or ""))
-            name = html.unescape(str(x.get("eventName") or "")).strip()[:80]
-            if not cc or not name:
-                continue
-            when = str(x.get("gmt") or "")
-            hol = when == "All Day"
-            if hol:
-                if cc != "USD":
-                    continue
-                t, imp = day, "mid"
-            else:
-                m = re.match(r"^(\d{1,2}):(\d{2})$", when)
-                if not m:
-                    continue
-                t = _ny_hour_utc(day, int(m.group(1))) + int(m.group(2)) * 60
-                imp = "high" if CAL_NQ_HIGH.search(name) else "mid" if CAL_NQ_MID.search(name) else None
-                if imp is None or (cc != "USD" and imp != "high"):
-                    continue
-                # Решение ФРС уже есть своим событием, со временем пресс-конференции.
-                if cc == "USD" and re.search(r"Interest Rate Decision|Rate Statement", name, re.I):
-                    continue
-            # Одно событие часто идёт строками «м/м» и «г/г» — оставляем первую.
-            if (cc, name, t) in seen:
-                continue
-            seen.add((cc, name, t))
-            clean = lambda v: html.unescape(str(v or "")).replace("\xa0", "").strip()[:20]  # noqa: E731
-            out.append({"k": "macro", "t": t, "cc": cc, "title": name, "imp": _cal_imp_crypto(cc, name, imp), "hol": hol,
-                        "fc": clean(x.get("consensus")), "prev": clean(x.get("previous"))})
-        return out
-
-    todo = [i for i in range(0, CAL_NQ_DAYS)
-            if not (hit := _cal_nq_days.get(day0 + i * 86400)) or mono - hit[0] > (3600 if i <= 3 else CAL_EARN_EVERY)]
-    if todo:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for i, rows in zip(todo, pool.map(one, todo)):
-                if rows is None:
-                    continue
-                key = day0 + i * 86400
-                if not rows:
-                    # Nasdaq временами отдаёт «No record found» на день, где
-                    # вчера были события (решение Банка Англии пропадало и
-                    # возвращалось). Пустой ответ не затирает прошлый и
-                    # перепроверяется через час, а не через шесть.
-                    prev = (_cal_nq_days.get(key) or (0, []))[1]
-                    _cal_nq_days[key] = (mono - CAL_EARN_EVERY + 3600, prev)
-                else:
-                    _cal_nq_days[key] = (mono, rows)
-    for d in [d for d in _cal_nq_days if d < day0 - 86400]:
-        del _cal_nq_days[d]
-    return [e for i in range(0, CAL_NQ_DAYS) for e in (_cal_nq_days.get(day0 + i * 86400) or (0, []))[1]]
-
-
-# Важность — для крипты, а не для валютного рынка: ForexFactory метит красным
-# безработицу Японии, потому что она двигает йену, но биткоину до неё дела
-# почти нет. Чужие данные — на ступень ниже; решения крупных центробанков
-# (ЕЦБ, Банк Англии, Банк Японии, Народный банк Китая) — важные всегда.
-CAL_RATE_RE = re.compile(r"Rate Decision|Interest Rate|Main Refinancing Rate|Official Bank Rate|Policy Rate|"
-                         r"Cash Rate|Overnight Rate|Deposit Facility Rate|Monetary Policy Statement|Loan Prime Rate", re.I)
-
-
-def _cal_imp_crypto(cc: str, title: str, imp: str) -> str:
-    if cc in ("USD", ""):
-        return imp
-    if CAL_RATE_RE.search(title or "") and cc in ("EUR", "GBP", "JPY", "CNY"):
-        return "high"
-    return "mid" if imp == "high" else "low"
-
-
-def _cal_cme(lo: int, hi: int) -> list:
-    """Экспирация фьючерсов CME на BTC — последняя пятница месяца, 16:00 по
-    Лондону (15:00 UTC летом, 16:00 зимой)."""
-    out = []
-    y, m = time.gmtime(lo).tm_year, time.gmtime(lo).tm_mon
-    for _ in range(3):
-        nxt = calendar.timegm((y + (m == 12), m % 12 + 1, 1, 0, 0, 0))
-        d = nxt - 86400
-        while time.gmtime(d).tm_wday != 4:
-            d -= 86400
-        t = d + (15 if 4 <= m <= 10 else 16) * 3600
-        if lo <= t <= hi:
-            out.append({"k": "cme", "t": t, "imp": "mid"})
-        y, m = y + (m == 12), m % 12 + 1
-    return out
-
-
-def _cal_build() -> dict:
-    lo = now() // 86400 * 86400 - 7 * 86400
-    hi = now() + CAL_DAYS * 86400
-    ev = []
-    try:
-        _cal_ff_pull()
-    except Exception as e:  # noqa: BLE001 — календарь без свежей недели, но с накопленным
-        print(f"calendar ff: {e}", file=sys.stderr)
-    ff_end = 0
-    try:
-        con = _cal_con()
-        try:
-            ff_end = (con.execute("SELECT MAX(t) FROM cal_ev2").fetchone() or [0])[0] or 0
-            for _id, t, cc, title, imp, fc, prev in con.execute(
-                    "SELECT * FROM cal_ev2 WHERE t BETWEEN ? AND ? ORDER BY t", (lo, hi)):
-                # Решение ФРС из недели ForexFactory совпадает с нашим
-                # расписанием — оставляем одно событие, своё.
-                if cc == "USD" and re.search(r"Federal Funds Rate|FOMC Statement", title):
-                    continue
-                ev.append({"k": "macro", "t": t, "cc": cc, "title": title,
-                           "imp": _cal_imp_crypto(cc, title, {"High": "high", "Medium": "mid", "Holiday": "mid"}.get(imp, "low")),
-                           "hol": imp == "Holiday", "fc": fc, "prev": prev})
-        finally:
-            con.close()
-    except sqlite3.Error as e:
-        print(f"calendar db: {e}", file=sys.stderr)
-    # Дальше недели ForexFactory — макро Nasdaq: неделя ForexFactory точнее
-    # (своя важность), поэтому Nasdaq берётся только после её последнего события.
-    try:
-        ev += [e for e in _cal_nasdaq_macro() if e["t"] > max(ff_end, lo) and e["t"] <= hi]
-    except Exception as e:  # noqa: BLE001
-        print(f"calendar nasdaq macro: {e}", file=sys.stderr)
-    for t, tent in _cal_fomc_dates():
-        if lo <= t <= hi:
-            ev.append({"k": "fomc", "t": t, "imp": "high", "tent": tent})
-    for name, fn in (("earnings", _cal_earnings), ("listings", _cal_listings)):
-        try:
-            ev += [e for e in fn() if lo <= e["t"] <= hi]
-        except Exception as e:  # noqa: BLE001
-            print(f"calendar {name}: {e}", file=sys.stderr)
-    ev += _cal_cme(lo, hi)
-    for sym in ("BTC", "ETH"):
+# --- Календарь событий (wt_calendar.py) ---------------------------------
+# Модуль сам ходит к расписаниям ведомств и лентам объявлений OKX и Bybit;
+# экспирации опционов и разлоки отдаёт ему сервер. ForexFactory, Nasdaq,
+# отчёты компаний и Binance убраны (решение владельца 29.12.2026: их
+# условия запрещают показ; README «Календарь»).
+def _cal_options(sym: str):
+    """Ответ опционов монеты для календаря. Сразу после запуска опционы ещё
+    не прогреты — ждём их сборку: иначе первый календарь (он живёт пять
+    минут) вышел бы без экспираций."""
+    with _small_lock:
+        hit = _OPT.get(sym)
+    if not hit:
+        cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)
         with _small_lock:
             hit = _OPT.get(sym)
-        if not hit:
-            # Сразу после запуска опционы ещё не прогреты — без этого первый
-            # календарь (а он живёт пять минут) вышел бы без экспираций.
-            try:
-                cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)
-            except Exception as e:  # noqa: BLE001
-                print(f"calendar options {sym}: {e}", file=sys.stderr)
-            with _small_lock:
-                hit = _OPT.get(sym)
-        r = hit[1] if isinstance(hit, tuple) and isinstance(hit[1], dict) else None
-        if not r or not r.get("ok"):
-            continue
-        for e in r["exp"]:
-            n = (e["c"] + e["p"]) * r["px"]
-            if e["ts"] < lo or e["ts"] > hi or n < CAL_OPT_MIN[sym]:
-                continue
-            ev.append({"k": "opt", "t": e["ts"], "sym": sym, "n": round(n), "mp": e["mp"],
-                       "pcr": round(e["p"] / e["c"], 2) if e["c"] else None, "px": r["px"],
-                       "imp": "high" if n >= 1e9 else "mid"})
-    try:
-        u = unlocks()
-        for e in u.get("items") or []:
-            if lo <= e["ts"] <= hi and (e.get("usd") or 0) >= CAL_UNL_MIN:
-                ev.append({"k": "unl", "t": e["ts"], "sym": e["sym"], "name": e.get("name") or e["sym"],
-                           "usd": round(e["usd"]), "pct": e.get("pct"), "kind": e.get("kind"),
-                           "imp": "high" if (e.get("pct") or 0) >= 2 or e["usd"] >= 50e6 else "mid"})
-    except Exception as e:  # noqa: BLE001
-        print(f"calendar unlocks: {e}", file=sys.stderr)
-    ev.sort(key=lambda x: (x["t"], x["k"]))
-    return {"ok": True, "at": now(), "items": ev}
+    return hit[1] if isinstance(hit, tuple) else None
 
 
-def calendar_data() -> dict:
-    return cached_bg(_CAL, "all", CAL_TTL, _cal_build)
+wt_calendar.set_options(_cal_options)
+wt_calendar.set_unlocks(lambda: unlocks())
+calendar_data = wt_calendar.data
 
 
 # --- Рынки в меню (wt_markets.py) -------------------------------------------
@@ -15171,13 +14732,13 @@ def _dg_opt() -> dict:
 
 def _dg_cal(to: int) -> list:
     """Неделя вперёд из календаря: только важное — решения центробанков,
-    главные данные, крупные экспирации, разлоки и отчёты, — не больше шести."""
+    главные данные, крупные экспирации и разлоки, — не больше шести."""
     items = (calendar_data() or {}).get("items") or []
     out = []
     for e in items:
         if not (to <= e["t"] <= to + 7 * 86400) or e.get("imp") != "high" or e["k"] == "list":
             continue
-        x = {k: e[k] for k in ("k", "t", "sym", "cc", "title", "n", "usd", "pct", "when", "mp") if e.get(k) is not None}
+        x = {k: e[k] for k in ("k", "t", "sym", "cc", "m", "title", "n", "usd", "pct", "mp", "day") if e.get(k) is not None}
         out.append(x)
     return out[:6]
 

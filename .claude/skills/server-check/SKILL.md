@@ -1,6 +1,6 @@
 ---
 name: server-check
-description: Проверка Wallet-Tracker на боевом сервере — только чтение: выкат дошёл ли (автовыкат), служба whale-api и nginx, карта ликвидаций по docs/check-liqmap-server.md, перекосы фандинга по docs/check-fund-server.md, страх и жадность по docs/check-fng-server.md, доминация и альтсезон по docs/check-dom-server.md, ETF по docs/check-etf-server.md, журнал API; разбор отчёта сервера в сессии разработки. Автоторговля — по docs/check-autotrade-server.md в WhaleScanner. Использовать, когда владелец просит «проверь на сервере» или присылает отчёт сервера.
+description: Проверка Wallet-Tracker на боевом сервере — только чтение: выкат дошёл ли (автовыкат), служба whale-api и nginx, карта ликвидаций по docs/check-liqmap-server.md, перекосы фандинга по docs/check-fund-server.md, страх и жадность по docs/check-fng-server.md, доминация и альтсезон по docs/check-dom-server.md, ETF по docs/check-etf-server.md, календарь по docs/check-calendar-server.md, журнал API; разбор отчёта сервера в сессии разработки. Автоторговля — по docs/check-autotrade-server.md в WhaleScanner. Использовать, когда владелец просит «проверь на сервере» или присылает отчёт сервера.
 ---
 
 # Проверка на сервере — только чтение
@@ -17,6 +17,7 @@ description: Проверка Wallet-Tracker на боевом сервере �
 | Страх и жадность (разметка цен, копия ответа, закрытия по дням, тесты модуля) | `docs/check-fng-server.md` (здесь) |
 | Доминация и альтсезон (пересчёт индекса по копии свечей, доли CoinMarketCap и длина их истории, тесты) | `docs/check-dom-server.md` (здесь) |
 | Институциональные потоки (ETF): копии ответа и отчётов SEC, сверка с набором TFTC, подпись SoSoValue, тесты | `docs/check-etf-server.md` (здесь) |
+| Календарь событий: расписания ведомств на диске, источники сейчас, листинги OKX и Bybit, тесты | `docs/check-calendar-server.md` (здесь) |
 | Автоторговля (служба, вкладка, ключи, Bitget) | `docs/check-autotrade-server.md` в WhaleScanner и его навык `server-check` |
 | Сканер биткоина (потоки и крупные ордера BTC) | `docs/check-btc-server.md` в WhaleScanner |
 | Выкат, служба API, nginx | раздел ниже |

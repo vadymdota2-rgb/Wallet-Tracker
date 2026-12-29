@@ -14,6 +14,7 @@ import { FNG_SAVED_MAX_MS, FNG_TTL_MS, validFng, type FngReply } from "./fng";
 import { ETF_TTL_MS, validEtf, type EtfReply } from "./etf";
 import { validLiqMap } from "./liqmap";
 import { MARKETS_AGE_MAX, validCandles, validMarkets, type MarketsCandles, type MarketsReply } from "./markets";
+import { validCal } from "./calendar";
 import { validScreener, type ScreenReply } from "./screener";
 import { DOM_TTL_MS, MCAP_MAX_AGE, MCAP_TTL_MS, validDom, validMcap, type DomReply, type McapReply } from "./dom";
 import type {
@@ -599,10 +600,14 @@ export const fetchOiHist = (sym: string, range: string) =>
 export const peekOiHist = (sym: string, range: string) => peek<OiHistReply | null>(oihPath(sym, range), 2 * 60_000);
 
 /* Календарь: события меняются за часы — ответ живёт пять минут и лежит на устройстве. */
-const CAL_SAVED = "wt-calendar-v1";
+/* Копия на устройстве — v2: в v1 лежали события ForexFactory и Nasdaq
+   (29.12.2026 убраны) — их не показываем. Копия проверяется validCal. */
+const CAL_SAVED = "wt-calendar-v2";
 export function savedCalendar(): CalReply | null {
-  const hit = readSaved<CalReply>(CAL_SAVED).all;
-  return hit && hit.v?.items ? hit.v : null;
+  const hit = readSaved<unknown>(CAL_SAVED).all;
+  const v = hit ? validCal(hit.v) : null;
+  if (hit && !v) dropSaved(CAL_SAVED);
+  return v;
 }
 /* Рынки в меню: сервер пересобирает их раз в минуту, приложение — не чаще.
    Ответ — через validMarkets: битый или чужой ответ меню не роняет (null —
@@ -660,10 +665,12 @@ export function refreshMarkets(): Promise<MarketsReply | null> {
 }
 
 export const fetchCalendar = () =>
-  remember<CalReply | null>("/api/calendar", 5 * 60_000, () => callTwice<CalReply>("/api/calendar"), good).then((r) => {
-    if (r?.ok) writeSaved(CAL_SAVED, { all: { at: Date.now(), v: r } });
-    return r;
-  });
+  remember<CalReply | null>("/api/calendar", 5 * 60_000,
+    () => callTwice<unknown>("/api/calendar").then((r) => {
+      const v = validCal(r);
+      if (v) writeSaved(CAL_SAVED, { all: { at: Date.now(), v } });
+      return v;
+    }), (v) => v !== null);
 export const peekCalendar = () => peek<CalReply | null>("/api/calendar", 5 * 60_000) ?? savedCalendar();
 
 /* Страх и жадность: индекс выходит раз в сутки — ответ живёт полчаса (как на

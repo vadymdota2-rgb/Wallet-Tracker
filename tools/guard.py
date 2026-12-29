@@ -606,12 +606,13 @@ say("карта ликвидаций: отдаётся из памяти сра�
 _ngx = read(f"{APP}/nginx.conf")
 say("Binance и Bybit — через nginx в Европе, если отсюда закрыты; ретранслятор только с ключом",
     'location /xr/binance-f/' in _ngx and 'location /xr/bybit/' in _ngx
-    and _ngx.count('if ($http_x_api_key != "__API_KEY__") { return 403; }') == 7
-    and _ngx.count('if ($http_x_api_key = "") { return 403; }') == 7
+    and _ngx.count('if ($http_x_api_key != "__API_KEY__") { return 403; }') == 6
+    and _ngx.count('if ($http_x_api_key = "") { return 403; }') == 6
     # Четвёртый — Bullish, со своей широкой нормой: проход — полторы тысячи
-    # запросов; пятый и шестой — вебсокеты ликвидаций Binance и Bybit;
-    # седьмой — www.binance.com, объявления о листингах для календаря.
-    and 'location /xr/binance-www/' in _ngx and '"https://www.binance.com/": "/xr/binance-www/"' in api
+    # запросов; пятый и шестой — вебсокеты ликвидаций Binance и Bybit.
+    # Седьмого (www.binance.com, объявления для календаря) нет с 29.12.2026:
+    # Binance убран из календаря, обход блокировки для него не нужен.
+    and 'location /xr/binance-www/' not in _ngx and '"https://www.binance.com/"' not in api
     and 'location /xr/bullish/' in _ngx and "zone=relay_bulk" in _ngx
     # Третий адрес — опционы Binance (eapi), закрыты по стране так же.
     and 'location /xr/binance-o/' in _ngx and '"https://eapi.binance.com/": "/xr/binance-o/"' in api
@@ -1179,13 +1180,16 @@ say("bitcoin: сканер блоков бота, база сервисного 
     ("WATCH_MIN_USD_NANOS = 50LL" in _ws_btc and "CREATE TABLE IF NOT EXISTS btc_watch" in _ws_btc
                     and "std::string btcStatsLine()" in _ws_btc
                     and 'txt=="/statsbtc"' in read(os.path.join(BOT, "main.cpp"))))
-say("bitcoin: блоки с узлов по JSON-RPC (свой WHALE_BTC_RPC + публичные), без blockchain.info и walletexplorer",
+# С 28.12.2026 блок без своего узла — одним ответом blockchain.info /rawblock
+# (запасной — Esplora страницами, под лимитом); walletexplorer — нет.
+say("bitcoin: блоки с узлов по JSON-RPC (свой WHALE_BTC_RPC + публичные), затем blockchain.info и Esplora; без walletexplorer",
     'btcRpc("getblock", json::array({b.hash, 3})' in _ws_btc and 'std::getenv("WHALE_BTC_RPC")' in _ws_btc
     and 'if (!i.contains("prevout") || !i["prevout"].is_object()) return false;' in _ws_btc
     and "std::string safeUrl(const std::string& url)" in _ws_btc and "body->size() + s * n > BODY_MAX" in _ws_btc
     and "DELETE FROM btc_labels WHERE how = 'we';" in _ws_btc
-    and "blockchain.info" not in _ws_btc and "walletexplorer.com/api" not in _ws_btc
-    and "/api/block/" not in _ws_btc and "/api/block-height/" not in _ws_btc)
+    and "walletexplorer.com/api" not in _ws_btc
+    and 'const char* const BCI_HOST = "https://blockchain.info";' in _ws_btc and "bool parseBciBlock(const json& j, Block& b)" in _ws_btc
+    and "loadFromBci(b) || loadFromEsplora(b)" in _ws_btc and "constexpr long long ES_GAP_MS = 6000;" in _ws_btc)
 say("bitcoin: самоочистка как у BSC (откаты разобранных блоков, снимки адресов, пустые потоки, WAL) и /statsbtc с Lag, TX, узлами и разбором",
     "constexpr long long FINAL_DEPTH = 12;" in _ws_btc and "UPDATE btc_blocks SET flow = NULL WHERE flow IS NOT NULL" in _ws_btc
     and "NOT EXISTS (SELECT 1 FROM btc_moves m WHERE m.wallet = btc_addr.address)" in _ws_btc
@@ -2194,23 +2198,34 @@ say("ликвидации, история интереса и фандинга, 
     and "LIQS_KEEP = 7 * 86400" in api and "liqs_start()" in pybody(api, "def warmup(")
     and "def _liq_gather(" in api and "wt_liqmap.set_gather(_liq_gather)" in api
     and "def oi_hist(" in api and "def _fund_hist(" in api and 'FUND_HIST_EX = ("Binance", "Bybit", "OKX", "Hyperliquid", "Gate", "Bitget", "Deribit",' in api
-    and "def calendar_data(" in api and "ff_calendar_thisweek.json" in api and '("2026-10-28", 18)' in api
+    and "calendar_data = wt_calendar.data" in api
     and all(f'"{x}"' in api.split("PAID_PATHS = frozenset(")[1][:900] for x in ("liqs", "oihist", "calendar"))
     and "location /xr/binance-ws/" in _ngx2 and "location /xr/bybit-ws/" in _ngx2
     and 'proxy_set_header Upgrade $http_upgrade;' in _ngx2
     and all(x in read(f"{APP}/src/screens/registry.ts") for x in ("liqs: LiqsScreen", "oihist: OiHistScreen", "calendar: CalendarScreen")))
 
-say("календарь: макро всех стран, отчёты компаний, листинги бирж, экспирации CME",
-    "def _cal_earnings(" in api and "def _cal_listings(" in api and "def _cal_cme(" in api
-    and "cal_ev2" in api and '"COIN"' in api and "api.nasdaq.com/api/calendar/earnings" in api
-    and "announcements-new-listings" in api and "calendar_data()" in pybody(api, "def liq_warm_refresher(")
-    and all(f'"{x}"' in read(f"{APP}/src/screens/CalendarScreen.tsx") for x in ("earn", "list", "cme")))
-say("календарь обновляется сам: ФРС с её сайта, отчёты по дням, ленты бирж по отдельности, экран раз в пять минут",
-    "CAL_FOMC_URL" in api and "for t, tent in _cal_fomc_dates():" in pybody(api, "def _cal_build(")
-    and "_cal_earn_days[day0 + i * 86400] = (mono, rows)" in api and "_cal_list_last[key] = got" in api
-    and 'con.execute("DELETE FROM cal_ev2 WHERE t BETWEEN ? AND ?", (min(week), max(week)))' in api
-    and "_cal_ff_at = time.monotonic() - CAL_FF_EVERY + 300" in api
+_wcal = read(f"{APP}/wt_calendar.py")
+# Решение владельца 29.12.2026: ForexFactory, Nasdaq, отчёты компаний и
+# Binance убраны (их условия запрещают показ); макро — расписания самих
+# ведомств; отдельный модуль до уровня халвинга.
+say("календарь: модуль wt_calendar — расписания ведомств (ФРС, BLS, BEA, Census, Минтруд, ЕЦБ, Банк Англии, Банк Японии), листинги OKX и Bybit",
+    all(f"def parse_{x}(" in _wcal for x in ("bls", "bea", "census", "ecb", "boe", "boj", "okx", "bybit"))
+    and "def fed_decisions(" in _wcal and "def claims(" in _wcal and "def minutes(" in _wcal and "def cme(" in _wcal
+    and "def good_friday(" in _wcal and "calendar_data = wt_calendar.data" in api
+    and "wt_calendar.set_options(_cal_options)" in api and "wt_calendar.set_cache_dir(CACHE_DIR)" in api
+    and 'con.execute("DROP TABLE IF EXISTS cal_ev2")' in api
+    and all(x not in api + _wcal for x in ("nfs.faireconomy.media", "api.nasdaq.com/api/calendar", "bapi/composite/v1/public/cms"))
+    and "calendar_data()" in pybody(api, "def liq_warm_refresher(")
+    and '"cal_f_earn"' not in read(f"{APP}/src/screens/CalendarScreen.tsx") and '"cal_f_earn"' not in read(f"{APP}/tools/i18n.json")
     and 'document.addEventListener("visibilitychange", pull);' in read(f"{APP}/src/screens/CalendarScreen.tsx"))
+_wf = read(f"{APP}/.github/workflows/tests.yml")
+say("календарь — до уровня халвинга: тесты api/fuzz/security/policy, TS и свойства, e2e, покрытие 100 %, мутации в CI",
+    all(os.path.exists(f"{APP}/tests/{x}") for x in ("test_calendar_api.py", "test_calendar_fuzz.py", "test_calendar_security.py",
+                                                    "test_calendar_policy.py", "calendar.test.ts", "calendar.props.test.ts",
+                                                    "e2e/calendar.e2e.test.ts", "fixtures/calendar.json"))
+    and "mutation-calendar:" in _wf and "python tools/mutate-calendar.py" in _wf
+    and "--include='*/wt_calendar.py'" in _wf and "--test-coverage-include='src/lib/calendar.ts'" in _wf
+    and "npm run typecheck:calendar" in _wf and "wt_calendar.py" in _wf.split("mypy==")[1].split("\n")[0])
 _shield = read(f"{APP}/wt_shield.py") if os.path.exists(f"{APP}/wt_shield.py") else ""
 say("щит API: тело, соединения, тайм-аут, баны за ключ, логи без секретов, ошибки без текста",
     "import wt_shield as shield" in api and "class ShieldServer(ThreadingHTTPServer):" in _shield
@@ -2234,11 +2249,11 @@ say("дайджест v3: все вкладки — ликвидации, инт
     and "<FoldCtx.Provider value>" in read(f"{APP}/src/screens/DigestTab.tsx")
     and ".dg-fold-l.up::before" in read(f"{APP}/src/styles/app.css"))
 _cal = read(f"{APP}/src/screens/CalendarScreen.tsx")
-say("календарь понятен: объяснение по нажатию, страна словами, экспирации без жаргона, важность — для крипты",
-    "function explain(lang: Lang, e: CalEv): string {" in _cal and '<div className="cal-x">' in _cal
+say("календарь понятен: объяснение по нажатию с источником ведомства, страна словами, экспирации без жаргона",
+    "const explain = (lang: Lang, e: CalEv): string => t(lang, explainKey(e));" in _cal and '<div className="cal-x">' in _cal
     and "const COUNTRY: Record<string, DictKey> = {" in _cal and 't(lang, "cal_opt_sub"' in _cal
-    and 'cal_tap_hint' in _cal and "def _cal_imp_crypto(" in api
-    and api.count("_cal_imp_crypto(cc, ") == 2 and "prev = (_cal_nq_days.get(key) or (0, []))[1]" in api)
+    and 'cal_tap_hint' in _cal and 't(lang, "cal_src_one", { x: SRC_NAME[e.src] ?? e.src })' in _cal
+    and "export function explainKey(e: CalEv): DictKey {" in read(f"{APP}/src/lib/calendar.ts"))
 say("картинки выпуска для скачивания из приложения нет — выпуск картинками только в канале",
     not os.path.exists(f"{APP}/src/lib/digestImage.ts") and "/api/digest/image" not in api
     and "/api/digest/image" not in _ngx and "MAX_UPLOAD" not in _shield
@@ -2343,12 +2358,11 @@ say("перекосы фандинга на уровне халвинга: св�
     and "if (late >= PAY_OLD) return null;" in read(f"{APP}/src/lib/fund.ts")
     and '<Boundary name="fund"' in _fscr
     and "--fail-under=100" in read(f"{APP}/.github/workflows/tests.yml").split("mutation-fund:")[1].split("\n  mutation-")[0])
-say("календарь: макро Nasdaq на недели вперёд, опционы и в первой сборке после запуска",
-    "def _cal_nasdaq_macro(" in api and "api.nasdaq.com/api/calendar/economicevents" in api
-    and "time.gmtime(day + 86400)" in pybody(api, "def _cal_nasdaq_macro(")
-    and 'e["t"] > max(ff_end, lo)' in pybody(api, "def _cal_build(")
-    and "cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)" in pybody(api, "def _cal_build(")
-    and read(f"{APP}/src/screens/CalendarScreen.tsx").index('"cal_m_adp"') < read(f"{APP}/src/screens/CalendarScreen.tsx").index('"cal_m_nfp"'))
+say("календарь: экспирации опционов и в первой сборке после запуска, CME — до праздника",
+    "cached_bg(_OPT, sym, OPT_TTL, lambda s=sym: _opt_build(s), wait=True)" in pybody(api, "def _cal_options(")
+    and "if (g.tm_mon, g.tm_mday) in ((12, 25), good_friday(g.tm_year)):" in _wcal
+    # Старые выпуски дайджеста — по тексту: ADP проверяется раньше NFP.
+    and (lambda leg: leg.index('"cal_m_adp"') < leg.index('"cal_m_nfp"'))(read(f"{APP}/src/lib/calendar.ts").split("const LEGACY")[1]))
 say("календарь: подписан часовой пояс, у каждого события — отсчёт до него",
     all(x in read(f"{APP}/src/screens/CalendarScreen.tsx") for x in
         ("function zoneLabel()", 't(lang, "cal_tz", { z: zoneLabel() })', "function rowCountdown(", 't(lang, "cal_in_ms"')))

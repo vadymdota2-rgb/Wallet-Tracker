@@ -93,8 +93,14 @@ class DiskCacheTest(unittest.TestCase):
         self.assertFalse([x for x in os.listdir(self.dir) if x.endswith(".tmp")])
 
     def test_heavy_stores_are_on_disk(self):
-        for store in (api._BTC, api._BSCX, api._OIH, api._CHART, api._OPT, api._CAL):
+        for store in (api._BTC, api._BSCX, api._OIH, api._CHART, api._OPT):
             self.assertIn(id(store), api._DISK)
+        # Календарь (wt_calendar, с 29.12.2026) держит на диске сам свои
+        # расписания ведомств: после перезапуска лента собирается за секунды
+        # (объявления — четыре быстрых запроса, опционы — из _OPT выше).
+        self.assertEqual(api.wt_calendar.SAVED, "calendar_sched.json")
+        with open(api.__file__, encoding="utf-8") as f:
+            self.assertIn("wt_calendar.set_cache_dir(CACHE_DIR)", f.read())
 
 
 class EtfFileTest(unittest.TestCase):
