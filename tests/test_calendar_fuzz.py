@@ -15,6 +15,7 @@ import json
 import math
 import os
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -154,7 +155,10 @@ class FuzzTest(unittest.TestCase):
             self.check(n, reply)
             if n % 8 == 0:
                 replies.append(reply)
-        self.app_accepts_everything(replies)
+        # Приложение — тем же ответам (без Node — на сервере Debian — только
+        # правила сервера выше; договор с приложением проверяет CI на Ubuntu).
+        if shutil.which("node"):
+            self.app_accepts_everything(replies)
 
     def app_accepts_everything(self, replies: list) -> None:
         """Каждый ответ сервера validCal принимает целиком — ни одно событие
