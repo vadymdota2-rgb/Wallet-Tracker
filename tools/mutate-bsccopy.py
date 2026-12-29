@@ -56,6 +56,10 @@ MUTANTS = [
     (TS, "n <= BC_MOST && (", "(", "не больше десяти"),
     (TS, "n > v[i - 1]", "true", "номера не повторяются"),
     (TS, "if (!list.includes(n)) return n;", "return n;", "номер нового — свободный"),
+    (TS, "later(v[\"buy_px\"]) && ", "", "цена не числом"),
+    (TS, "v === undefined || num(v)", "num(v)", "прежняя служба без цен — не отказ"),
+    (TS, 'd.state === "CLOSED" ? "продано"', 'd.state ? "продано"', "у открытой — цена сейчас"),
+    (TS, "if (!(a > 0)) return", "if (false) return", "цена неизвестна — пусто"),
     (API, 'bsccopy.status(qs.get("n", [None])[0])', "bsccopy.status()", "состояние — названного кошелька"),
     (API, "bsccopy.switch(False, b)", "bsccopy.switch(False, {})", "«Стоп» — названному кошельку"),
     (API, """                if _owner_or_404(self, chat, path):

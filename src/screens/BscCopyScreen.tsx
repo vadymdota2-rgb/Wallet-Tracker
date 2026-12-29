@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Segmented, Skeleton } from "../components/ui";
-import { bcAlive, bcFree, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
+import { bcAlive, bcFree, bcNet, bcNumber, bcPrices, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
   type BscCopyFail, type BscCopyReply } from "../lib/bsccopy";
 import { bscCopyDo, fetchBscCopy } from "../lib/api";
 import { shortAddr } from "../lib/format";
@@ -71,6 +71,12 @@ type Do = (op: "start" | "stop" | "add" | "remove" | "set", body: Record<string,
 /** Имя монеты: буквы из её контракта (их пишет кто угодно), рядом всегда адрес. */
 const coin = (d: BcDeal): string => (d.sym ? `${d.sym} · ${shortAddr(d.token)}` : shortAddr(d.token));
 
+/** Цены покупки и продажи — своей строкой. */
+const Prices = ({ d }: { d: BcDeal }) => {
+  const s = bcPrices(d);
+  return s ? <>{s}<br /></> : null;
+};
+
 function OpenDeal({ d }: { d: BcDeal }) {
   const v = bcNet(d);
   const live = d.state !== "BUYING";
@@ -81,7 +87,7 @@ function OpenDeal({ d }: { d: BcDeal }) {
     <Row wrap title={coin(d)}
          sub={`${what} · ${d.bought ? `куплено ${at(d.bought)}` : `сигнал ${at(d.sig)}`} · потрачено ${bcUsd(d.cost)}`
            + (live ? ` · сейчас дадут ${d.mark > 0 ? bcUsd(d.mark) : "0 $: продажа не проходит"}` : "")}
-         sub2={`за ${shortAddr(d.leader)}${d.why ? ` · ${d.why}` : ""}`}
+         sub2={<><Prices d={d} />{`за ${shortAddr(d.leader)}${d.why ? ` · ${d.why}` : ""}`}</>}
          value={live ? bcUsd(v, true) : "—"} {...(live ? tone(v) : {})} />
   );
 }
@@ -222,7 +228,7 @@ function Body({ st, busy, act }: { st: BscCopyReply; busy: boolean; act: Do }) {
       <Deals title="Закрытые сделки" rows={st.closed} empty="Закрытых сделок ещё нет" row={(d) => (
         <Row wrap title={coin(d)} value={bcUsd(bcNet(d), true)} {...tone(bcNet(d))}
              sub={`${at(d.bought || d.sig)} → ${at(d.closed)} · потрачено ${bcUsd(d.cost)}, получено ${bcUsd(d.got)}`}
-             sub2={`за ${shortAddr(d.leader)}${d.why ? ` · ${d.why}` : ""}`} />
+             sub2={<><Prices d={d} />{`за ${shortAddr(d.leader)}${d.why ? ` · ${d.why}` : ""}`}</>} />
       )} />
       <Deals title="Пропущенные покупки" rows={st.skipped} empty="Пропущенных покупок нет" row={(d) => (
         <Row wrap title={coin(d)} sub={`${at(d.sig)} · ${d.why}`} sub2={`за ${shortAddr(d.leader)}`} />

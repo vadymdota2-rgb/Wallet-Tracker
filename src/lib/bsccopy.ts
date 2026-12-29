@@ -10,6 +10,9 @@ export interface BcDeal {
   sig: number; bought: number; closed: number;
   /** Доллары: потрачено и получено с комиссиями; сколько дадут сейчас. */
   cost: number; got: number; mark: number;
+  /** Просьба владельца 29.12.2026: доллары за монету — покупка и продажа (у открытой — сколько
+   *  дадут сейчас); 0 — неизвестно, нет поля — служба на сервере ещё не обновлена. */
+  buy_px?: number; sell_px?: number;
   moved: boolean; why: string;
 }
 export interface BcTotal {
@@ -35,12 +38,13 @@ const nums = (o: Obj, keys: readonly string[]): boolean => keys.every((k) => num
 const arr = (v: unknown, ok: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(ok);
 const addr = (v: unknown): v is string => typeof v === "string" && /^0x[0-9a-f]{40}$/.test(v);
 const maybe = (v: unknown): boolean => v === null || num(v);
+const later = (v: unknown): boolean => v === undefined || num(v);
 
 const TOTAL = ["cost", "got", "mark", "live", "closed", "wins", "closed_net", "skipped"] as const;
 const STATES = ["BUYING", "OPEN", "SELLING", "CLOSED", "SKIPPED"];
 const deal = (v: unknown): boolean => isObj(v) && nums(v, ["id", "sig", "bought", "closed", "cost", "got", "mark"])
   && addr(v["leader"]) && addr(v["token"]) && typeof v["sym"] === "string" && typeof v["why"] === "string"
-  && typeof v["moved"] === "boolean" && STATES.includes(v["state"] as string);
+  && later(v["buy_px"]) && later(v["sell_px"]) && typeof v["moved"] === "boolean" && STATES.includes(v["state"] as string);
 const leader = (v: unknown): boolean => isObj(v) && addr(v["addr"]) && typeof v["active"] === "boolean" && nums(v, ["added", ...TOTAL]);
 /** Настройка — внутри своих пределов (предел «выше его цены» бывает 0 — не проверять). */
 const limit = (v: unknown): boolean => isObj(v) && num(v["v"]) && num(v["lo"]) && num(v["hi"])
@@ -89,6 +93,18 @@ export function bcUsd(v: number, sign = false): string {
   const a = Math.abs(v).toFixed(2);
   const zero = a === "0.00";
   return `${v < 0 && !zero ? "−" : sign && !zero ? "+" : ""}${a} $`;
+}
+
+/** Цена монеты: четыре значащие цифры без степеней — «0.000006871 $». */
+export const bcPrice = (v: number): string => `${v.toFixed(Math.min(30, Math.max(2, 3 - Math.floor(Math.log10(v)))))} $`;
+
+/** «куплено по … → продано по … (+114 %)»; цена неизвестна — пусто. Процент — без комиссии сети. */
+export function bcPrices(d: BcDeal): string {
+  const { buy_px: a = 0, sell_px: b = 0 } = d;
+  if (!(a > 0)) return "";
+  const p = Math.round((b / a - 1) * 100);
+  return `куплено по ${bcPrice(a)}`
+    + (b > 0 ? ` → ${d.state === "CLOSED" ? "продано" : "сейчас"} по ${bcPrice(b)} (${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)} %)` : "");
 }
 
 /** Адрес BSC из поля ввода: пробелы по краям не мешают; не адрес — "". */

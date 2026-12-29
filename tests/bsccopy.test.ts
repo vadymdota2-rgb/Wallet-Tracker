@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bcAlive, bcFree, bcNet, bcNumber, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
+import { bcAlive, bcFree, bcNet, bcNumber, bcPrice, bcPrices, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
 
 type Any = Record<string, unknown>;
 const raw = readFileSync(new URL("./fixtures/bsccopy_tab.json", import.meta.url), "utf8");
@@ -20,6 +20,7 @@ test("порча любого поля — ответа нет, а не мусо
     for (const k of Object.keys(o)) {
       const was = o[k];
       for (const bad of [undefined, "<b>", Number.NaN, Number.POSITIVE_INFINITY, { a: 1 }]) {
+        if (bad === undefined && (k === "buy_px" || k === "sell_px")) continue;      // прежняя служба цен не присылает
         if (typeof was === "string" && typeof bad === "string" && (k === "sym" || k === "why")) continue;
         o[k] = bad;
         assert.equal(checkBscCopy(root), null, `${k} = ${String(bad)}`);
@@ -73,6 +74,21 @@ test("итог и деньги", () => {
   assert.equal(bcRoom({ ...s, reserve: null }), null);
   assert.deepEqual([bcUsd(2.5, true), bcUsd(-0.852, true), bcUsd(5), bcUsd(-0.001, true), bcUsd(0.001, true)],
     ["+2.50 $", "−0.85 $", "5.00 $", "0.00 $", "0.00 $"]);
+});
+
+test("цены покупки и продажи (просьба владельца 29.12.2026)", () => {
+  assert.deepEqual([0.00000687134, 0.0123456, 1, 12.3456, 5432.1, 4.2e-13].map(bcPrice),
+    ["0.000006871 $", "0.01235 $", "1.000 $", "12.35 $", "5432.10 $", "0.0000000000004200 $"]);
+  assert.equal(bcPrice(1e-40), `0.${"0".repeat(30)} $`);
+  const d = good().closed[0]!;
+  assert.equal(bcPrices({ ...d, buy_px: 2e-6, sell_px: 4.28e-6 }), "куплено по 0.000002000 $ → продано по 0.000004280 $ (+114 %)");
+  assert.equal(bcPrices({ ...d, state: "OPEN", buy_px: 2e-6, sell_px: 1e-6 }), "куплено по 0.000002000 $ → сейчас по 0.000001000 $ (−50 %)");
+  assert.equal(bcPrices({ ...d, buy_px: 2, sell_px: 2 }), "куплено по 2.000 $ → продано по 2.000 $ (0 %)");
+  assert.equal(bcPrices({ ...d, buy_px: 2, sell_px: 0 }), "куплено по 2.000 $");
+  assert.equal(bcPrices({ ...d, buy_px: 0, sell_px: 2 }), "");
+  const { buy_px: _a, sell_px: _b, ...old } = d;
+  assert.equal(bcPrices(old), "");
+  assert.ok(checkBscCopy({ ...good(), closed: [old] })?.ok);
 });
 
 test("поля ввода", () => {

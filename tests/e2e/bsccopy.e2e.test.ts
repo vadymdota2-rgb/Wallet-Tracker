@@ -110,7 +110,8 @@ describe("Копирование BSC", () => {
       await page.getByText("PEPE").waitFor();
       const s = await text(page);
       for (const part of ["покупает", "0.0532 BNB", "≈ 26.61 $", "хватит на покупок: примерно 4", "+0.64 $", "−0.85 $", HE, "+1.49 $",
-        "сейчас дадут 6.50 $", "CAKECAT", "он продал", "цена уже на 100 % выше его цены", "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a", "5 $", "30 %"]) {
+        "сейчас дадут 6.50 $", "CAKECAT", "он продал",
+        "куплено по 0.000004000 $ → продано по 0.000003333 $ (−17 %)", "→ сейчас по 0.000002600 $ (+30 %)", "цена уже на 100 % выше его цены", "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a", "5 $", "30 %"]) {
         assert.ok(s.includes(part), `${width}: нет «${part}» в\n${s}`);
       }
       const wide = await page.evaluate(() => [...document.querySelectorAll(".sheet *")]
