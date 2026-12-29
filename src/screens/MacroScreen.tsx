@@ -1,0 +1,411 @@
+/**
+ * Макро-глобус: страны окрашены по тренду шести показателей ОЭСР (инфляция,
+ * безработица, рост ВВП, опережающий индикатор, доверие бизнеса и
+ * потребителей). Правило владельца 29.12.2026: зелёный — почти всё хорошо,
+ * красный — почти всё плохо, жёлтый — поровну; серый — данных мало. Цвет
+ * считает сервер (wt_macro.py), проверка ответа и математика глобуса —
+ * src/lib/macro.ts. Бесплатный — Премиум на него не распространяется.
+ *
+ * Глобус крутится сам (если человек не просил меньше движения), тянется
+ * пальцем по горизонтали (по вертикали страница листается), приближается
+ * щипком, колесом мыши, двойным касанием и кнопками «+» и «−» (приближенный
+ * тянется во все стороны, на крупном масштабе подписаны страны), касание
+ * страны открывает её карточку: каждый показатель — сейчас и периодом раньше, и
+ * хорошо это или плохо. Ниже — те же страны списком по цветам: для тех, кто
+ * не различает цвета или не видит экран, и для маленьких стран.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useApp } from "../store/app";
+import { t } from "../i18n/t";
+import type { DictKey } from "../i18n/types";
+import { haptic } from "../lib/telegram";
+import { fetchMacro, peekMacro } from "../lib/api";
+import {
+  COLORS, INDS, ISO2, LABEL_ZOOM, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
+  wrap, type MacroColor, type Shape,
+} from "../lib/macro";
+import { Card, Empty, Skeleton } from "../components/ui";
+import type { MacroCountry, MacroReply } from "../lib/types";
+import { Frame } from "./Screen";
+
+type Lang = Parameters<typeof t>[0];
+
+const FILL: Record<MacroColor | "none", string> = {
+  g: "#22c55e", y: "#eab308", r: "#ef4444", n: "#64748b", none: "#1f3550",
+};
+const COLOR_KEY: Record<MacroColor, DictKey> = { g: "mg_g", y: "mg_y", r: "mg_r", n: "mg_n" };
+const IND_KEY: Record<string, DictKey> = {
+  cpi: "mg_i_cpi", une: "mg_i_une", gdp: "mg_i_gdp", cli: "mg_i_cli", bci: "mg_i_bci", cci: "mg_i_cci",
+};
+/** Наклон глобуса (широта центра) и скорость вращения, градусов в секунду. */
+const TILT = 20;
+const SPEED = 6;
+/** Сколько ждать после касания, прежде чем глобус снова поедет сам, мс. */
+const IDLE = 4000;
+/** Меньше этого сдвиг пальца — касание, а не перетаскивание, px. */
+const TAP = 6;
+
+function countryName(lang: Lang, iso3: string): string {
+  const iso2 = ISO2[iso3];
+  try {
+    return (iso2 && new Intl.DisplayNames([lang], { type: "region" }).of(iso2)) || iso3;
+  } catch {
+    return iso3;
+  }
+}
+
+/** Флаг из двух букв кода (региональные символы Юникода). */
+const flag = (iso3: string): string =>
+  [...(ISO2[iso3] ?? "")].map((c) => String.fromCodePoint(0x1f1a5 + c.charCodeAt(0))).join("");
+
+/** «2026-11» → «нояб. 2026», «2026-Q3» → «Q3 2026». */
+function periodLabel(lang: Lang, at: string): string {
+  const [y, m] = at.split("-");
+  if (m?.startsWith("Q")) return `${m} ${y}`;
+  try {
+    return new Intl.DateTimeFormat(lang, { month: "short", year: "numeric", timeZone: "UTC" })
+      .format(Date.UTC(Number(y), Number(m) - 1, 1));
+  } catch {
+    return at;
+  }
+}
+
+function num(lang: Lang, v: number, pct: boolean): string {
+  let s = v.toFixed(1);
+  try {
+    s = new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(v);
+  } catch {
+    /* язык без форматов чисел — как есть */
+  }
+  return pct ? `${s}\u00a0%` : s;
+}
+
+function CountryCard({ lang, code, c }: { lang: Lang; code: string; c: MacroCountry | undefined }) {
+  return (
+    <Card>
+      <div className="mg-card" aria-live="polite">
+        <div className="mg-head">
+          <span className="mg-flag" aria-hidden="true">{flag(code)}</span>
+          <b>{countryName(lang, code)}</b>
+          {c ? <em className={`mg-badge ${c.c}`}>{t(lang, COLOR_KEY[c.c])}</em> : null}
+        </div>
+        {c ? (
+          <ul className="mg-inds">
+            {INDS.map(([k, pct]) => {
+              const ind = c.i[k];
+              return (
+                <li key={k} className={ind ? `mg-ind d${ind.d + 1}` : "mg-ind miss"}>
+                  <span className="mg-ind-n">{t(lang, IND_KEY[k]!)}</span>
+                  {ind ? (
+                    <>
+                      <b>{num(lang, ind.v, pct)}</b>
+                      <small>{t(lang, "mg_was", { x: num(lang, ind.p, pct), d: periodLabel(lang, ind.pat) })} → {periodLabel(lang, ind.at)}</small>
+                      <span className="mg-mark">
+                        {ind.d > 0 ? "▲ " : ind.d < 0 ? "▼ " : "• "}
+                        {t(lang, ind.d > 0 ? "mg_good" : ind.d < 0 ? "mg_bad" : "mg_flat")}
+                      </span>
+                    </>
+                  ) : (
+                    <small>{t(lang, "mg_miss")}</small>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="mg-none">{t(lang, "mg_none")}</p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
+  shapes: Shape[]; reply: MacroReply; sel: string; onPick: (code: string) => void; label: string;
+  names: Record<string, string>; lang: Lang;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const view = useRef({ lon: 10, lat: TILT, k: 1, kTo: 1, touched: 0, target: null as [number, number] | null });
+  // Пальцы на глобусе: id → точка; щипок — по двум первым.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ x: number; y: number; lon: number; lat: number; moved: boolean; d0: number; k0: number; at: number } | null>(null);
+  const lastTap = useRef({ t: 0, x: 0, y: 0 });
+  const [zoomed, setZoomed] = useState(false);
+
+  // Выбранная страна — поворот к ней (плавно, в кадрах рисования).
+  useEffect(() => {
+    // Пустой выбор — не страна: у стран без данных код тоже пустой.
+    const s = sel ? shapes.find((x) => x.id === sel) : undefined;
+    if (s) view.current.target = center(s);
+  }, [sel, shapes]);
+
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return undefined;
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    let raf = 0;
+    let last = performance.now();
+    const draw = (now: number) => {
+      const ctx = cv.getContext("2d");
+      const v = view.current;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      // Масштаб — плавно к цели (кнопки, колесо, двойное касание).
+      v.k += (v.kTo - v.k) * (still ? 1 : Math.min(1, dt * 10));
+      if (v.target) {
+        const [tl, tt] = v.target;
+        const dl = wrap(tl - v.lon);
+        v.lon = wrap(v.lon + dl * (still ? 1 : Math.min(1, dt * 4)));
+        v.lat += (Math.max(-80, Math.min(80, tt)) - v.lat) * (still ? 1 : Math.min(1, dt * 4));
+        if (Math.abs(dl) < 0.2) v.target = null;
+      } else if (!still && !gesture.current && !sel && v.k < 1.05 && now - v.touched > IDLE) {
+        v.lon = wrap(v.lon + SPEED * dt);
+      }
+      if (ctx) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = cv.clientWidth;
+        if (cv.width !== Math.round(w * dpr)) {
+          cv.width = Math.round(w * dpr);
+          cv.height = Math.round(w * dpr);
+        }
+        const R = (w / 2) * 0.96 * v.k;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, w);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
+        const g = ctx.createRadialGradient(w / 2 - R / 3, w / 2 - R / 3, R / 8, w / 2, w / 2, R);
+        g.addColorStop(0, "#14365c");
+        g.addColorStop(1, "#071a2e");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.clip();
+        const labels: [string, number, number][] = [];
+        for (const s of shapes) {
+          const col = s.id ? reply.countries[s.id]?.c : undefined;
+          ctx.beginPath();
+          let any = false;
+          for (const ring of s.r) {
+            const pts = ringPath(ring, v.lon, v.lat);
+            if (!pts) continue;
+            any = true;
+            pts.forEach(([x, y], k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, w / 2 + x * R, w / 2 - y * R));
+            ctx.closePath();
+          }
+          if (!any) continue;
+          ctx.fillStyle = FILL[col ?? "none"];
+          ctx.fill("evenodd");
+          ctx.lineWidth = s.id && s.id === sel ? 2 : 0.6;
+          ctx.strokeStyle = s.id && s.id === sel ? "#ffffff" : "rgba(255,255,255,0.28)";
+          ctx.stroke();
+          if (s.id && v.k >= LABEL_ZOOM) {
+            const [cl, ct] = center(s);
+            const p = project(cl, ct, v.lon, v.lat);
+            if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R]);
+          }
+        }
+        // Подписи стран — поверх всех контуров, с тёмной обводкой (читаются на любом цвете).
+        ctx.font = "600 11px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        for (const [text, x, y] of labels) {
+          if (x < 0 || x > w || y < 0 || y > w) continue;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(4,12,24,0.85)";
+          ctx.strokeText(text, x, y);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(text, x, y);
+        }
+        ctx.restore();
+        ctx.beginPath();
+        ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(120,180,255,0.35)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    // Колесо мыши — приблизить и отдалить (обработчик не пассивный: страница при этом не листается).
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      setZoom(wheel(view.current.kTo, e.deltaY));
+    };
+    cv.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      cancelAnimationFrame(raf);
+      cv.removeEventListener("wheel", onWheel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shapes, reply, sel, names]);
+
+  const setZoom = (k: number) => {
+    const v = view.current;
+    v.kTo = clampZoom(k);
+    v.touched = performance.now();
+    setZoomed(v.kTo > 1.05);
+  };
+  /** Точка экрана → доли радиуса и радиус в px (с масштабом). */
+  const point = (x: number, y: number, rect: DOMRect) => {
+    const R = (rect.width / 2) * 0.96 * view.current.k;
+    return { x: (x - rect.left - rect.width / 2) / R, y: -(y - rect.top - rect.height / 2) / R, R };
+  };
+  const spread = () => {
+    const [a, b] = [...fingers.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+  };
+
+  return (
+    <div className="mg-stage">
+      <canvas
+        ref={ref}
+        className={zoomed ? "mg-globe zoomed" : "mg-globe"}
+        role="img"
+        aria-label={label}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+          fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const v = view.current;
+          gesture.current = { x: e.clientX, y: e.clientY, lon: v.lon, lat: v.lat, moved: fingers.current.size > 1,
+            d0: spread(), k0: v.kTo, at: performance.now() };
+          v.touched = performance.now();
+          v.target = null;
+        }}
+        onPointerMove={(e) => {
+          const gs = gesture.current;
+          if (!gs || !fingers.current.has(e.pointerId)) return;
+          fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const v = view.current;
+          v.touched = performance.now();
+          if (fingers.current.size > 1) {
+            // Щипок: масштаб — по расстоянию между пальцами.
+            if (!gs.d0) Object.assign(gs, { d0: spread(), k0: v.kTo });
+            v.kTo = v.k = pinch(gs.k0, gs.d0, spread());
+            setZoomed(v.kTo > 1.05);
+            return;
+          }
+          const dx = e.clientX - gs.x;
+          const dy = e.clientY - gs.y;
+          if (Math.abs(dx) + Math.abs(dy) > TAP) gs.moved = true;
+          if (!gs.moved) return;
+          const R = point(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect()).R;
+          // Не приближен — тянется только по кругу (вертикально листается страница).
+          [v.lon, v.lat] = dragView(gs.lon, gs.lat, dx, v.k > 1.05 ? dy : 0, R);
+        }}
+        onPointerUp={(e) => {
+          const gs = gesture.current;
+          fingers.current.delete(e.pointerId);
+          view.current.touched = performance.now();
+          if (fingers.current.size) {
+            // Один палец остался после щипка — дальше он тянет, а не щиплет.
+            const [f] = [...fingers.current.values()];
+            if (gs && f) Object.assign(gs, { x: f.x, y: f.y, lon: view.current.lon, lat: view.current.lat, d0: 0 });
+            return;
+          }
+          gesture.current = null;
+          if (!gs || gs.moved) return;
+          const now = performance.now();
+          const rect = e.currentTarget.getBoundingClientRect();
+          const p = point(e.clientX, e.clientY, rect);
+          const ll = invert(p.x, p.y, view.current.lon, view.current.lat);
+          const lt = lastTap.current;
+          lastTap.current = { t: now, x: e.clientX, y: e.clientY };
+          // Двойное касание — приблизить к этому месту.
+          if (now - lt.t < 320 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 24) {
+            if (ll) view.current.target = ll;
+            setZoom(view.current.kTo * 2);
+            return;
+          }
+          const code = ll ? hit(shapes, ll[0], ll[1]) : "";
+          if (code) {
+            haptic("select");
+            onPick(code);
+          }
+        }}
+        onPointerCancel={(e) => {
+          fingers.current.delete(e.pointerId);
+          if (!fingers.current.size) gesture.current = null;
+        }}
+      />
+      <div className="mg-zoom">
+        <button type="button" aria-label={t(lang, "mg_zoom_in")} onClick={() => { haptic("select"); setZoom(view.current.kTo * 1.6); }}>+</button>
+        <button type="button" aria-label={t(lang, "mg_zoom_out")} onClick={() => { haptic("select"); setZoom(view.current.kTo / 1.6); }}>−</button>
+        {zoomed ? (
+          <button type="button" aria-label={t(lang, "mg_zoom_reset")}
+            onClick={() => { haptic("select"); setZoom(1); view.current.target = [view.current.lon, TILT]; }}>⤢</button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function MacroScreen() {
+  const lang = useApp((s) => s.lang);
+  const [reply, setReply] = useState<MacroReply | null>(() => peekMacro());
+  const [failed, setFailed] = useState(false);
+  const [shapes, setShapes] = useState<Shape[]>([]);
+  const [sel, setSel] = useState("");
+
+  useEffect(() => {
+    void fetchMacro().then((r) => {
+      if (r?.ok) setReply(r);
+      else setFailed(true);
+    });
+    // Контуры стран — отдельным файлом: грузятся, только когда открыт глобус.
+    void import("../assets/globe.json").then((m) => setShapes(validShapes(m.default)));
+  }, []);
+
+  const count = useMemo(() => (reply ? tally(reply) : null), [reply]);
+  const groups = useMemo(() => {
+    if (!reply) return [];
+    return COLORS.map((c) => [c, Object.keys(reply.countries).filter((k) => reply.countries[k]!.c === c)
+      .sort((a, b) => countryName(lang, a).localeCompare(countryName(lang, b), lang))] as const);
+  }, [reply, lang]);
+
+  const names = useMemo(() => Object.fromEntries(Object.keys(ISO2).map((k) => [k, countryName(lang, k)])), [lang]);
+  const pick = (code: string) => setSel((s) => (s === code ? "" : code));
+  const label = count
+    ? `${t(lang, "mg_title")}: ${COLORS.map((c) => `${t(lang, COLOR_KEY[c])} — ${count[c]}`).join(", ")}`
+    : t(lang, "mg_title");
+
+  return (
+    <Frame title={t(lang, "mg_title")}>
+      <p className="lq-lead">{t(lang, "mg_sub")}</p>
+      {!reply ? (
+        failed ? <Empty text={t(lang, "mg_err")} /> : <Card><Skeleton rows={8} /></Card>
+      ) : (
+        <>
+          <div className="mg-wrap">
+            {shapes.length ? (
+              <Globe shapes={shapes} reply={reply} sel={sel} onPick={pick} label={label} names={names} lang={lang} />
+            ) : <div className="mg-globe mg-wait" aria-hidden="true" />}
+          </div>
+          <div className="mg-legend">
+            {COLORS.map((c) => (
+              <span key={c}><i className={`mg-dot ${c}`} />{t(lang, COLOR_KEY[c])} · {count?.[c] ?? 0}</span>
+            ))}
+          </div>
+          <p className="cal-tz">👆 {t(lang, "mg_tap")}</p>
+          <p className="cal-tz">🔍 {t(lang, "mg_zoom_hint")}</p>
+          {sel ? <CountryCard lang={lang} code={sel} c={reply.countries[sel]} /> : null}
+          {groups.map(([c, list]) => (list.length ? (
+            <section key={c} className="mg-group">
+              <h3><i className={`mg-dot ${c}`} />{t(lang, COLOR_KEY[c])}</h3>
+              <div className="mg-chips">
+                {list.map((k) => (
+                  <button key={k} type="button" aria-pressed={sel === k} className={sel === k ? "chip on" : "chip"}
+                    onClick={() => { haptic("select"); pick(k); }}>
+                    <span aria-hidden="true">{flag(k)}</span> {countryName(lang, k)}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : null))}
+          <p className="lq-src">{t(lang, "mg_how")}</p>
+          <p className="lq-src">{t(lang, "mg_src")}</p>
+        </>
+      )}
+    </Frame>
+  );
+}

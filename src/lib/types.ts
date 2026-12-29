@@ -1410,3 +1410,26 @@ export interface AtLive {
   equity_curve: [number, number][];
   trades: AtLiveTrade[];
 }
+
+/** Макро-глобус (wt_macro.py): показатель страны — последнее значение и
+ *  значение периодом раньше, их периоды («2026-11», «2026-Q3») и тренд:
+ *  1 — хорошо, -1 — плохо, 0 — без изменений. */
+export interface MacroInd {
+  v: number;
+  p: number;
+  at: string;
+  pat: string;
+  d: -1 | 0 | 1;
+}
+
+/** Страна: цвет (g — зелёный, y — жёлтый, r — красный, n — данных мало) и показатели. */
+export interface MacroCountry {
+  c: "g" | "y" | "r" | "n";
+  i: Partial<Record<"cpi" | "une" | "gdp" | "cli" | "bci" | "cci", MacroInd>>;
+}
+
+export interface MacroReply {
+  ok: boolean;
+  at: number;
+  countries: Record<string, MacroCountry>;
+}

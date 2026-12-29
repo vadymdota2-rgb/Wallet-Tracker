@@ -22,6 +22,7 @@ import { OptionsScreen } from "./OptionsScreen";
 import { LiqsScreen } from "./LiqsScreen";
 import { OiHistScreen } from "./OiHistScreen";
 import { CalendarScreen } from "./CalendarScreen";
+import { MacroScreen } from "./MacroScreen";
 import { FundingScreen } from "./FundingScreen";
 import { FearGreedScreen } from "./FearGreedScreen";
 import { DominanceScreen } from "./DominanceScreen";
@@ -54,6 +55,7 @@ export const SCREENS: Record<ScreenName, ComponentType<ScreenProps>> = {
   liqs: LiqsScreen,
   oihist: OiHistScreen,
   calendar: CalendarScreen,
+  macro: MacroScreen,
   funding: FundingScreen,
   fng: FearGreedScreen,
   dom: DominanceScreen,

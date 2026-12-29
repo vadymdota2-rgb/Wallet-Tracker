@@ -1,0 +1,168 @@
+/*
+ * Макро-глобус — проверка ответа и математика глобуса (src/lib/macro.ts): npm test.
+ *
+ * Образец ответа — tests/fixtures/macro.json: его собирает сам сервер
+ * (wt_macro) из выдуманных наборов (tests/macro_fake.py), и тест
+ * test_macro_api.FixtureTest следит, что образец не отстал от сервера.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  COLORS, INDS, ISO2, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
+  validMacro, validShapes, wrap,
+} from "../src/lib/macro.ts";
+
+const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.meta.url), "utf8")) as {
+  ok: true; at: number; countries: Record<string, unknown>; now: number;
+};
+const GLOBE = JSON.parse(readFileSync(new URL("../src/assets/globe.json", import.meta.url), "utf8")) as unknown;
+const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 };
+const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
+
+test("образец сервера принимается целиком", () => {
+  const r = validMacro(REAL);
+  assert.ok(r);
+  assert.deepEqual(Object.keys(r.countries).sort(), Object.keys(REAL.countries).sort());
+  assert.equal(r.at, REAL.at);
+  assert.equal("now" in r, false);
+  // Цвета образца — по правилу владельца (сервер): США — зелёный, Германия — красный…
+  assert.deepEqual(["USA", "DEU", "JPN", "ARG"].map((k) => r.countries[k]!.c), ["g", "r", "y", "n"]);
+  assert.deepEqual(tally(r), { g: 2, y: 14, r: 1, n: 1 });
+});
+
+test("ответ не того вида — null", () => {
+  for (const bad of [null, 5, "x", [], {}, { ok: false, at: 1_800_000_000, countries: {} },
+    { ok: true, at: "1", countries: {} }, { ok: true, at: 1.5e9 + 0.5, countries: {} }, { ok: true, at: 5, countries: {} },
+    { ok: true, at: 3e9, countries: {} }, { ok: true, at: 1_800_000_000, countries: [] }, { ok: true, at: 1_800_000_000 }]) {
+    assert.equal(validMacro(bad), null, JSON.stringify(bad));
+  }
+  assert.deepEqual(validMacro({ ok: true, at: 1_800_000_000, countries: {} }), { ok: true, at: 1_800_000_000, countries: {} });
+});
+
+test("показатель: числа, периоды, тренд; лишнее — мимо", () => {
+  assert.deepEqual(validInd({ ...IND, x: "<b>" }), IND);
+  assert.deepEqual(validInd({ ...IND, at: "2026-Q3", pat: "2026-Q2", d: 0 }), { ...IND, at: "2026-Q3", pat: "2026-Q2", d: 0 });
+  for (const bad of [null, 5, [], { ...IND, v: NaN }, { ...IND, p: Infinity }, { ...IND, v: "2.6" }, { ...IND, v: 2000 },
+    { ...IND, at: "2026-13" }, { ...IND, at: "2026-Q5" }, { ...IND, pat: 5 }, { ...IND, at: 5 }, { ...IND, pat: "2026-11" },
+    { ...IND, pat: "2026-12" }, { ...IND, d: 2 }, { ...IND, d: "1" }, { ...IND, d: undefined }]) {
+    assert.equal(validInd(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("страна: известный код, цвет из четырёх, показатели — только известные", () => {
+  const good = { c: "g", i: { cpi: IND, une: IND } };
+  assert.deepEqual(validCountry("USA", good), good);
+  for (const [code, bad] of [["XXX", good], ["constructor", good], ["USA", { ...good, c: "x" }], ["USA", { ...good, c: 1 }],
+    ["USA", { c: "g" }], ["USA", { c: "g", i: [] }], ["USA", { c: "g", i: {} }], ["USA", { c: "g", i: { zzz: IND } }],
+    ["USA", { c: "g", i: { cpi: { ...IND, v: NaN } } }], ["USA", { c: "g", i: { cpi: IND, une: { ...IND, d: 5 } } }], ["USA", null], ["USA", { c: "g", i: { toString: IND } }]] as const) {
+    assert.equal(validCountry(code, bad), null, `${code} ${JSON.stringify(bad)}`);
+  }
+  // Плохая страна выпадает, остальные остаются.
+  const r = validMacro({ ok: true, at: REAL.at, countries: { USA: good, XXX: good, DEU: { c: "q", i: {} } } });
+  assert.deepEqual(Object.keys(r!.countries), ["USA"]);
+});
+
+test("списки: показатели, цвета, страны", () => {
+  assert.deepEqual(INDS.map(([k]) => k), ["cpi", "une", "gdp", "cli", "bci", "cci"]);
+  assert.deepEqual(INDS.map(([, p]) => p), [true, true, true, false, false, false]);
+  assert.deepEqual([...COLORS], ["g", "y", "r", "n"]);
+  assert.equal(Object.keys(ISO2).length, 48);
+  assert.ok(Object.values(ISO2).every((v) => /^[A-Z]{2}$/.test(v)));
+});
+
+test("проекция и обратно: центр, край, задняя сторона", () => {
+  const c = project(10, 20, 10, 20);
+  near(c.x, 0);
+  near(c.y, 0);
+  assert.equal(c.front, true);
+  const back = project(-170, -20, 10, 20);
+  assert.equal(back.front, false);
+  const east = project(100, 0, 10, 0);
+  near(east.x, 1);
+  near(east.y, 0);
+  assert.equal(east.front, true);
+  const north = project(0, 90, 0, 0);
+  near(north.y, 1);
+  for (const [lon, lat, l0, t0] of [[30, 40, 10, 20], [-120, 35, -100, 20], [140, -30, 120, -10], [5, 60, 10, 51]]) {
+    const p = project(lon!, lat!, l0!, t0!);
+    const back2 = invert(p.x, p.y, l0!, t0!)!;
+    near(back2[0], lon!, 1e-6);
+    near(back2[1], lat!, 1e-6);
+  }
+  assert.deepEqual(invert(0, 0, 33, 44), [33, 44]);
+  assert.equal(invert(0.8, 0.8, 0, 0), null);
+  assert.deepEqual([wrap(190), wrap(-190), wrap(180), wrap(-180), wrap(540), wrap(10)], [-170, 170, -180, -180, -180, 10]);
+});
+
+test("контур на экране: задние точки — по краю дугой, целиком сзади — нет", () => {
+  // Квадрат у центра — весь спереди, точки как есть.
+  const sq = [0, 0, 100, 0, 100, 100, 0, 100];
+  const p = ringPath(sq, 5, 5)!;
+  assert.equal(p.length, 4);
+  assert.ok(p.every(([x, y]) => Math.hypot(x, y) < 1));
+  assert.equal(ringPath(sq, 180, 0), null);
+  // Контур через край: задние точки на окружности, между ними — дуга.
+  const wide = [-1200, 0, 0, 100, 1200, 0, 1700, 0, 1750, 500, -1700, 0];
+  const w = ringPath(wide, 0, 0)!;
+  assert.ok(w.length > wide.length / 2);
+  const onEdge = w.filter(([x, y]) => Math.abs(Math.hypot(x, y) - 1) < 1e-9);
+  assert.ok(onEdge.length >= 4);
+  // Первая точка сзади — замыкание тоже дугой.
+  const w2 = ringPath([1700, 0, 0, 0, 0, 100, -1700, 100], 0, 0)!;
+  assert.ok(w2.length > 4);
+  assert.deepEqual(limbArc(0, 0), []);
+  const arc = limbArc(0, 1);
+  assert.equal(arc.length, 12);
+  assert.ok(arc.every(([x, y]) => Math.abs(Math.hypot(x, y) - 1) < 1e-12));
+  // Коротким путём через ±π.
+  const across = limbArc(3, -3);
+  assert.ok(across.length > 0 && across.length < 10);
+  assert.ok(across.every(([x]) => x < -0.9));
+  assert.ok(limbArc(-3, 3).every(([x]) => x < -0.9));
+});
+
+test("попадание в страну, центр страны, контуры", () => {
+  const sq = [0, 0, 100, 0, 100, 100, 0, 100];
+  assert.equal(inRing(5, 5, sq), true);
+  assert.equal(inRing(15, 5, sq), false);
+  assert.equal(inRing(5, -1, sq), false);
+  const shapes = validShapes(GLOBE);
+  assert.ok(shapes.length > 150);
+  assert.equal(hit(shapes, 10.4, 51.1), "DEU");
+  assert.equal(hit(shapes, -100, 40), "USA");
+  assert.equal(hit(shapes, 139.7, 35.7), "JPN");
+  assert.equal(hit(shapes, 25, 0), "");      // Конго — страна без данных
+  assert.equal(hit(shapes, -30, 0), "");     // океан
+  const [lon, lat] = center(shapes.find((s) => s.id === "DEU")!);
+  assert.ok(lon > 6 && lon < 15 && lat > 47 && lat < 55, `${lon} ${lat}`);
+  assert.deepEqual(center({ id: "", r: [] }), [0, 0]);
+  // Центр — по самому длинному контуру (остров рядом не сдвигает его).
+  assert.deepEqual(center({ id: "", r: [[0, 0, 100, 0, 100, 100, 0, 100], [500, 500, 510, 500]] }), [5, 5]);
+  assert.deepEqual(center({ id: "", r: [[500, 500, 510, 500], [0, 0, 100, 0, 100, 100, 0, 100]] }), [5, 5]);
+  for (const bad of [null, [], { v: 2, c: [] }, { v: 1, c: "x" }, { v: 1 }]) assert.deepEqual(validShapes(bad), []);
+  assert.deepEqual(validShapes({ v: 1, c: [{ id: "A", r: [[1, 2, 3]] }, { id: 5, r: [] }, { id: "B", r: [[1.5, 2]] },
+    { id: "C", r: [[1, 2]] }, { id: "D", r: "x" }, { id: "E", r: ["x"] }] }), [{ id: "C", r: [[1, 2]] }]);
+});
+
+test("приближение: щипок, колесо, пределы; перетаскивание за пальцем", () => {
+  assert.deepEqual([clampZoom(0.5), clampZoom(3), clampZoom(99), clampZoom(NaN), clampZoom(Infinity)], [1, 3, 8, 1, 1]);
+  assert.deepEqual([ZOOM_MIN, ZOOM_MAX], [1, 8]);
+  assert.ok(LABEL_ZOOM > ZOOM_MIN && LABEL_ZOOM < ZOOM_MAX);
+  assert.equal(pinch(1, 100, 200), 2);   // пальцы разошлись вдвое — вдвое крупнее
+  assert.equal(pinch(4, 200, 100), 2);
+  assert.equal(pinch(2, 0, 100), 2);     // щипок без начального расстояния — без изменений
+  assert.equal(pinch(6, 100, 1000), 8);  // не крупнее предела
+  assert.ok(wheel(2, -100) > 2 && wheel(2, 100) < 2);
+  assert.equal(wheel(1, 1000), 1);
+  near(wheel(2, 0), 2);
+  // Палец вправо на четверть окружности — центр на 90°/π·2… западнее; вниз — севернее.
+  const R = 100;
+  const [lon, lat] = dragView(0, 0, (Math.PI / 2) * R, 0, R);
+  near(lon, -90);
+  near(lat, 0);
+  near(dragView(0, 0, 0, (Math.PI / 4) * R, R)[1], 45);
+  assert.equal(dragView(0, 70, 0, 100 * R, R)[1], 80);
+  assert.equal(dragView(0, -70, 0, -100 * R, R)[1], -80);
+  near(dragView(170, 0, -(Math.PI / 9) * R, 0, R)[0], -170);
+});

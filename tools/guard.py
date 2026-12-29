@@ -302,9 +302,9 @@ say("помощь не обещает неделю за /start", all("/start" no
 # --- боковое меню: свой график и разлоки -----------------------------------
 _m0 = appx.index("= [", appx.index("const MENU:"))
 menu = appx[_m0:appx.index("];", _m0)]
-say("в боковом меню одиннадцать пунктов: график, календарь, разлоки, карта ликвидаций, ликвидации, опционы, интерес и фандинг, фандинг, страх и жадность, доминация, ETF",
-    menu.count("name:") == 11
-    and menu.index('name: "chart"') < menu.index('name: "calendar"') < menu.index('name: "unlocks"') < menu.index('name: "liqmap"')
+say("в боковом меню двенадцать пунктов: график, календарь, макро-глобус, разлоки, карта ликвидаций, ликвидации, опционы, интерес и фандинг, фандинг, страх и жадность, доминация, ETF",
+    menu.count("name:") == 12
+    and menu.index('name: "chart"') < menu.index('name: "calendar"') < menu.index('name: "macro"') < menu.index('name: "unlocks"') < menu.index('name: "liqmap"')
     < menu.index('name: "liqs"') < menu.index('name: "options"') < menu.index('name: "oihist"') < menu.index('name: "funding"') < menu.index('name: "fng"') < menu.index('name: "dom"') < menu.index('name: "etf"'))
 chart_scr = read(f"{APP}/src/screens/ChartScreen.tsx")
 _cd = read(f"{APP}/src/chart/data.ts")
@@ -2202,7 +2202,7 @@ say("ликвидации, история интереса и фандинга �
     and all(f'"{x}"' in api.split("PAID_PATHS = frozenset(")[1][:900] for x in ("liqs", "oihist"))
     # Правило владельца 29.12.2026: Премиум на календарь не распространяется.
     and '"calendar"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]
-    and '"calendar"] as const;' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]
+    and '"calendar"' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]
     and "location /xr/binance-ws/" in _ngx2 and "location /xr/bybit-ws/" in _ngx2
     and 'proxy_set_header Upgrade $http_upgrade;' in _ngx2
     and all(x in read(f"{APP}/src/screens/registry.ts") for x in ("liqs: LiqsScreen", "oihist: OiHistScreen", "calendar: CalendarScreen")))
@@ -2372,6 +2372,25 @@ say("календарь: фильтр по странам (решение ФРС
     in read(f"{APP}/src/lib/calendar.ts") and "countriesIn(reply?.items ?? [])" in read(f"{APP}/src/screens/CalendarScreen.tsx")
     # Старые выпуски дайджеста — по тексту: ADP проверяется раньше NFP.
     and (lambda leg: leg.index('"cal_m_adp"') < leg.index('"cal_m_nfp"'))(read(f"{APP}/src/lib/calendar.ts").split("const LEGACY")[1]))
+# Макро-глобус (решения владельца 29.12.2026): страны — по тренду шести
+# показателей ОЭСР, цвет — доля хорошего ≥ 2/3 зелёный, ≤ 1/3 красный, между —
+# жёлтый, меньше трёх — серый; бесплатный; приближение щипком, колесом,
+# двойным касанием и кнопками.
+_wmac = read(f"{APP}/wt_macro.py")
+_mscr = read(f"{APP}/src/screens/MacroScreen.tsx")
+say("макро-глобус: модуль wt_macro (ОЭСР, CC BY 4.0), цвет по правилу владельца, бесплатный, зум, контуры Natural Earth, тесты и мутации в CI",
+    "if 3 * score >= 4 * n:" in _wmac and "if 3 * score <= 2 * n:" in _wmac and "score = 2 * dirs.count(1) + dirs.count(0)" in _wmac
+    and 'HOSTS = frozenset({"sdmx.oecd.org"})' in _wmac and "macro_data = wt_macro.data" in api
+    and "wt_macro.set_cache_dir(CACHE_DIR)" in api and "macro_data()" in pybody(api, "def liq_warm_refresher(")
+    and '"macro"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]
+    and '"macro"' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]
+    and all(x in _mscr for x in ("pinch(", "wheel(", "dragView(", 'aria-label={t(lang, "mg_zoom_in")}', "LABEL_ZOOM"))
+    and os.path.isfile(f"{APP}/src/assets/globe.json") and "Natural Earth" in read(f"{APP}/LICENSE")
+    and all(os.path.exists(f"{APP}/tests/{x}") for x in ("test_macro_api.py", "test_macro_fuzz.py", "test_macro_security.py",
+                                                        "test_macro_policy.py", "macro.test.ts", "macro.props.test.ts",
+                                                        "e2e/macro.e2e.test.ts", "fixtures/macro.json"))
+    and "mutation-macro:" in _wf and "python tools/mutate-macro.py" in _wf and "npm run typecheck:macro" in _wf
+    and "wt_macro.py" in _wf.split("mypy==")[1].split("\n")[0])
 say("календарь: подписан часовой пояс, у каждого события — отсчёт до него",
     all(x in read(f"{APP}/src/screens/CalendarScreen.tsx") for x in
         ("function zoneLabel()", 't(lang, "cal_tz", { z: zoneLabel() })', "function rowCountdown(", 't(lang, "cal_in_ms"')))

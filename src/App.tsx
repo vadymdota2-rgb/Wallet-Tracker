@@ -23,7 +23,7 @@ import { SOCIALS, openSocial } from "./lib/social";
 import { startSync, syncNow } from "./lib/sync";
 import { Toaster } from "./components/Toast";
 import { Background } from "./components/Background";
-import { AnalyticsGlyph, ChartGlyph, DigestGlyph, DomGlyph, EtfGlyph, FundLineGlyph, GaugeGlyph, CalGlyph, LiqGlyph, LiqsGlyph, OiGlyph, OptionsGlyph, UnlockGlyph, TopGlyph, WalletGlyph } from "./components/ui";
+import { AnalyticsGlyph, ChartGlyph, DigestGlyph, DomGlyph, EtfGlyph, FundLineGlyph, GaugeGlyph, CalGlyph, GlobeGlyph, LiqGlyph, LiqsGlyph, OiGlyph, OptionsGlyph, UnlockGlyph, TopGlyph, WalletGlyph } from "./components/ui";
 import { SCREENS } from "./screens/registry";
 import { WalletsTab } from "./screens/WalletsTab";
 import { TopTab } from "./screens/TopTab";
@@ -62,6 +62,7 @@ const SCREEN_TITLE: Record<ScreenName, DictKey> = {
   liqs: "lqs_title",
   oihist: "oih_title",
   calendar: "cal_title",
+  macro: "mg_title",
   funding: "ui_tab_funding",
   fng: "fg_title",
   dom: "dm_title",
@@ -77,7 +78,7 @@ const SCREEN_TITLE: Record<ScreenName, DictKey> = {
   lock: "menu_premium",
 };
 
-/* Боковое меню — рыночные инструменты: график, календарь, разлоки, карта
+/* Боковое меню — рыночные инструменты: график, календарь, макро-глобус, разлоки, карта
    ликвидаций, ликвидации вживую, опционы, интерес и фандинг во времени, фандинг, страх и жадность, доминация с альтсезоном, институциональные потоки.
    Порог, премиум,
    язык и помощь живут во вкладке «Ещё»; повторять их здесь значило держать
@@ -85,6 +86,7 @@ const SCREEN_TITLE: Record<ScreenName, DictKey> = {
 const MENU: { name: ScreenName; key: DictKey; glyph: ReactNode }[] = [
   { name: "chart", key: "chart_title", glyph: <ChartGlyph /> },
   { name: "calendar", key: "cal_title", glyph: <CalGlyph /> },
+  { name: "macro", key: "mg_title", glyph: <GlobeGlyph /> },
   { name: "unlocks", key: "unl_title", glyph: <UnlockGlyph /> },
   { name: "liqmap", key: "lq_title", glyph: <LiqGlyph /> },
   { name: "liqs", key: "lqs_title", glyph: <LiqsGlyph /> },

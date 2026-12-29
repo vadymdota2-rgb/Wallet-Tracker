@@ -18,6 +18,12 @@ does not change:
     License 1.1 (https://openfontlicense.org);
   - Twemoji country flags (src/assets/TwemojiCountryFlags.woff2) — © Twitter,
     Inc. and other contributors, CC BY 4.0;
+  - country outlines of the macro globe (src/assets/globe.json) — made with
+    Natural Earth (public domain), converted from world-atlas 2.0.2
+    (Copyright 2013-2019 Michael Bostock, ISC License: permission to use,
+    copy, modify and/or distribute for any purpose with or without fee is
+    granted, provided that the copyright notice and this permission notice
+    appear in all copies);
   - npm and Python dependencies — under their respective licenses.
 
 Data from third parties (CoinMarketCap, Hyperliquid, TFTC, alternative.me,
@@ -29,7 +35,9 @@ BLS, BEA, the Census Bureau and the US Department of Labor (US public domain),
 of the European Central Bank, the Bank of Japan, the Bank of Canada and the
 Swiss National Bank (each credited as the source), and of the Reserve Bank of
 Australia (CC BY 4.0, source: Reserve Bank of Australia). None of these
-institutions endorses Wallet Tracker.
+institutions endorses Wallet Tracker. The macro globe uses OECD data
+(OECD Data Explorer, CC BY 4.0, source: OECD); the OECD does not endorse
+Wallet Tracker.
 
 Contact for permissions: @WalletTrackerHelp (Telegram).
 
@@ -47,9 +55,12 @@ Contact for permissions: @WalletTrackerHelp (Telegram).
 запрещено. То, что репозиторий можно открыть на GitHub, лицензией не является.
 
 Сторонние компоненты (шрифт IBM Plex Sans — SIL OFL 1.1, флаги Twemoji —
-CC BY 4.0, библиотеки npm и Python) и данные третьих лиц остаются под своими
+CC BY 4.0, контуры стран макро-глобуса — Natural Earth, общественное
+достояние, в упаковке world-atlas — ISC, библиотеки npm и Python) и данные третьих лиц остаются под своими
 лицензиями и условиями. Календарь событий — по открытым расписаниям ФРС, BLS,
 BEA, Census Bureau и Минтруда США (общественное достояние США), ЕЦБ, Банка
 Японии, Банка Канады и Швейцарского национального банка (с указанием
 источника), Резервного банка Австралии (CC BY 4.0, источник: Reserve Bank of
-Australia). Эти ведомства Wallet Tracker не одобряли. Разрешения — через поддержку: @WalletTrackerHelp.
+Australia). Эти ведомства Wallet Tracker не одобряли. Макро-глобус — по
+данным ОЭСР (OECD Data Explorer, CC BY 4.0, источник: OECD); ОЭСР Wallet
+Tracker не одобряла. Разрешения — через поддержку: @WalletTrackerHelp.

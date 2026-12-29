@@ -1,0 +1,242 @@
+/**
+ * Макро-глобус: проверка ответа /api/macro и математика глобуса — чистые
+ * функции (их тестирует node --test без браузера).
+ *
+ * Договор с сервером — wt_macro.py: {"ok": true, "at": время сборки,
+ * "countries": {ISO3: {"c": цвет, "i": {показатель: {v, p, at, pat, d}}}}}.
+ * Цвет считает сервер (правило владельца 29.12.2026: доля хорошего не
+ * меньше 2/3 — зелёный, не больше 1/3 — красный, между — жёлтый, меньше трёх
+ * показателей — серый). Страна не того вида отбрасывается целиком,
+ * ответ не того вида — null («нет данных»), а не падение экрана.
+ *
+ * Глобус — ортографическая проекция без библиотек: точка (долгота, широта)
+ * поворачивается так, что в центре — (lon0, lat0); видна передняя половина,
+ * задние точки контура прижимаются к краю круга (так обрезается страна на
+ * краю глобуса). Касание переводится обратно в долготу и широту, страна
+ * под пальцем — по попаданию в её контур.
+ */
+import type { MacroCountry, MacroInd, MacroReply } from "./types";
+
+export type MacroColor = MacroCountry["c"];
+export type IndKey = "cpi" | "une" | "gdp" | "cli" | "bci" | "cci";
+
+/** Показатели в порядке карточки страны; true — в процентах. */
+export const INDS: readonly (readonly [IndKey, boolean])[] = [
+  ["cpi", true], ["une", true], ["gdp", true], ["cli", false], ["bci", false], ["cci", false],
+];
+export const COLORS: readonly MacroColor[] = ["g", "y", "r", "n"];
+
+/** Страны глобуса: ISO 3166-1 alpha-3 (как у сервера и в контурах) → alpha-2
+ *  (по нему браузер называет страну на языке человека — Intl.DisplayNames). */
+export const ISO2: Readonly<Record<string, string>> = {
+  USA: "US", CAN: "CA", MEX: "MX", BRA: "BR", ARG: "AR", CHL: "CL", COL: "CO", CRI: "CR", GBR: "GB", IRL: "IE",
+  FRA: "FR", DEU: "DE", ITA: "IT", ESP: "ES", PRT: "PT", NLD: "NL", BEL: "BE", LUX: "LU", CHE: "CH", AUT: "AT",
+  DNK: "DK", NOR: "NO", SWE: "SE", FIN: "FI", ISL: "IS", POL: "PL", CZE: "CZ", SVK: "SK", HUN: "HU", SVN: "SI",
+  HRV: "HR", ROU: "RO", BGR: "BG", GRC: "GR", TUR: "TR", EST: "EE", LVA: "LV", LTU: "LT", ISR: "IL", SAU: "SA",
+  ZAF: "ZA", IND: "IN", CHN: "CN", JPN: "JP", KOR: "KR", IDN: "ID", AUS: "AU", NZL: "NZ",
+};
+
+const T_MIN = 1_600_000_000;
+const T_MAX = 2_200_000_000;
+const PERIOD = /^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/;
+const VAL_MAX = 1000;
+
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
+const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
+// NaN и бесконечность не проходят сравнение с пределом — отдельная проверка не нужна.
+const isVal = (v: unknown): v is number => typeof v === "number" && Math.abs(v) <= VAL_MAX;
+
+/** Один показатель: того вида — копия известных полей, иначе null. */
+export function validInd(r: unknown): MacroInd | null {
+  if (!isObj(r) || !isVal(r["v"]) || !isVal(r["p"])) return null;
+  const at = r["at"];
+  const pat = r["pat"];
+  const d = r["d"];
+  if (typeof at !== "string" || !PERIOD.test(at) || typeof pat !== "string" || !PERIOD.test(pat) || pat >= at) return null;
+  if (d !== -1 && d !== 0 && d !== 1) return null;
+  return { v: r["v"], p: r["p"], at, pat, d };
+}
+
+/** Одна страна: известный код, цвет из четырёх, показатели — только
+ *  известные и того вида. Хоть что-то не так — страны нет. */
+export function validCountry(code: string, r: unknown): MacroCountry | null {
+  if (!own(ISO2, code) || !isObj(r) || typeof r["c"] !== "string" || !(COLORS as readonly string[]).includes(r["c"])) return null;
+  const raw = r["i"];
+  if (!isObj(raw)) return null;
+  const i: MacroCountry["i"] = {};
+  for (const k of Object.keys(raw)) {
+    const key = INDS.find(([n]) => n === k)?.[0];
+    const ind = key ? validInd(raw[k]) : null;
+    if (!key || !ind) return null;
+    i[key] = ind;
+  }
+  if (!Object.keys(i).length) return null;
+  return { c: r["c"] as MacroColor, i };
+}
+
+/** Ответ /api/macro: того вида — с годными странами, иначе null. */
+export function validMacro(raw: unknown): MacroReply | null {
+  if (!isObj(raw) || raw["ok"] !== true || typeof raw["at"] !== "number" || !Number.isInteger(raw["at"])
+    || raw["at"] < T_MIN || raw["at"] > T_MAX || !isObj(raw["countries"])) return null;
+  const countries: Record<string, MacroCountry> = {};
+  for (const [code, r] of Object.entries(raw["countries"])) {
+    const c = validCountry(code, r);
+    if (c) countries[code] = c;
+  }
+  return { ok: true, at: raw["at"], countries };
+}
+
+/** Сколько стран каждого цвета (легенда). */
+export function tally(reply: MacroReply): Record<MacroColor, number> {
+  const out: Record<MacroColor, number> = { g: 0, y: 0, r: 0, n: 0 };
+  for (const c of Object.values(reply.countries)) out[c.c] += 1;
+  return out;
+}
+
+// ── глобус ─────────────────────────────────────────────────────────────
+
+const RAD = Math.PI / 180;
+
+/** Точка на экране: x, y в долях радиуса (центр — 0, край — 1, y вверх) и
+ *  видна ли (на передней половине). */
+export interface Pt { x: number; y: number; front: boolean }
+
+/** Ортографическая проекция с центром (lon0, lat0). */
+export function project(lon: number, lat: number, lon0: number, lat0: number): Pt {
+  const l = (lon - lon0) * RAD;
+  const p = lat * RAD;
+  const p0 = lat0 * RAD;
+  const x = Math.cos(p) * Math.sin(l);
+  const y = Math.cos(p0) * Math.sin(p) - Math.sin(p0) * Math.cos(p) * Math.cos(l);
+  const z = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
+  return { x, y, front: z >= 0 };
+}
+
+/** Обратно: точка круга (доли радиуса) → [долгота, широта]; вне круга — null. */
+export function invert(x: number, y: number, lon0: number, lat0: number): [number, number] | null {
+  const rho = Math.hypot(x, y);
+  if (rho > 1) return null;
+  if (rho === 0) return [lon0, lat0];
+  const c = Math.asin(rho);
+  const p0 = lat0 * RAD;
+  const lat = Math.asin(Math.cos(c) * Math.sin(p0) + (y * Math.sin(c) * Math.cos(p0)) / rho) / RAD;
+  const lon = lon0 + Math.atan2(x * Math.sin(c), rho * Math.cos(c) * Math.cos(p0) - y * Math.sin(c) * Math.sin(p0)) / RAD;
+  return [wrap(lon), lat];
+}
+
+/** Долгота в [-180, 180). */
+export const wrap = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
+
+/** Шаг дуги по краю круга, радиан. */
+const ARC_STEP = 0.08;
+
+/** Точки дуги края круга от угла a0 к a1 (коротким путём), без самих концов. */
+export function limbArc(a0: number, a1: number): [number, number][] {
+  let d = a1 - a0;
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  const n = Math.floor(Math.abs(d) / ARC_STEP);
+  const out: [number, number][] = [];
+  for (let k = 1; k <= n; k++) {
+    const a = a0 + (d * k) / (n + 1);
+    out.push([Math.cos(a), Math.sin(a)]);
+  }
+  return out;
+}
+
+/** Контур на экране: точки в долях радиуса. Задние точки прижаты к краю
+ *  круга, а между двумя задними подряд контур идёт по самому краю (дугой,
+ *  не хордой) — иначе у страны на краю глобуса видна цветная полоска.
+ *  Контур целиком сзади — null (его не рисуем). ring — [x0, y0, x1, y1, …]
+ *  в десятых долях градуса (src/assets/globe.json). */
+export function ringPath(ring: readonly number[], lon0: number, lat0: number): [number, number][] | null {
+  const out: [number, number][] = [];
+  let seen = false;
+  let back: number | null = null; // угол предыдущей задней точки
+  let first: number | null = null; // угол первой точки, если она задняя
+  for (let k = 0; k + 1 < ring.length; k += 2) {
+    const p = project(ring[k]! / 10, ring[k + 1]! / 10, lon0, lat0);
+    if (p.front) {
+      seen = true;
+      out.push([p.x, p.y]);
+      back = null;
+      continue;
+    }
+    const a = Math.atan2(p.y, p.x);
+    if (k === 0) first = a;
+    if (back !== null) out.push(...limbArc(back, a));
+    out.push([Math.cos(a), Math.sin(a)]);
+    back = a;
+  }
+  if (!seen) return null;
+  // Замыкание: последняя и первая точки обе сзади — тоже дугой.
+  if (back !== null && first !== null) out.push(...limbArc(back, first));
+  return out;
+}
+
+/** Лежит ли (lon, lat) внутри контура (луч по долготе; контуры стран —
+ *  в пределах ±180°). */
+export function inRing(lon: number, lat: number, ring: readonly number[]): boolean {
+  let inside = false;
+  const n = ring.length;
+  for (let a = 0, b = n - 2; a + 1 < n; b = a, a += 2) {
+    const xa = ring[a]! / 10;
+    const ya = ring[a + 1]! / 10;
+    const xb = ring[b]! / 10;
+    const yb = ring[b + 1]! / 10;
+    if (ya > lat !== yb > lat && lon < ((xb - xa) * (lat - ya)) / (yb - ya) + xa) inside = !inside;
+  }
+  return inside;
+}
+
+/** Контуры для глобуса: страна (код или "") и её кольца. */
+export interface Shape { id: string; r: number[][] }
+
+/** Страна под точкой (lon, lat): первая, в чей контур попали; нет — "". */
+export function hit(shapes: readonly Shape[], lon: number, lat: number): string {
+  return shapes.find((s) => s.r.some((ring) => inRing(lon, lat, ring)))?.id ?? "";
+}
+
+/** Центр страны для поворота глобуса к ней: середина самого длинного контура. */
+export function center(shape: Shape): [number, number] {
+  const ring = shape.r.reduce((a, b) => (b.length > a.length ? b : a), [] as number[]);
+  let lon = 0;
+  let lat = 0;
+  const n = ring.length / 2;
+  for (let k = 0; k + 1 < ring.length; k += 2) {
+    lon += ring[k]! / 10;
+    lat += ring[k + 1]! / 10;
+  }
+  return n ? [lon / n, lat / n] : [0, 0];
+}
+
+/** Контуры из src/assets/globe.json: того вида — список, иначе пусто. */
+export function validShapes(raw: unknown): Shape[] {
+  if (!isObj(raw) || raw["v"] !== 1 || !Array.isArray(raw["c"])) return [];
+  return raw["c"].filter((s): s is Shape => isObj(s) && typeof s["id"] === "string" && Array.isArray(s["r"])
+    && s["r"].every((ring) => Array.isArray(ring) && ring.length % 2 === 0 && ring.every((v) => Number.isInteger(v))));
+}
+
+// ── приближение и перетаскивание ───────────────────────────────────────
+
+/** Масштаб глобуса: 1 — весь глобус в круге, ZOOM_MAX — страна во весь экран. */
+export const ZOOM_MIN = 1;
+export const ZOOM_MAX = 8;
+/** С этого масштаба на глобусе подписаны страны с данными. */
+export const LABEL_ZOOM = 2.5;
+export const clampZoom = (k: number): number => (Number.isFinite(k) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, k)) : ZOOM_MIN);
+
+/** Щипок двумя пальцами: масштаб в начале k0, расстояние между пальцами
+ *  было d0, стало d. */
+export const pinch = (k0: number, d0: number, d: number): number => clampZoom(d0 > 0 ? (k0 * d) / d0 : k0);
+
+/** Колесо мыши: вниз — отдалить, вверх — приблизить (плавно, как в картах). */
+export const wheel = (k: number, deltaY: number): number => clampZoom(k * Math.exp(-deltaY * 0.0015));
+
+/** Перетаскивание на (dx, dy) px при радиусе глобуса R px: точка под пальцем
+ *  едет за пальцем. Широта центра — в пределах ±80°, долгота — по кругу. */
+export function dragView(lon0: number, lat0: number, dx: number, dy: number, R: number): [number, number] {
+  const deg = 180 / Math.PI / R;
+  return [wrap(lon0 - dx * deg), Math.max(-80, Math.min(80, lat0 + dy * deg))];
+}

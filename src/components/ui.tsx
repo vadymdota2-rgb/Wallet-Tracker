@@ -1204,6 +1204,28 @@ export function OiGlyph({ size = 25 }: { size?: number }) {
   );
 }
 
+/** Глобус — круг с меридианом и параллелями (макро-глобус). */
+export function GlobeGlyph({ size = 25 }: { size?: number }) {
+  return (
+    <svg
+      className="glyph"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 3.5c-2.6 2.4-3.9 5.2-3.9 8.5s1.3 6.1 3.9 8.5c2.6-2.4 3.9-5.2 3.9-8.5S14.6 5.9 12 3.5Z" />
+      <path d="M4 9h16M4 15h16" />
+    </svg>
+  );
+}
+
 /** Календарь — лист с кольцами и отмеченным днём. */
 export function CalGlyph({ size = 25 }: { size?: number }) {
   return (

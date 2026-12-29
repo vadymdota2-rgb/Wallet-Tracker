@@ -17,7 +17,7 @@ export type LiqRange = "1d" | "7d" | "30d" | "90d" | "180d" | "365d";
 export type ScreenName =
   | "wallet" | "position" | "coin" | "deals"
   | "addWallet" | "threshold" | "lang" | "premium" | "help"
-  | "alerts" | "chart" | "unlocks" | "liqmap" | "options" | "liqs" | "oihist" | "calendar" | "funding" | "fng" | "dom" | "etf" | "rename" | "spot"
+  | "alerts" | "chart" | "unlocks" | "liqmap" | "options" | "liqs" | "oihist" | "calendar" | "macro" | "funding" | "fng" | "dom" | "etf" | "rename" | "spot"
   | "legal" | "btcWallet" | "token" | "bonus"
   // Закрытая вкладка владельца: копирование трейдеров Hyperliquid.
   | "autotrade"

@@ -1,0 +1,268 @@
+/*
+ * Макро-глобус в настоящем браузере: npm run test:e2e.
+ *
+ * Тест поднимает собранное приложение (html/) на случайном порту, подменяет
+ * ответ сервера образцом (tests/fixtures/macro.json — сборка wt_macro из
+ * выдуманных наборов), закрывает сеть наружу и проверяет то, что видит
+ * человек: глобус открыт без Премиума, легенда и списки стран по цветам,
+ * карточка страны по касанию списка и самого глобуса, приближение (кнопки,
+ * колесо, двойное касание), сбой сервера и копию на устройстве, 16 языков,
+ * ширины 320–1280, арабский.
+ */
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { project } from "../../src/lib/macro.ts";
+
+const HTML = fileURLToPath(new URL("../../html/", import.meta.url));
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml",
+  ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".ttf": "font/ttf", ".ico": "image/x-icon",
+};
+
+interface Ind { v: number; p: number; at: string; pat: string; d: number }
+const REAL = JSON.parse(await readFile(new URL("../fixtures/macro.json", import.meta.url), "utf8")) as {
+  ok: true; at: number; countries: Record<string, { c: string; i: Record<string, Ind> }>; now: number;
+};
+const T = REAL.now;
+const I18N = JSON.parse(await readFile(new URL("../../tools/i18n.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
+const LANGS = ["ar", "de", "en", "es", "fr", "hi", "id", "ja", "ko", "pl", "pt", "ru", "tr", "uk", "vi", "zh"];
+const sp = (s: string | null) => (s ?? "").replace(/[⁦-⁩]/g, "").replace(/[\s  ]+/g, " ").trim();
+const tr = (key: string, lang = "ru") => I18N[key]![lang]!;
+
+let server: Server;
+let base = "";
+let browser: Browser;
+
+before(async () => {
+  server = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent((req.url ?? "/").split("?")[0]!)).replace(/^(\.\.[/\\])+/, "");
+    const file = join(HTML, path.endsWith("/") ? "index.html" : path);
+    try {
+      const body = await readFile(file.startsWith(HTML) ? file : join(HTML, "index.html"));
+      res.writeHead(200, { "Content-Type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
+    } catch {
+      res.writeHead(200, { "Content-Type": TYPES[".html"] }).end(await readFile(join(HTML, "index.html")));
+    }
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const addr = server.address();
+  base = `http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}`;
+  browser = await chromium.launch();
+});
+
+after(async () => {
+  await browser?.close();
+  await new Promise((ok) => server?.close(ok));
+});
+
+interface Opts {
+  lang?: string;
+  width?: number;
+  /** Ответы /api/macro по очереди (последний — дальше всегда). */
+  replies?: unknown[];
+  store?: Record<string, string>;
+  forcedColors?: boolean;
+  /** План из bootstrap: по умолчанию Премиум. */
+  plan?: string;
+}
+interface Opened { ctx: BrowserContext; page: Page; errors: string[]; external: string[] }
+
+async function open(o: Opts = {}): Promise<Opened> {
+  const lang = o.lang ?? "ru";
+  const ctx = await browser.newContext({
+    viewport: { width: o.width ?? 360, height: 780 }, locale: lang === "ar" ? "ar" : "ru-RU", timezoneId: "UTC",
+    forcedColors: o.forcedColors ? "active" : "none", reducedMotion: "reduce",
+  });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  const external: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.clock.setFixedTime(T * 1000);
+  await ctx.route((url) => !url.href.startsWith(base), (r) => { external.push(r.request().url()); return r.abort(); });
+  await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
+  await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, me: { plan: o.plan ?? "premium" } }) }));
+  let n = 0;
+  const replies = o.replies ?? [REAL];
+  await ctx.route(`${base}/api/macro`, async (r) => {
+    const body = replies[Math.min(n, replies.length - 1)];
+    n++;
+    await r.fulfill({ contentType: "application/json", body: typeof body === "string" ? body : JSON.stringify(body) });
+  });
+  await page.addInitScript((a: { lang: string; store: Record<string, string> }) => {
+    if (sessionStorage.getItem("e2e")) return;
+    sessionStorage.setItem("e2e", "1");
+    localStorage.clear();
+    localStorage.setItem("wt-miniapp-v7", JSON.stringify({ state: { lang: a.lang, langPinned: true }, version: 9 }));
+    for (const [k, v] of Object.entries(a.store)) localStorage.setItem(k, v);
+  }, { lang, store: o.store ?? {} });
+  await page.goto(`${base}/#tgWebAppData=${encodeURIComponent(`user=${encodeURIComponent('{"id":1}')}&hash=x`)}`);
+  await page.evaluate(() => document.fonts.ready);
+  // Заставка приложения лежит поверх экрана — касания глобуса «по координатам» шли бы в неё.
+  await page.addStyleTag({ content: "#sp{display:none!important}" });
+  await page.locator(".burger").click();
+  await page.locator(".drawer-row", { hasText: tr("mg_title", lang) }).evaluate((el: HTMLElement) => el.click());
+  return { ctx, page, errors, external };
+}
+
+const ready = async (page: Page) => {
+  await page.locator(".mg-group").first().waitFor({ timeout: 15_000 });
+  await page.locator("canvas.mg-globe").waitFor({ timeout: 15_000 });
+};
+
+function overflow(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const W = document.documentElement.clientWidth;
+    if (document.scrollingElement!.scrollWidth > W + 1) out.push(`страница шире экрана: ${document.scrollingElement!.scrollWidth} > ${W}`);
+    for (const el of document.querySelectorAll<HTMLElement>(".sheet *")) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || el.closest(".op-exps, .chips")) continue;
+      if (r.left < -0.5 || r.right > W + 0.5) out.push(`${el.tagName}.${el.className} «${(el.textContent ?? "").slice(0, 40)}» ${r.left.toFixed(0)}–${r.right.toFixed(0)}`);
+    }
+    return out.slice(0, 8);
+  });
+}
+
+/** Название страны так, как его покажет браузер (Intl.DisplayNames — как в экране). */
+const NAME = (iso2: string, lang = "ru") => new Intl.DisplayNames([lang], { type: "region" }).of(iso2)!;
+const COUNT = (c: string) => Object.values(REAL.countries).filter((x) => x.c === c).length;
+
+describe("Макро-глобус", () => {
+  test("без Премиума открыт; легенда, списки по цветам, источник; наружу — ничего", async () => {
+    const { ctx, page, errors, external } = await open({ plan: "free" });
+    await ready(page);
+    const legend = (await page.locator(".mg-legend span").allInnerTexts()).map(sp);
+    assert.deepEqual(legend, ["g", "y", "r", "n"].map((c) => `${tr(`mg_${c}`)} · ${COUNT(c)}`));
+    assert.equal(await page.locator(".mg-chips .chip").count(), Object.keys(REAL.countries).length);
+    assert.equal(sp(await page.locator(".lq-src").last().innerText()), sp(tr("mg_src")));
+    assert.equal(await page.locator(".sheet").getByText(tr("lk_title")).count(), 0);
+    // В меню у глобуса нет замка, у платных разделов — есть.
+    await page.locator(".burger").evaluate((el: HTMLElement) => el.click());
+    assert.equal(await page.locator(".drawer-row", { hasText: tr("mg_title") }).locator(".drawer-lock").count(), 0);
+    assert.ok(await page.locator(".drawer-row .drawer-lock").count() > 0);
+    assert.match(await page.locator("canvas.mg-globe").getAttribute("aria-label") ?? "", new RegExp(`${tr("mg_g")} — ${COUNT("g")}`));
+    assert.deepEqual(external.filter((u) => !u.startsWith("https://telegram.org/")), []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("карточка страны: каждый показатель, было → стало, хорошо или плохо; нет данных — так и сказано", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    const usa = REAL.countries["USA"]!;
+    await page.locator(".mg-chips .chip", { hasText: NAME("US") }).click();
+    const card = page.locator(".mg-card");
+    assert.ok(sp(await card.locator(".mg-head").innerText()).includes(NAME("US")));
+    assert.equal(sp(await card.locator(".mg-badge").innerText()), tr(`mg_${usa.c}`));
+    assert.equal(await card.locator(".mg-ind").count(), 6);
+    const cpi = sp(await card.locator(".mg-ind").first().innerText());
+    assert.ok(cpi.includes(tr("mg_i_cpi")) && cpi.includes(tr(usa.i["cpi"]!.d > 0 ? "mg_good" : "mg_bad")), cpi);
+    assert.ok(cpi.includes(usa.i["cpi"]!.v.toFixed(1).replace(".", ",")), cpi);
+    // У Японии нет инфляции — «нет свежих данных».
+    await page.locator(".mg-chips .chip", { hasText: NAME("JP") }).click();
+    assert.equal(await card.locator(".mg-ind.miss").count(), 1);
+    assert.match(sp(await card.locator(".mg-ind.miss").innerText()), new RegExp(tr("mg_miss")));
+    // Повторное касание — карточка закрыта.
+    await page.locator(".mg-chips .chip", { hasText: NAME("JP") }).click();
+    assert.equal(await page.locator(".mg-card").count(), 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("касание глобуса открывает страну под пальцем; приближение — кнопки, колесо, двойное касание", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    const cv = page.locator("canvas.mg-globe");
+    const box = (await cv.boundingBox())!;
+    // Начальный вид: центр — 10° в. д., 20° с. ш. (движение уменьшено — глобус стоит).
+    const p = project(10.4, 51.1, 10, 20);
+    const R = (box.width / 2) * 0.96;
+    await page.mouse.click(box.x + box.width / 2 + p.x * R, box.y + box.height / 2 - p.y * R);
+    await page.locator(".mg-card").waitFor();
+    assert.ok(sp(await page.locator(".mg-head").innerText()).includes(NAME("DE")));
+    // Кнопки: «+» — появляется «весь глобус», он возвращает масштаб.
+    const zoom = page.locator(".mg-zoom button");
+    assert.equal(await zoom.count(), 2);
+    assert.equal(await zoom.nth(0).getAttribute("aria-label"), tr("mg_zoom_in"));
+    await zoom.nth(0).click();
+    assert.equal(await zoom.count(), 3);
+    assert.equal(await zoom.nth(2).getAttribute("aria-label"), tr("mg_zoom_reset"));
+    assert.match(await cv.getAttribute("class") ?? "", /zoomed/);
+    await zoom.nth(2).click();
+    assert.equal(await zoom.count(), 2);
+    await zoom.nth(1).click(); // «−» на всём глобусе — меньше не бывает
+    assert.equal(await zoom.count(), 2);
+    // Колесо мыши над глобусом — приближает, страница при этом не листается.
+    const y0 = await page.evaluate(() => document.querySelector(".sheet")?.scrollTop ?? 0);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -400);
+    await zoom.nth(2).waitFor();
+    assert.equal(await page.evaluate(() => document.querySelector(".sheet")?.scrollTop ?? 0), y0);
+    await zoom.nth(2).click();
+    // Двойное касание — приблизить.
+    await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2);
+    await zoom.nth(2).waitFor();
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("сбой сервера — понятное «нет данных»; копия на устройстве — сразу", async () => {
+    {
+      const { ctx, page, errors } = await open({ replies: ['{"ok":false}'] });
+      await page.getByText(tr("mg_err")).waitFor({ timeout: 15_000 });
+      assert.equal(await page.locator(".mg-group").count(), 0);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    {
+      const good = JSON.stringify({ all: { at: T * 1000, v: REAL } });
+      const { ctx, page, errors } = await open({ replies: ['{"ok":false}'], store: { "wt-macro-v1": good } });
+      await ready(page);
+      assert.equal(await page.locator(".mg-chips .chip").count(), Object.keys(REAL.countries).length);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+    {
+      // Испорченная копия — не показывается.
+      const bad = JSON.stringify({ all: { at: T * 1000, v: { ok: true, at: "x", countries: {} } } });
+      const { ctx, page, errors } = await open({ replies: ['{"ok":false}'], store: { "wt-macro-v1": bad } });
+      await page.getByText(tr("mg_err")).waitFor({ timeout: 15_000 });
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  });
+
+  test("16 языков: тексты свои, ничего не вылезает; арабский — справа налево", async () => {
+    for (const lang of LANGS) {
+      const { ctx, page, errors } = await open({ lang });
+      await ready(page);
+      assert.equal(sp(await page.locator(".lq-lead").first().innerText()), sp(tr("mg_sub", lang)), lang);
+      assert.equal(sp(await page.locator(".lq-src").last().innerText()), sp(tr("mg_src", lang)), lang);
+      await page.locator(".mg-chips .chip").first().click();
+      await page.locator(".mg-card").waitFor();
+      assert.deepEqual(await overflow(page), [], lang);
+      if (lang === "ar") assert.equal(await page.evaluate(() => document.documentElement.dir), "rtl");
+      assert.deepEqual(errors, [], lang);
+      await ctx.close();
+    }
+  });
+
+  test("ширины 320–1280", async () => {
+    for (const width of [320, 375, 768, 1280]) {
+      const { ctx, page, errors } = await open({ width });
+      await ready(page);
+      await page.locator(".mg-chips .chip").first().click();
+      assert.deepEqual(await overflow(page), [], String(width));
+      const box = (await page.locator("canvas.mg-globe").boundingBox())!;
+      assert.ok(box.width > 200 && Math.abs(box.width - box.height) < 2, `${width}: ${box.width}×${box.height}`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  });
+});

@@ -15,13 +15,14 @@ import { ETF_TTL_MS, validEtf, type EtfReply } from "./etf";
 import { validLiqMap } from "./liqmap";
 import { MARKETS_AGE_MAX, validCandles, validMarkets, type MarketsCandles, type MarketsReply } from "./markets";
 import { validCal } from "./calendar";
+import { validMacro } from "./macro";
 import { validScreener, type ScreenReply } from "./screener";
 import { DOM_TTL_MS, MCAP_MAX_AGE, MCAP_TTL_MS, validDom, validMcap, type DomReply, type McapReply } from "./dom";
 import type {
   Bootstrap, Deal, DigestActReply, DigestCommentsReply, DigestReply, DigestTranslation, FlowRow, LiqMapReply,
   LiqCoinsReply, FundRow, LsRow, MutationResult,
   RotSide, SymbolRow, TokenHist, Trades, UnlocksReply, WalletLive, BscExFlowReply,
-  BtcBigReply, BtcFlowReply, BtcRankReply, BtcWalletReply, LsTotals, OptionsReply, LiqsReply, OiHistReply, CalReply,
+  BtcBigReply, BtcFlowReply, BtcRankReply, BtcWalletReply, LsTotals, OptionsReply, LiqsReply, OiHistReply, CalReply, MacroReply,
   AutotradeReply,
 } from "./types";
 
@@ -672,6 +673,24 @@ export const fetchCalendar = () =>
       return v;
     }), (v) => v !== null);
 export const peekCalendar = () => peek<CalReply | null>("/api/calendar", 5 * 60_000) ?? savedCalendar();
+
+/* Макро-глобус: ОЭСР обновляет ряды раз в месяц, сервер пересобирает раз в
+   полчаса — ответ живёт полчаса и лежит на устройстве (проверяется validMacro). */
+const MACRO_SAVED = "wt-macro-v1";
+export function savedMacro(): MacroReply | null {
+  const hit = readSaved<unknown>(MACRO_SAVED).all;
+  const v = hit ? validMacro(hit.v) : null;
+  if (hit && !v) dropSaved(MACRO_SAVED);
+  return v;
+}
+export const fetchMacro = () =>
+  remember<MacroReply | null>("/api/macro", 30 * 60_000,
+    () => callTwice<unknown>("/api/macro").then((r) => {
+      const v = validMacro(r);
+      if (v) writeSaved(MACRO_SAVED, { all: { at: Date.now(), v } });
+      return v;
+    }), (v) => v !== null);
+export const peekMacro = () => peek<MacroReply | null>("/api/macro", 30 * 60_000) ?? savedMacro();
 
 /* Страх и жадность: индекс выходит раз в сутки — ответ живёт полчаса (как на
    сервере) и лежит на устройстве: экран открывается сразу, свежий

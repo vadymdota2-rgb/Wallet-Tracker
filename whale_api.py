@@ -38,6 +38,7 @@ import wt_etf as etf  # noqa: E402
 import wt_dom  # noqa: E402
 import wt_fng  # noqa: E402
 import wt_calendar  # noqa: E402
+import wt_macro  # noqa: E402
 import wt_liqmap  # noqa: E402
 import wt_markets  # noqa: E402
 import wt_screen  # noqa: E402
@@ -9559,6 +9560,7 @@ def wire() -> None:
     wt_dom.HL_TAKE = wt_hl_budget.take   # история цен доминации — тоже в общем бюджете Hyperliquid
     wt_fng.set_cache_dir(CACHE_DIR)
     wt_calendar.set_cache_dir(CACHE_DIR)
+    wt_macro.set_cache_dir(CACHE_DIR)
     # Накопленная неделя ForexFactory (cal_ev2) — их база, распространять её
     # нельзя (29.12.2026): таблица удаляется, календарь её больше не пишет.
     try:
@@ -11468,10 +11470,10 @@ def liq_warm_refresher() -> None:
     time.sleep(20)
     while True:
         try:
-            # Календарь — после опционов прошлого круга: в нём их экспирации;
-            # первая сборка (отчёты компаний по дню за запрос) идёт здесь,
-            # а не в чьём-то запросе.
+            # Календарь и макро-глобус — первая сборка здесь, а не в чьём-то
+            # запросе (дальше оба собираются в фоне сами).
             calendar_data()
+            macro_data()
         except Exception:  # noqa: BLE001
             pass
         for sym in OPT_SYMS:  # и опционы — по одной монете, без своих потоков
@@ -14215,6 +14217,12 @@ def options_data(sym: str) -> dict:
 calendar_data = wt_calendar.data
 
 
+# --- Макро-глобус (wt_macro.py) -----------------------------------------
+# Шесть показателей ОЭСР по странам и цвет страны по их тренду (решение
+# владельца 29.12.2026). Бесплатный, как календарь (README «Макро-глобус»).
+macro_data = wt_macro.data
+
+
 # --- Рынки в меню (wt_markets.py) -------------------------------------------
 # Модуль сам в сеть не ходит: ответы источников отдаёт ему сервер. Deribit
 # здесь нет: их данные (и индекс DVOL) — только для личного пользования.
@@ -16118,6 +16126,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path in ("/calendar", "/api/calendar"):
                 self._json(200, calendar_data())
+                return
+            if path in ("/macro", "/api/macro"):
+                self._json(200, macro_data())
                 return
             if path in ("/markets", "/api/markets"):
                 # Одинаковый для всех подписчиков: кодируется раз на ответ, ETag и
