@@ -2381,7 +2381,8 @@ _mscr = read(f"{APP}/src/screens/MacroScreen.tsx")
 say("макро-глобус: модуль wt_macro (ОЭСР, Евростат, Всемирный банк — без опросов с чужими правами и без МВФ), своя модель — индекс страны 0–100 по норме страны и движению (правило владельца 30.12.2026), фаза цикла ОЭСР, «почему» и место среди стран, бесплатный, зум, контуры Natural Earth, тесты и мутации в CI",
     "    if x >= GREEN:" in _wmac and "    if x <= RED:" in _wmac and "GREEN = 60" in _wmac and "RED = 40" in _wmac
     and '"growth": ("gdp", "ip", "cli"), "labor": ("une",), "prices": ("cpi",),' in _wmac
-    and "CPI_TARGET = 2.0" in _wmac and "def level(" in _wmac and "def move(" in _wmac
+    and "CPI_TARGET = 2.0" in _wmac and '"IND": 4.0' in _wmac and "target = CPI_TARGETS.get(area, CPI_TARGET)" in _wmac
+    and "x.i[k]?.s === mine.s" in read(f"{APP}/src/lib/macro.ts") and "def level(" in _wmac and "def move(" in _wmac
     and "ESTAT_OK = frozenset({" in _wmac and "if area in ESTAT_OK and isinstance(t, str):" in _wmac
     and '"XKX"' not in _wmac.split("ESTAT_OK = frozenset({")[1].split("})")[0]
     and "Copyright 2013-2019 Michael Bostock" in read(f"{APP}/src/assets/globe.json")

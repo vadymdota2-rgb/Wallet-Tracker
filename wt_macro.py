@@ -117,7 +117,8 @@ LAG_MAX = 6
 # максимально точно описывает ситуацию в стране»). У каждого показателя — две оценки
 # от -1 до +1:
 #   уровень (l) — где значение относительно нормы страны: медианы за 10 лет
-#     (у инфляции — цели CPI_TARGET, у опережающего индикатора — 100), в
+#     (у инфляции — цели её центрального банка, CPI_TARGETS, у опережающего
+#     индикатора — 100), в
 #     единицах обычного разброса страны (MAD × 1.4826 ≈ ст. отклонение,
 #     устойчиво к выбросам вроде 2020 года);
 #   движение (m) — изменение за три месяца в единицах обычного трёхмесячного
@@ -127,6 +128,22 @@ LAG_MAX = 6
 # 0–100 (50 — норма). Деление на 2 разброса: «на два обычных отклонения лучше
 # нормы» — уже +1, дальше не растёт (одна дикая цифра не решает за всю страну).
 CPI_TARGET = 2.0
+# Цель по инфляции — своя у каждого центрального банка (ревизия методики
+# 31.12.2026: у Индии цель 4 %, и 4 % для неё — норма, а не «вдвое выше»).
+# Середина объявленного коридора; цели — открытые факты (сайты центральных
+# банков), по состоянию на конец 2026 года; пересматривать раз в год. Страны,
+# которых нет в списке (еврозона, США, Великобритания, Япония, Канада, Швеция,
+# Норвегия, Новая Зеландия, Корея, Израиль, Чехия, Перу, Таиланд, Китай…, а
+# также без цели или с неизвестной целью), — CPI_TARGET.
+CPI_TARGETS: dict[str, float] = {
+    "CHE": 1.0,                                                      # 0–2 %
+    "AUS": 2.5, "ISL": 2.5, "POL": 2.5, "ROU": 2.5, "IDN": 2.5,
+    "HUN": 3.0, "MEX": 3.0, "BRA": 3.0, "CHL": 3.0, "COL": 3.0, "PHL": 3.0, "CRI": 3.0, "GEO": 3.0,
+    "SRB": 3.0, "ALB": 3.0, "ZAF": 3.0,
+    "PRY": 3.5, "IND": 4.0, "RUS": 4.0, "GTM": 4.0, "DOM": 4.0, "URY": 4.5, "BWA": 4.5,
+    "TUR": 5.0, "UKR": 5.0, "KAZ": 5.0, "MDA": 5.0, "KEN": 5.0, "UGA": 5.0, "JAM": 5.0, "LKA": 5.0,
+    "MNG": 6.0, "PAK": 6.0, "EGY": 7.0, "ZMB": 7.0, "GHA": 8.0,
+}
 CPI_BAND = 3.0          # инфляция на 3 п. п. от цели — уровень -1
 CLI_BAND = 2.0          # опережающий индикатор на 2 пункта от 100 — ±1
 SCALE_FLOOR = {"cpi": 0.5, "une": 0.3, "gdp": 0.5, "ip": 1.0, "cli": 0.3}
@@ -517,20 +534,20 @@ def spread(xs: list[float]) -> float:
     return 1.4826 * statistics.median([abs(x - med) for x in xs])
 
 
-def gain(ind: str, v: float, p: float) -> float:
+def gain(ind: str, v: float, p: float, target: float = CPI_TARGET) -> float:
     """На сколько стало лучше от p к v: у инфляции — насколько ближе к цели
-    (и снижение ниже цели — не улучшение), у остальных — по знаку из IND."""
+    страны (и снижение ниже цели — не улучшение), у остальных — по знаку из IND."""
     if ind == "cpi":
-        return abs(p - CPI_TARGET) - abs(v - CPI_TARGET)
+        return abs(p - target) - abs(v - target)
     return IND[ind][0] * (v - p)
 
 
-def level(ind: str, v: float, hist: list[float]) -> tuple[float, float] | None:
-    """(оценка уровня от -1 до +1, норма). Инфляция — от цели CPI_TARGET,
+def level(ind: str, v: float, hist: list[float], target: float = CPI_TARGET) -> tuple[float, float] | None:
+    """(оценка уровня от -1 до +1, норма). Инфляция — от цели страны target,
     опережающий индикатор — от CLI_NORM, остальные — от медианы своей
     истории в обычных разбросах; истории меньше NORM_MIN точек — None."""
     if ind == "cpi":
-        return _clip(1 - 2 * abs(v - CPI_TARGET) / CPI_BAND), CPI_TARGET
+        return _clip(1 - 2 * abs(v - target) / CPI_BAND), target
     if ind == "cli":
         return _clip((v - CLI_NORM) / CLI_BAND), CLI_NORM
     if len(hist) < NORM_MIN:
@@ -539,12 +556,12 @@ def level(ind: str, v: float, hist: list[float]) -> tuple[float, float] | None:
     return _clip(IND[ind][0] * (v - norm) / (2 * max(spread(hist), SCALE_FLOOR[ind]))), norm
 
 
-def move(ind: str, series: dict[int, float], last: int, prev: int) -> float:
+def move(ind: str, series: dict[int, float], last: int, prev: int, target: float = CPI_TARGET) -> float:
     """Оценка движения от -1 до +1: улучшение от prev к last против обычного
     трёхмесячного улучшения этой страны (не меньше MOVE_FLOOR)."""
-    hist = [gain(ind, series[m], series[m - LAG]) for m in series if m - LAG in series]
+    hist = [gain(ind, series[m], series[m - LAG], target) for m in series if m - LAG in series]
     usual = spread(hist) if len(hist) >= NORM_MIN else 0.0
-    return _clip(gain(ind, series[last], series[prev]) / (2 * max(usual, MOVE_FLOOR[ind])))
+    return _clip(gain(ind, series[last], series[prev], target) / (2 * max(usual, MOVE_FLOOR[ind])))
 
 
 def direction(m: float) -> int:
@@ -615,10 +632,11 @@ def indicator(area: str, ind: str, series: Series, now_month: int) -> Ev | None:
             last, prev = got
             t: Ev = {"v": _r2(ser[last]), "p": _r2(ser[prev]),
                      "at": period_of(last, freq), "pat": period_of(prev, freq)}
-            lv = level(ind, ser[last], list(ser.values()))
+            target = CPI_TARGETS.get(area, CPI_TARGET)
+            lv = level(ind, ser[last], list(ser.values()), target)
             if lv:
                 t["l"], t["n"] = _r2(lv[0]), _r2(lv[1])
-            t["m"] = _r2(move(ind, ser, last, prev))
+            t["m"] = _r2(move(ind, ser, last, prev, target))
             t["d"] = direction(t["m"])
             t["s"] = src
             return t

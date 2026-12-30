@@ -69,6 +69,15 @@ class RuleTest(Base):
         self.assertEqual(mac.level("cpi", 0.5, []), (0.0, 2.0))
         self.assertEqual(mac.level("cpi", 5.0, []), (-1.0, 2.0))
         self.assertEqual(mac.level("cpi", 40.0, []), (-1.0, 2.0))
+        # Ревизия методики 31.12.2026: цель — своя у центрального банка страны.
+        self.assertEqual(mac.level("cpi", 4.0, [], 4.0), (1.0, 4.0))          # Индия на своей цели — норма
+        self.assertAlmostEqual(mac.level("cpi", 6.1, [], 4.0)[0], 1 - 2 * 2.1 / 3)
+        self.assertEqual(mac.gain("cpi", 4.5, 5.0, 4.0), 0.5)
+        self.assertEqual(mac.gain("cpi", 3.5, 4.0, 4.0), -0.5)                 # ниже своей цели — не лучше
+        self.assertLessEqual(set(mac.CPI_TARGETS), mac.COUNTRIES)
+        self.assertTrue(all(0 < t <= 10 for t in mac.CPI_TARGETS.values()))
+        self.assertEqual((mac.CPI_TARGETS["IND"], mac.CPI_TARGETS["BRA"], mac.CPI_TARGETS["TUR"]), (4.0, 3.0, 5.0))
+        self.assertNotIn("USA", mac.CPI_TARGETS)                                # 2 % — общая цель
         # Опережающий индикатор — от 100, ±2 пункта — ±1.
         self.assertEqual(mac.level("cli", 101.0, []), (0.5, 100.0))
         self.assertEqual(mac.level("cli", 97.0, []), (-1.0, 100.0))
@@ -314,6 +323,8 @@ class BuildTest(Base):
         self.assertEqual((usa["gdp"]["at"], usa["gdp"]["pat"]), ("2026-Q3", "2026-Q2"))
         self.assertEqual((usa["ip"]["at"], usa["ip"]["s"]), ("2026-07", "wb"))
         self.assertEqual((usa["cpi"]["l"], usa["cpi"]["n"], usa["cli"]["n"]), (1.0, 2.0, 100.0))
+        # Бразилия: цель 3 %, инфляция «как обычно» 3.5 — на 0.5 выше своей цели.
+        self.assertEqual((c["BRA"]["i"]["cpi"]["n"], c["BRA"]["i"]["cpi"]["l"]), (3.0, round(1 - 2 * 0.5 / 3, 2)))
         # Нет месячной инфляции — квартальная.
         self.assertEqual(c["AUS"]["i"]["cpi"]["at"], "2026-Q3")
         # Инфляция ОЭСР старая — берётся Евростат; безработица есть у ОЭСР — она первая.
@@ -326,7 +337,9 @@ class BuildTest(Base):
         chl = c["CHL"]
         self.assertEqual(set(chl["i"]["une"]), {"v", "p", "at", "pat", "m", "d", "s"})
         self.assertNotIn("xl", chl)
-        self.assertEqual(chl["xm"], 100)
+        self.assertIn("xm", chl)
+        # Чили: цель 3 % — инфляция, ушедшая с 2.25 к 2.0, удаляется от цели: это не улучшение.
+        self.assertEqual((chl["i"]["cpi"]["n"], chl["i"]["cpi"]["d"]), (3.0, -1))
         self.assertNotIn("cpi", c["JPN"]["i"])
         for country in c.values():
             for ind in country["i"].values():

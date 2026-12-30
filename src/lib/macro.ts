@@ -165,12 +165,15 @@ export function levelOf(ind: MacroInd): -1 | 0 | 1 | null {
 }
 
 /** Место страны среди остальных по показателю: у какой доли других стран
- *  значение ниже (0–100 %). Стран с показателем меньше RANK_MIN — null:
- *  сравнивать не с чем. Это подсказка, а не оценка: у стран разная норма. */
+ *  значение ниже (0–100 %). Сравниваются только страны с тем же источником
+ *  (ревизия 31.12.2026): безработица Всемирного банка — по национальным
+ *  правилам (часто зарегистрированная), у ОЭСР и Евростата — по МОТ; у
+ *  Дании это 3 % против 6,6 %. Стран меньше RANK_MIN — null: сравнивать не
+ *  с чем. Это подсказка, а не оценка: у стран разная норма. */
 export function rankOf(reply: MacroReply, code: string, k: IndKey): number | null {
   const mine = reply.countries[code]?.i[k];
   if (!mine) return null;
-  const others = Object.entries(reply.countries).filter(([c, x]) => c !== code && x.i[k]).map(([, x]) => x.i[k]!.v);
+  const others = Object.entries(reply.countries).filter(([c, x]) => c !== code && x.i[k]?.s === mine.s).map(([, x]) => x.i[k]!.v);
   if (others.length + 1 < RANK_MIN) return null;
   return Math.round((100 * others.filter((v) => v < mine.v).length) / others.length);
 }

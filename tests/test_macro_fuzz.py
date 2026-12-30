@@ -110,7 +110,7 @@ class FuzzTest(unittest.TestCase):
                 self.assertEqual(ind["d"], 1 if ind["m"] >= 0.25 else -1 if ind["m"] <= -0.25 else 0, n)
                 self.assertIn(ind["s"], mac.SRC_ORDER, n)
                 if k == "cpi":
-                    self.assertEqual(ind["n"], 2.0, n)
+                    self.assertEqual(ind["n"], mac.CPI_TARGETS.get(code, 2.0), n)
             # Индекс и цвет — всегда по правилу владельца из тех же оценок, фаза — по индикатору.
             # Оценки в ответе округлены до сотых — индекс сверяется с запасом в единицу.
             for key, parts in (("x", ("l", "m")), ("xl", ("l",)), ("xm", ("m",))):

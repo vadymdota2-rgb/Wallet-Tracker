@@ -235,4 +235,9 @@ test("место среди стран: доля стран с меньшим з
   // Равное значение — не «ниже»: выше, чем у тех, у кого строго меньше.
   const tie = { ...reply, countries: { ...reply.countries, KOR: mk(3) } };
   assert.equal(rankOf(tie, "USA", "cpi"), 40); // ниже — у двух из пяти, KOR — наравне
+  // Другой источник — другие правила подсчёта: не сравниваем (ревизия 31.12.2026).
+  const wb = (v: number): MacroCountry => ({ c: "y", i: { cpi: { ...IND, v, s: "wb" } } });
+  const mixed = { ...reply, countries: { ...reply.countries, KEN: wb(-5), NGA: wb(-6), EGY: wb(-7) } };
+  assert.equal(rankOf(mixed, "USA", "cpi"), 50);   // три страны банка — мимо
+  assert.equal(rankOf(mixed, "KEN", "cpi"), null); // своих — три, меньше RANK_MIN
 });

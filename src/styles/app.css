@@ -4205,3 +4205,5 @@ button.cal-row { background: transparent; border: 0; color: inherit; font: inher
 .mg-norm .mg-lv.l0 { color: #fca5a5; }
 .mg-mark i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 5px; background: currentColor; vertical-align: 1px; }
 .mg-how { margin: 4px 0 10px; }
+/* Длинные слова («зарегистрированная») на крупном шрифте — с переносом, а не за край. */
+.mg-how li, .mg-card, .lq-src { overflow-wrap: anywhere; hyphens: auto; }
