@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { MacroCountry, MacroReply } from "../src/lib/types.ts";
 import {
   COLORS, INDS, ISO2, LEVEL_SIGN, PHASES, RANK_MIN, SOURCES, levelOf, rankOf, whyOf, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
-  validMacro, validShapes, wrap, ALIASES, FIT_MIN, FIT_SHARE, findCountry, fitZoom, foldName,
+  validMacro, validShapes, wrap, TURN_DONE, turnStep, ALIASES, FIT_MIN, FIT_SHARE, findCountry, fitZoom, foldName,
 } from "../src/lib/macro.ts";
 
 const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.meta.url), "utf8")) as {
@@ -312,4 +312,32 @@ test("приближение к найденной стране: маленьк�
   assert.equal(fitZoom({ id: "X", r: [[0, 0, 1, 1], [-800, -400, 800, -400, 800, 400, -800, 400]] }), FIT_MIN);
   // Пустой — без падения.
   assert.equal(fitZoom({ id: "X", r: [] }), ZOOM_MAX);
+});
+
+test("поворот к цели: доходит и по долготе, и по широте; коротким путём; широта — до ±80°", () => {
+  // «Весь глобус»: та же долгота, другая широта — раньше поворот обрывался в первом же кадре.
+  let v = { lon: 10, lat: 51, done: false };
+  let frames = 0;
+  while (!v.done && frames < 500) { v = turnStep(v.lon, v.lat, [10, 20], 0.1); frames++; }
+  assert.ok(v.done && frames > 10, String(frames));
+  assert.ok(Math.abs(v.lat - 20) < TURN_DONE && Math.abs(v.lon - 10) < TURN_DONE, JSON.stringify(v));
+  // Первый кадр — не готово, хотя долгота уже совпадает.
+  assert.equal(turnStep(10, 51, [10, 20], 0.1).done, false);
+  // Страна чуть западнее, но далеко на юге: долгота сойдётся раньше — ждём широту.
+  v = { lon: 10, lat: 51, done: false };
+  while (!v.done) v = turnStep(v.lon, v.lat, [8, -9], 0.15);
+  assert.ok(Math.abs(v.lat + 9) < TURN_DONE, String(v.lat));
+  // Сразу (меньше движения): ровно в цели.
+  assert.deepEqual(turnStep(10, 51, [-64, -17], 1), { lon: -64, lat: -17, done: true });
+  // Через линию перемены дат — коротким путём, а не через весь глобус.
+  const step = turnStep(170, 0, [-170, 0], 0.5);
+  assert.ok(Math.abs(Math.abs(step.lon) - 180) < 1e-9, String(step.lon));
+  // Широта цели за ±80° — до ±80°, и поворот заканчивается.
+  v = { lon: 0, lat: 0, done: false };
+  frames = 0;
+  while (!v.done && frames < 500) { v = turnStep(v.lon, v.lat, [0, 89], 0.2); frames++; }
+  assert.ok(v.done && Math.abs(v.lat - 80) < TURN_DONE, String(v.lat));
+  assert.equal(turnStep(0, 79.95, [0, 89], 0).done, true);
+  assert.equal(turnStep(0.25, 0, [0, 0], 0).done, false);
+  assert.equal(turnStep(0, 0.25, [0, 0], 0).done, false);
 });

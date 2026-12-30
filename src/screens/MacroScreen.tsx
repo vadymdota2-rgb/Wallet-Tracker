@@ -1,6 +1,6 @@
 /**
  * Макро-глобус: страны окрашены по индексу своей модели (правило владельца
- * 30.12.2026) — пять показателей ОЭСР, Евростата и Всемирного банка
+ * 30.12.2026) — пять показателей ОЭСР, Евростата, Всемирного банка и МОТ
  * (инфляция, безработица, рост ВВП, промышленность, опережающий индикатор
  * ОЭСР) относительно нормы самой страны и их движение. Зелёный — хорошо,
  * жёлтый — средне, красный — плохо, серый — данных мало. Модель и цвет
@@ -17,7 +17,9 @@
  * норма страны и лучше или хуже нормы, улучшается он или ухудшается,
  * откуда данные и где страна среди остальных (подсказкой: у стран разная
  * норма, поэтому цвет — не по месту). Ниже — те же страны списком по цветам: для тех, кто
- * не различает цвета или не видит экран, и для маленьких стран.
+ * не различает цвета или не видит экран, и для маленьких стран. Над
+ * глобусом — поиск страны словами (CountryFind): Enter — глобус
+ * поворачивается к ней и приближает её.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store/app";
@@ -26,8 +28,8 @@ import type { DictKey } from "../i18n/types";
 import { haptic } from "../lib/telegram";
 import { fetchMacro, peekMacro } from "../lib/api";
 import {
-  COLORS, INDS, ISO2, LABEL_ZOOM, findCountry, fitZoom, levelOf, rankOf, whyOf, type MacroSrc, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
-  wrap, type MacroColor, type Shape,
+  COLORS, INDS, ISO2, LABEL_ZOOM, findCountry, fitZoom, levelOf, rankOf, whyOf, type MacroSrc, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, turnStep, validShapes, wheel, wrap,
+  type MacroColor, type Shape,
 } from "../lib/macro";
 import { Card, Empty, Skeleton } from "../components/ui";
 import type { MacroCountry, MacroReply } from "../lib/types";
@@ -122,7 +124,8 @@ function CountryFind({ lang, names, known, onFind }: {
   );
 }
 
-/** Дата сборки ответа — «когда данные получены» (Евростат просит дату). */
+/** «Когда данные получены» (Евростат просит дату): at ответа — когда скачан
+ *  самый старый из наборов, давших показатели. */
 function dayLabel(lang: Lang, at: number): string {
   try {
     return new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(at * 1000);
@@ -314,11 +317,9 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang, focus }: {
       // Масштаб — плавно к цели (кнопки, колесо, двойное касание).
       v.k += (v.kTo - v.k) * (still ? 1 : Math.min(1, dt * 10));
       if (v.target) {
-        const [tl, tt] = v.target;
-        const dl = wrap(tl - v.lon);
-        v.lon = wrap(v.lon + dl * (still ? 1 : Math.min(1, dt * 4)));
-        v.lat += (Math.max(-80, Math.min(80, tt)) - v.lat) * (still ? 1 : Math.min(1, dt * 4));
-        if (Math.abs(dl) < 0.2) v.target = null;
+        const step = turnStep(v.lon, v.lat, v.target, still ? 1 : Math.min(1, dt * 4));
+        [v.lon, v.lat] = [step.lon, step.lat];
+        if (step.done) v.target = null;
       }
       // Сам по себе глобус крутится медленно — 30 кадров в секунду глазу
       // хватает, а работы (и батареи) вдвое меньше; палец и зум — каждый кадр.

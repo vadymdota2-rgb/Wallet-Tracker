@@ -9,13 +9,15 @@
   ip  — промышленное производство, г/г, %: ускоряется — улучшение;
   cli — опережающий индикатор ОЭСР: растёт — улучшение.
 Источники — по порядку, у каждого показателя берётся первый со свежим
-рядом (SRC_ORDER): ОЭСР (oecd), Евростат (estat), Всемирный банк (wb).
+рядом (SRC_ORDER): ОЭСР (oecd), Евростат (estat), Всемирный банк (wb), МОТ
+(ilo, только безработица).
 
 Своя модель страны (правило владельца 30.12.2026: «сделать свою модель,
 которая максимально точно описывает ситуацию в стране»), подробно — у
 констант модели ниже. У каждого показателя две оценки от -1 до +1:
 «уровень» (l) — где он относительно нормы страны, и «движение» (m) — куда
-он сдвинулся за три месяца против обычного для этой страны сдвига. Блоки
+он сдвинулся за три месяца (у рядов без сезонной поправки — за год) против
+обычного для этой страны сдвига. Блоки
 (PILLARS: рост, занятость, цены) голосуют поровну; индекс страны 0–100
 (50 — норма), отдельно — «сейчас» (только уровни) и «движение». Цвет — по
 индексу: от GREEN — зелёный, до RED — красный, между — жёлтый (как в
@@ -47,10 +49,19 @@ FRESH_M месяцев (Всемирный банк публикует с зад
     Всемирного банка; в метаданных показателей ограничений нет — по условиям
     банка они были бы там), подпись «The World Bank: Global Economic
     Monitor», одобрения не заявляем;
+  - МОТ, ILOSTAT: с 3 мая 2023 года наборы данных — CC BY 4.0, кроме
+    микроданных (страница МОТ «Rights and permissions», проверено
+    31.12.2026); логотип МОТ — только с письменного разрешения, его нет;
   - МВФ не используется: коммерческое использование его данных — только с
     разрешения.
 Источник назван у каждого показателя (поле «s») и на экране. Логотипов нет,
-одобрения организаций не заявляем.
+одобрения организаций не заявляем. Дата получения данных («at» ответа) —
+когда скачан самый старый из наборов, давших показатели (Евростат просит
+дату получения; копия с диска хранит свою).
+
+Ряд после разрыва (пометка B у ОЭСР и МОТ, b у Евростата: новая методика
+обследования) с прошлым не сравним — берётся только с разрыва; значения с
+пометкой «ненадёжно» (U) — мимо.
 
 Сеть — как у wt_calendar: только https и только к HOSTS, без
 перенаправлений и прокси из окружения, TLS не ниже 1.2, ответ ограничен по
@@ -212,6 +223,14 @@ SRC_ORDER = ("oecd", "estat", "wb", "ilo")
 # Источники без сезонной поправки: движение — за год (тот же месяц/квартал).
 YOY_SOURCES = frozenset({"ilo"})
 YOY_LAG = 12
+# У рядов без сезонной поправки норма — своя у каждого месяца (квартала):
+# безработица в Сербии в I квартале на 1,2 п. п. выше, чем в среднем за год,
+# и это не «хуже нормы» (ревизия 31.12.2026). Меньше SEASON_MIN лет этого
+# месяца в истории — нормы нет.
+SEASON_MIN = 4
+# Пометки наблюдений: разрыв ряда (новая методика) и «ненадёжно».
+BREAK = frozenset({"B", "b"})
+UNRELIABLE = "U"
 
 # ISO 3166-1: alpha-3 → alpha-2 для всех стран (и Косово — XKX/XK, как у
 # Евростата и Всемирного банка). Сервер принимает только эти коды —
@@ -311,8 +330,9 @@ class _State:
     """Кэш модуля; меняется только под _lock."""
 
     hit: tuple[float, Ev] | None = None  # (monotonic, ответ)
-    # Ряды каждого набора: (monotonic, когда спросить снова, ряды).
-    src: dict[str, tuple[float, Series]] = field(default_factory=dict)
+    # Ряды каждого набора: (monotonic, когда спросить снова; ряды; когда
+    # скачаны — время Unix, для даты получения на экране).
+    src: dict[str, tuple[float, Series, int]] = field(default_factory=dict)
     # Где держать копию рядов (set_cache_dir); копия уже читалась.
     dir: str | None = None
     loaded: bool = False
@@ -385,32 +405,53 @@ def period_of(month: int, freq: str) -> str:
 
 
 def _put(out: Series, area: object, ind: str, when: tuple[int, str] | None, raw: object, src: str,  # noqa: PLR0913 — одно наблюдение целиком
-         lim: tuple[float, float] | None = None) -> None:
+         lim: tuple[float, float] | None = None) -> tuple[str, str, str, str] | None:
     """Одно наблюдение в ряды: только наша страна, годный период и число в
-    пределах показателя или lim (NaN и бесконечность не проходят сравнение)."""
+    пределах показателя или lim (NaN и бесконечность не проходят сравнение).
+    Взято — ключ ряда, иначе None."""
     if not isinstance(area, str) or area not in COUNTRIES or when is None:
-        return
+        return None
     try:
         v = float(raw)  # type: ignore[arg-type]
     except (TypeError, ValueError):
-        return
+        return None
     lo, hi = lim or IND[ind][1:]
-    if lo <= v <= hi:
-        out.setdefault((area, ind, when[1], src), {})[when[0]] = v
+    if not lo <= v <= hi:
+        return None
+    key = (area, ind, when[1], src)
+    out.setdefault(key, {})[when[0]] = v
+    return key
+
+
+def _mark(breaks: dict[tuple[str, str, str, str], int], key: tuple[str, str, str, str] | None,
+          when: tuple[int, str] | None, status: object) -> None:
+    """Пометка разрыва у взятого наблюдения: запомнить месяц последнего разрыва ряда."""
+    if key and when and isinstance(status, str) and status in BREAK:
+        breaks[key] = max(breaks.get(key, when[0]), when[0])
+
+
+def _cut(out: Series, breaks: dict[tuple[str, str, str, str], int]) -> Series:
+    """Ряд после разрыва — только с разрыва: до него другая методика."""
+    for key, at in breaks.items():
+        out[key] = {m: v for m, v in out[key].items() if m >= at}
+    return out
 
 
 def parse_oecd(raw: bytes | None, ind: str) -> Series:
-    """CSV ОЭСР → ряды показателя ind. Строка не того вида отбрасывается."""
+    """CSV ОЭСР → ряды показателя ind. Строка не того вида отбрасывается,
+    «ненадёжное» (U) — тоже; ряд после разрыва (B) — с разрыва."""
     out: Series = {}
     try:
         rows = list(csv.DictReader(io.StringIO((raw or b"").decode("utf-8"))))
     except (UnicodeDecodeError, csv.Error):
         return out
+    breaks: dict[tuple[str, str, str, str], int] = {}
     for r in rows:
-        if ind == "cli" and r.get("MEASURE") != "LI":
+        if (ind == "cli" and r.get("MEASURE") != "LI") or r.get("OBS_STATUS") == UNRELIABLE:
             continue
-        _put(out, r.get("REF_AREA"), ind, month_of(r.get("TIME_PERIOD") or ""), r.get("OBS_VALUE"), "oecd")
-    return out
+        when = month_of(r.get("TIME_PERIOD") or "")
+        _mark(breaks, _put(out, r.get("REF_AREA"), ind, when, r.get("OBS_VALUE"), "oecd"), when, r.get("OBS_STATUS"))
+    return _cut(out, breaks)
 
 
 def parse_estat(raw: bytes | None, ind: str) -> Series:
@@ -432,8 +473,12 @@ def parse_estat(raw: bytes | None, ind: str) -> Series:
         geos = {int(v): k for k, v in geo.items()}
         times = {int(v): k for k, v in tim.items()}
         items = list(vals.items())
+        status = d.get("status") or {}  # type: ignore[attr-defined]
+        if not isinstance(status, dict):
+            status = {}
     except (TypeError, KeyError, ValueError, AttributeError, IndexError):
         return out
+    breaks: dict[tuple[str, str, str, str], int] = {}
     for key, v in items:
         n = int(key) if str(key).isascii() and str(key).isdigit() else -1
         # Номер вне набора не «заворачивается» на чужую страну.
@@ -442,8 +487,9 @@ def parse_estat(raw: bytes | None, ind: str) -> Series:
         g, t = geos.get((n // stride[gi]) % size[gi]), times.get((n // stride[ti]) % size[ti])
         area = FROM_A2.get(g) if isinstance(g, str) else None
         if area in ESTAT_OK and isinstance(t, str):
-            _put(out, area, ind, month_of(t), v, "estat")
-    return out
+            when = month_of(t)
+            _mark(breaks, _put(out, area, ind, when, v, "estat"), when, status.get(key))
+    return _cut(out, breaks)
 
 
 def wb_month(period: str) -> tuple[int, str] | None:
@@ -476,17 +522,20 @@ def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None
 
 def parse_ilo(raw: bytes | None, ind: str) -> Series:
     """CSV ILOSTAT → ряды. Время «2026M06» / «2026Q2»; значение с пометкой
-    «U» (ненадёжное) — мимо; агрегаты (регионы, мир) — не наши коды, мимо."""
+    «U» (ненадёжное) — мимо, ряд после разрыва «B» — с разрыва; агрегаты
+    (регионы, мир) — не наши коды, мимо."""
     out: Series = {}
     try:
         rows = list(csv.DictReader(io.StringIO((raw or b"").decode("utf-8"))))
     except (UnicodeDecodeError, csv.Error):
         return out
+    breaks: dict[tuple[str, str, str, str], int] = {}
     for r in rows:
-        if r.get("obs_status") == "U":
+        if r.get("obs_status") == UNRELIABLE:
             continue
-        _put(out, r.get("ref_area"), ind, wb_month(r.get("time") or ""), r.get("obs_value"), "ilo")
-    return out
+        when = wb_month(r.get("time") or "")
+        _mark(breaks, _put(out, r.get("ref_area"), ind, when, r.get("obs_value"), "ilo"), when, r.get("obs_status"))
+    return _cut(out, breaks)
 
 
 def yoy(levels: Series, ind: str) -> Series:
@@ -609,6 +658,23 @@ def level(ind: str, v: float, hist: list[float], target: float = CPI_TARGET) -> 
     return _clip(IND[ind][0] * (v - norm) / (2 * max(spread(hist), SCALE_FLOOR[ind]))), norm
 
 
+def seasonal_level(ind: str, series: dict[int, float], last: int) -> tuple[float, float] | None:
+    """Уровень ряда без сезонной поправки (МОТ): норма — своя у месяца
+    (квартала) last: медиана всего ряда плюс обычный сдвиг этого месяца
+    (медиана его значений минус медиана всего ряда), разброс — у ряда без
+    сезонных сдвигов. Лет этого месяца в истории меньше SEASON_MIN — None."""
+    slots: dict[int, list[float]] = {}
+    for m, v in series.items():
+        slots.setdefault(m % 12, []).append(v)
+    med = statistics.median(series.values())
+    shift = {k: statistics.median(vs) - med for k, vs in slots.items() if len(vs) >= SEASON_MIN}
+    if last % 12 not in shift:
+        return None
+    adj = [v - shift[m % 12] for m, v in series.items() if m % 12 in shift]
+    lv = level(ind, series[last] - shift[last % 12], adj)
+    return None if lv is None else (lv[0], lv[1] + shift[last % 12])
+
+
 def move(ind: str, series: dict[int, float], last: int, prev: int, target: float = CPI_TARGET,  # noqa: PLR0913 — ряд, пара, цель и шаг
          lag: int = LAG) -> float:
     """Оценка движения от -1 до +1: улучшение от prev к last против обычного
@@ -688,7 +754,8 @@ def indicator(area: str, ind: str, series: Series, now_month: int) -> Ev | None:
             t: Ev = {"v": _r2(ser[last]), "p": _r2(ser[prev]),
                      "at": period_of(last, freq), "pat": period_of(prev, freq)}
             target = CPI_TARGETS.get(area, CPI_TARGET)
-            lv = level(ind, ser[last], list(ser.values()), target)
+            lv = (seasonal_level(ind, ser, last) if src in YOY_SOURCES
+                  else level(ind, ser[last], list(ser.values()), target))
             if lv:
                 t["l"], t["n"] = _r2(lv[0]), _r2(lv[1])
             t["m"] = _r2(move(ind, ser, last, prev, target, lag))
@@ -748,10 +815,16 @@ def _load() -> None:
     try:
         with open(path, "rb") as f:
             got = json.loads(f.read(PAGE_MAX + 1), parse_constant=_reject)
+            written = int(os.fstat(f.fileno()).st_mtime)
     except (OSError, ValueError, RecursionError):
         return
     if not isinstance(got, dict):
         return
+    # Когда наборы скачаны — из копии (не из будущего); в копии старого вида
+    # этого нет — время записи файла (не раньше скачивания).
+    ats = got.get("_at")
+    ats = ats if isinstance(ats, dict) else {}
+    now = _now()
     with _lock:
         for name in SOURCES:
             part = got.get(name)
@@ -760,8 +833,10 @@ def _load() -> None:
             if all(_ok_series(k, v) for k, v in part.items()):
                 ser = {(a, i, f, s): {int(m): float(v) for m, v in vals.items()}
                        for k, vals in part.items() for a, i, f, s in [k.split("|")]}
+                at = ats.get(name)
+                at = at if type(at) is int and 0 < at <= now else written
                 # Спросить источник — сразу: копия могла устареть.
-                _st.src[name] = (float("-inf"), ser)
+                _st.src[name] = (float("-inf"), ser, at)
 
 
 def _reject(_: str) -> float:
@@ -772,9 +847,13 @@ def _save() -> None:
     with _lock:
         if not _st.dir:
             return
-        body = json.dumps({name: {"|".join(k): {str(m): v for m, v in vals.items()} for k, vals in ser.items()}
-                           for name, (_, ser) in _st.src.items()}, separators=(",", ":"))
+        # Ряды после записи в _st.src не меняются: снимок — под замком, а
+        # 4 МБ JSON — уже без него (запросы /api/macro не ждут записи).
+        snap = list(_st.src.items())
         path = os.path.join(_st.dir, SAVED)
+    body = json.dumps({**{name: {"|".join(k): {str(m): v for m, v in vals.items()} for k, vals in ser.items()}
+                          for name, (_, ser, _) in snap},
+                       "_at": {name: at for name, (_, _, at) in snap}}, separators=(",", ":"))
     tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:
@@ -799,11 +878,12 @@ def _sources(now: int) -> Series:
         got = parse(_fetch(url(now), PAGE_MAX))
         with _lock:
             if len(got) >= SOURCE_MIN:
-                _st.src[name] = (mono + SRC_TTL, got)
+                _st.src[name] = (mono + SRC_TTL, got, now)
                 changed = True
             else:
                 _log(f"{name}: рядов нет ({len(got)}) — прошлые, снова через {RETRY / 60:.0f} мин")
-                _st.src[name] = (mono + RETRY, _st.src.get(name, (0.0, {}))[1])
+                _, old, at = _st.src.get(name, (0.0, {}, now))
+                _st.src[name] = (mono + RETRY, old, at)
     if changed:
         _save()
     return _stored()
@@ -814,9 +894,18 @@ def _stored() -> Series:
     _load()
     out: Series = {}
     with _lock:
-        for _, ser in _st.src.values():
+        for _, ser, _ in _st.src.values():
             out.update(ser)
     return out
+
+
+def _fetched(got: dict[str, Ev], now: int) -> int:
+    """Дата получения данных ответа: когда скачан самый старый из наборов, чьи
+    ряды дали показатели (набор, что молчит неделю, не «молодеет» до сегодня)."""
+    used = {(area, ind, "Q" if "Q" in t["at"] else "M", t["s"]) for area, c in got.items() for ind, t in c["i"].items()}
+    with _lock:
+        sets = list(_st.src.values())
+    return min([at for _, ser, at in sets if any(k in ser for k in used)], default=now)
 
 
 def build() -> Ev:
@@ -827,7 +916,8 @@ def build() -> Ev:
         series = _sources(now)
     finally:
         _dl.at = 0.0
-    return {"ok": True, "at": now, "countries": countries(series, now)}
+    got = countries(series, now)
+    return {"ok": True, "at": _fetched(got, now), "countries": got}
 
 
 def _from_copy() -> None:
@@ -839,9 +929,10 @@ def _from_copy() -> None:
             return
     now = _now()
     got = countries(_stored(), now)
+    at = _fetched(got, now)
     with _lock:
         if got and _st.hit is None:
-            _st.hit = (time.monotonic() - TTL, {"ok": True, "at": now, "countries": got})
+            _st.hit = (time.monotonic() - TTL, {"ok": True, "at": at, "countries": got})
             _st.wake.set()
 
 

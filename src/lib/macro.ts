@@ -2,7 +2,7 @@
  * Макро-глобус: проверка ответа /api/macro и математика глобуса — чистые
  * функции (их тестирует node --test без браузера).
  *
- * Договор с сервером — wt_macro.py: {"ok": true, "at": время сборки,
+ * Договор с сервером — wt_macro.py: {"ok": true, "at": когда данные получены,
  * "countries": {ISO3: {"c": цвет, "x"/"xl"/"xm": индекс и его половины,
  * "ph": фаза, "i": {показатель: {v, p, at, pat, d, m, l, n, s}}}}}.
  * Модель, индекс, цвет и фазу считает сервер (правило владельца 30.12.2026
@@ -402,4 +402,20 @@ export const wheel = (k: number, deltaY: number): number => clampZoom(k * Math.e
 export function dragView(lon0: number, lat0: number, dx: number, dy: number, R: number): [number, number] {
   const deg = 180 / Math.PI / R;
   return [wrap(lon0 - dx * deg), Math.max(-80, Math.min(80, lat0 + dy * deg))];
+}
+
+/** Насколько близко к цели поворот считается законченным, градусов. */
+export const TURN_DONE = 0.2;
+
+/** Один кадр поворота к цели [долгота, широта]: доля f пути (1 — сразу),
+ *  долгота — коротким путём, широта — не дальше ±80°. Готово, когда близко
+ *  и по долготе, и по широте (ревизия 31.12.2026: раньше — только по
+ *  долготе, и «весь глобус» или страна строго к северу недокручивались). */
+export function turnStep(lon: number, lat: number, target: readonly [number, number], f: number): { lon: number; lat: number; done: boolean } {
+  const dl = wrap(target[0] - lon);
+  const dt = Math.max(-80, Math.min(80, target[1])) - lat;
+  const nl = wrap(lon + dl * f);
+  const nt = lat + dt * f;
+  const done = Math.abs(wrap(target[0] - nl)) < TURN_DONE && Math.abs(Math.max(-80, Math.min(80, target[1])) - nt) < TURN_DONE;
+  return { lon: nl, lat: nt, done };
 }

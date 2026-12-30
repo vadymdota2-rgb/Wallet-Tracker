@@ -303,11 +303,12 @@ class CopyTest(unittest.TestCase):
         d = tempfile.mkdtemp()
         try:
             cal._st = cal._State(dir=d, loaded=True)
-            cal._st.src["oecd_cli"] = (0.0, {("USA", "cli", "M", "oecd"): {24322: 100.5}})
+            cal._st.src["oecd_cli"] = (0.0, {("USA", "cli", "M", "oecd"): {24322: 100.5}}, 1799582400)
             cal._save()
             with open(os.path.join(d, cal.SAVED), encoding="utf-8") as f:
                 body = json.load(f)
-            self.assertEqual(body, {"oecd_cli": {"USA|cli|M|oecd": {"24322": 100.5}}})
+            # Ряды и когда скачаны — больше ничего.
+            self.assertEqual(body, {"oecd_cli": {"USA|cli|M|oecd": {"24322": 100.5}}, "_at": {"oecd_cli": 1799582400}})
             self.assertEqual(os.listdir(d), [cal.SAVED])  # временный файл не остался
         finally:
             shutil.rmtree(d, True)

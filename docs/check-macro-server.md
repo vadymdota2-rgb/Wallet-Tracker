@@ -48,12 +48,14 @@ Traceback со словом wt_macro. Строки — дословно, с вр
 F=$(find ~ /var/lib /srv /opt -name macro_src.json -path '*cache*' 2>/dev/null | head -n 1)
 echo "файл: ${F:+есть}"; ls -l "$F" 2>&1 | awk '{print $5, $6, $7, $8}'
 [ -n "$F" ] && python3 -B - "$F" <<'PY'
-import json, sys, collections
+import json, sys, collections, time
 s = json.load(open(sys.argv[1]))
+ats = s.pop("_at", {})
 for name, part in sorted(s.items()):
     inds = collections.Counter(k.split("|")[1] for k in part)
     last = max((max(int(m) for m in v) for v in part.values()), default=0)
-    print(f"{name:9} рядов {len(part):3}, показатели {dict(inds)}, последний месяц {last // 12}-{last % 12 + 1:02d}")
+    got = time.strftime("%Y-%m-%d %H:%M", time.gmtime(ats[name])) if name in ats else "—"
+    print(f"{name:9} рядов {len(part):3}, показатели {dict(inds)}, последний месяц {last // 12}-{last % 12 + 1:02d}, скачан {got} UTC")
     if name.startswith("estat"):
         print("   страны Евростата:", " ".join(sorted({k.split("|")[0] for k in part})))
 PY
@@ -63,7 +65,10 @@ PY
 oecd_cli oecd_cpi oecd_gdp oecd_une wb_cpi wb_gdp wb_ip wb_une`, у каждого не
 меньше 10 рядов (обычно десятки, у `wb_cpi` — больше сотни); последний месяц у
 ОЭСР и Евростата — не старше трёх-четырёх месяцев от текущего, у Всемирного
-банка и МОТ — пяти-шести (квартальные МОТ — до девяти). Файл — около 2 МБ (10 лет истории). Страны Евростата — только
+банка и МОТ — пяти-шести (квартальные МОТ — до девяти). «Скачан» — не старше суток (наборы
+перечитываются раз в 12 часов); набор, скачанный больше двух суток назад, —
+источник молчит: найди его строку в журнале (шаг 2). У копии, записанной до
+выпуска 31.12.2026, «скачан» — `—` (до первого перечитывания). Файл — около 2 МБ (10 лет истории). Страны Евростата — только
 ЕС, ЕАСТ и кандидаты в ЕС: `USA`, `JPN`, `GBR`, `XKX` там быть не должно (их
 данные Евростат разрешает только некоммерчески) — есть такие, напиши.
 
@@ -95,7 +100,7 @@ tail -n 1 "$C"; head -n -1 "$C" | python3 -B -c "
 import json, sys, collections
 r = json.load(sys.stdin)
 c = r.get('countries') or {}
-print('ok:', r.get('ok'), 'стран:', len(c))
+print('ok:', r.get('ok'), 'стран:', len(c), 'данные получены:', __import__('time').strftime('%Y-%m-%d %H:%M UTC', __import__('time').gmtime(r.get('at', 0))))
 print('цвета:', dict(collections.Counter(x['c'] for x in c.values())))
 print('показателей у страны:', dict(collections.Counter(len(x['i']) for x in c.values())))
 print('фазы:', dict(collections.Counter(x.get('ph', '—') for x in c.values())))
@@ -122,7 +127,9 @@ no-cache`, длина — около 10 КБ; повтор — `304`.
 все четыре цвета встречаются; индекс — в пределах 20–80 (крайние 0 или 100 у
 многих стран — подозрительно, напиши); источники — все четыре (`oecd`, `estat`,
 `wb`, `ilo`; `ilo` — только у безработицы, например у Боливии); фаза (`up`, `slow`, `down`, `rec`) — у 15–20 стран (у остальных у
-ОЭСР нет опережающего индикатора — `—`); у США норма инфляции — 2.0. Код 401/403 — выкат не
+ОЭСР нет опережающего индикатора — `—`); у США норма инфляции — 2.0;
+«данные получены» — не старше суток (это дата скачивания самого старого из
+наборов, давших показатели: старше — какой-то источник молчит). Код 401/403 — выкат не
 дошёл или nginx закрывает путь: напиши.
 
 Сразу после выката (служба только что перезапущена) глобус обязан отвечать

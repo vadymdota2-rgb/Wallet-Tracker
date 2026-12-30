@@ -2394,7 +2394,9 @@ say("макро-глобус: модуль wt_macro (ОЭСР, Евростат,
     and "export function rankOf(" in read(f"{APP}/src/lib/macro.ts") and "export function levelOf(" in read(f"{APP}/src/lib/macro.ts")
     and 'HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org", "rplumber.ilo.org"})' in _wmac and "macro_data = wt_macro.data" in api
     and 'SRC_ORDER = ("oecd", "estat", "wb", "ilo")' in _wmac and 'YOY_SOURCES = frozenset({"ilo"})' in _wmac
-    and "lag = YOY_LAG if src in YOY_SOURCES else LAG" in _wmac
+    and "lag = YOY_LAG if src in YOY_SOURCES else LAG" in _wmac and "SEASON_MIN = 4" in _wmac
+    and "def seasonal_level(" in _wmac and 'BREAK = frozenset({"B", "b"})' in _wmac and "def _fetched(" in _wmac
+    and '"at": _fetched(got, now)' in _wmac and "export function turnStep(" in read(f"{APP}/src/lib/macro.ts")
     and "export function findCountry(" in read(f"{APP}/src/lib/macro.ts") and "<CountryFind " in _mscr and "setZoom(fitZoom(s))" in _mscr
     and "wt_macro.set_cache_dir(CACHE_DIR)" in api and "macro_data()" in pybody(api, "def liq_warm_refresher(")
     and '"macro"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]

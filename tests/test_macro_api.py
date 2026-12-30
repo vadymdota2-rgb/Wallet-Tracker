@@ -96,6 +96,32 @@ class RuleTest(Base):
         self.assertIsNone(mac.level("une", 4.0, [5.0] * (mac.NORM_MIN - 1)))
         self.assertIsNotNone(mac.level("une", 4.0, [5.0] * mac.NORM_MIN))
 
+    def test_level_of_a_series_without_seasonal_adjustment(self):
+        # Ревизия 31.12.2026: у ряда МОТ без сезонной поправки норма — своя у
+        # квартала. I квартал каждый год на 1 п. п. выше остальных: 6 % в I
+        # квартале — норма, а не «хуже нормы».
+        q1 = {y * 12 + q * 3 + 2: (6.0 if q == 0 else 5.0) for y in range(2017, 2027) for q in range(4)}
+        last = 2026 * 12 + 2
+        self.assertEqual(mac.seasonal_level("une", q1, last), (0.0, 6.0))
+        # Без учёта сезона тот же квартал выглядел бы хуже нормы.
+        self.assertLess(mac.level("une", 6.0, list(q1.values()))[0], -0.5)
+        # Лучше своей сезонной нормы на 0.5 при разбросе (минимум 0.3) — +0.83.
+        better = {**q1, last: 5.5}
+        lv = mac.seasonal_level("une", better, last)
+        self.assertAlmostEqual(lv[0], 0.5 / (2 * mac.SCALE_FLOOR["une"]))
+        self.assertEqual(lv[1], 6.0)
+        # Этого квартала в истории меньше SEASON_MIN лет — нормы нет.
+        short = {m: v for m, v in q1.items() if m % 12 != 2 or m >= 2024 * 12}
+        self.assertIsNone(mac.seasonal_level("une", short, last))
+        self.assertEqual(mac.SEASON_MIN, 4)
+        four = {m: v for m, v in q1.items() if m % 12 != 2 or m >= 2023 * 12}
+        self.assertEqual(mac.seasonal_level("une", four, last), (0.0, 6.0))
+        # Месяцы с короткой историей не мешают остальным (их просто нет в норме).
+        odd = {**q1, 2026 * 12 + 3: 9.0}
+        self.assertEqual(mac.seasonal_level("une", odd, last), (0.0, 6.0))
+        # Всего точек меньше NORM_MIN — нормы нет (как у обычных рядов).
+        self.assertIsNone(mac.seasonal_level("une", {m: v for m, v in q1.items() if m >= 2022 * 12}, last))
+
     def test_move_against_usual_swings(self):
         ser = {m: 5.0 for m in range(30)}
         ser[29] = 4.9
@@ -247,6 +273,35 @@ class ParseTest(Base):
         self.assertIn(("GRC", "cpi", "M", "estat"), got)
         self.assertIn(("SRB", "cpi", "M", "estat"), got)
         self.assertEqual({k[0] for k in got}, {"FRA", "BGR", "GRC", "SRB", *fake.FILL_E})
+
+    def test_break_cuts_the_series_and_unreliable_is_skipped(self):
+        # Ревизия 31.12.2026: ряд после разрыва (новая методика обследования) с
+        # прошлым не сравним — только с разрыва; «ненадёжно» (U) — мимо.
+        oecd = (b"REF_AREA,FREQ,MEASURE,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n"
+                b"ISR,M,,2024-10,3.0,A\nISR,M,,2024-11,3.1,\nISR,M,,2024-12,2.8,B\nISR,M,,2025-01,2.9,A\n"
+                b"ISR,M,,2023-06,3.3,B\nHRV,M,,2020-04,-0.2,U\nHRV,M,,2020-05,0.1,A\n")
+        got = mac.parse_oecd(oecd, "une")
+        self.assertEqual(got[("ISR", "une", "M", "oecd")], {2024 * 12 + 11: 2.8, 2025 * 12: 2.9})
+        self.assertEqual(got[("HRV", "une", "M", "oecd")], {2020 * 12 + 4: 0.1})
+        # Разрыв у отброшенного значения (не число) — не разрыв.
+        self.assertEqual(len(mac.parse_oecd(b"REF_AREA,TIME_PERIOD,OBS_VALUE,OBS_STATUS\nISR,2024-10,3,A\nISR,2024-12,x,B\n", "une")
+                             [("ISR", "une", "M", "oecd")]), 1)
+        ilo = fake.ilo_csv([("PRY", "2016Q1", "5.0", ""), ("PRY", "2017Q1", "6.0", "B"), ("PRY", "2017Q2", "6.1", ""),
+                            ("PRY", "2020Q2", "7.0", "B"), ("PRY", "2020Q3", "6.9", ""), ("BOL", "2020Q3", "4.0", "")])
+        got = mac.parse_ilo(ilo, "une")
+        self.assertEqual(got[("PRY", "une", "Q", "ilo")], {2020 * 12 + 5: 7.0, 2020 * 12 + 8: 6.9})
+        self.assertEqual(got[("BOL", "une", "Q", "ilo")], {2020 * 12 + 8: 4.0})
+        # Евростат: пометки — в «status» с теми же номерами, что у значений.
+        page = json.loads(fake.jsonstat([("MT", "2024-12", 3.1), ("MT", "2025-01", 3.0), ("MT", "2025-02", 2.9), ("DK", "2025-01", 5.0)]))
+        page["status"] = {"4": "b", "1": "d", "5": "e"}  # номер = гео × 3 + время
+        got = mac.parse_estat(json.dumps(page).encode(), "une")
+        self.assertEqual(got[("MLT", "une", "M", "estat")], {2025 * 12: 3.0, 2025 * 12 + 1: 2.9})
+        self.assertEqual(len(got[("DNK", "une", "M", "estat")]), 1)
+        page["status"] = ["b"]
+        self.assertEqual(len(mac.parse_estat(json.dumps(page).encode(), "une")[("MLT", "une", "M", "estat")]), 3)
+        # Пометка не строкой (подменённый ответ) — не разрыв и не падение разбора.
+        page["status"] = {"4": {"b": 1}, "5": ["b"], "1": None}
+        self.assertEqual(len(mac.parse_estat(json.dumps(page).encode(), "une")[("MLT", "une", "M", "estat")]), 3)
 
     def test_estat_only_eu_efta_and_candidates(self):
         # Условия Евростата (31.12.2026): данные по другим странам — только
@@ -464,12 +519,37 @@ class CacheTest(Base):
         self.build()
         with open(os.path.join(self.dir, mac.SAVED), encoding="utf-8") as f:
             saved = json.load(f)
-        self.assertEqual(set(saved), set(mac.SOURCES))
+        self.assertEqual(set(saved), {*mac.SOURCES, "_at"})
+        self.assertEqual(saved["_at"], dict.fromkeys(mac.SOURCES, fake.NOW))
         mac._st = mac._State(dir=self.dir)
-        r = self.build(fake.Net({k: None for k in fake.PAGES}))
+        # Через три дня все молчат: ответ — из копии, а дата получения — та,
+        # когда наборы скачаны, а не сегодняшняя (Евростат просит дату получения).
+        with mock.patch.object(mac, "_now", lambda: fake.NOW + 3 * 86400):
+            r = self.build(fake.Net({k: None for k in fake.PAGES}))
         self.assertEqual(r["countries"]["USA"]["c"], "g")
+        self.assertEqual(r["at"], fake.NOW)
         # Копия взята, но ОЭСР спросили сразу (копия могла устареть).
         self.assertTrue(all(v[0] > 0 for v in mac._st.src.values()))
+
+    def test_date_is_of_the_oldest_set_that_gave_data(self):
+        self.build()
+        # Через день ОЭСР (CLI) молчит, остальные ответили: дата — вчерашняя.
+        for name in mac.SOURCES:
+            _, ser, at = mac._st.src[name]
+            mac._st.src[name] = (0.0, ser, at)
+        mac._st.hit = None
+        with mock.patch.object(mac, "_now", lambda: fake.NOW + 86400):
+            r = self.build(fake.Net({"DF_CLI": None}))
+        self.assertEqual(r["at"], fake.NOW)
+        self.assertEqual(mac._st.src["oecd_cli"][2], fake.NOW)
+        self.assertEqual(mac._st.src["oecd_cpi"][2], fake.NOW + 86400)
+        # Набор, ни одного показателя не давший (у всех стран есть раньше по
+        # порядку), дату не старит: только ряды, попавшие в ответ.
+        mac._st.src["oecd_cli"] = (time.monotonic() + 100, {("ZZZ", "cli", "M", "oecd"): {1: 100.0}}, 1)
+        got = mac.countries(mac._stored(), fake.NOW + 86400)
+        self.assertNotIn("cli", got["USA"]["i"])
+        self.assertEqual(mac._fetched(got, fake.NOW + 86400), fake.NOW + 86400)
+        self.assertEqual(mac._fetched({}, 5), 5)
 
     def test_spoiled_copy_is_ignored(self):
         path = os.path.join(self.dir, mac.SAVED)
@@ -504,13 +584,32 @@ class CacheTest(Base):
             json.dump({"oecd_cli": {"USA|cli|M|oecd": {"24322": 100.0, "24319": 99}}, "zzz": {"USA|cli|M|oecd": {"1": 1}}}, f)
         mac._st = mac._State(dir=self.dir)
         mac._load()
-        self.assertEqual(mac._st.src, {"oecd_cli": (float("-inf"), {("USA", "cli", "M", "oecd"): {24322: 100.0, 24319: 99.0}})})
+        written = int(os.path.getmtime(os.path.join(self.dir, mac.SAVED)))
+        # Копия старого вида (без «_at»): скачано не позже записи файла.
+        self.assertEqual(mac._st.src, {"oecd_cli": (float("-inf"), {("USA", "cli", "M", "oecd"): {24322: 100.0, 24319: 99.0}}, written)})
         mac._load()  # второй раз не читает
         self.assertEqual(len(mac._st.src), 1)
+        # Копия нового вида: дата — своя у набора; дата не числом, из будущего
+        # или не того типа — время записи файла.
+        ok = {"USA|cli|M|oecd": {"24322": 100.0}}
+        with open(os.path.join(self.dir, mac.SAVED), "w", encoding="utf-8") as f:
+            json.dump({"oecd_cli": ok, "oecd_cpi": {"USA|cpi|M|oecd": {"24322": 2.0}}, "oecd_une": {"USA|une|M|oecd": {"24322": 4.0}},
+                       "oecd_gdp": {"USA|gdp|Q|oecd": {"24322": 1.0}}, "estat_cpi": {"FRA|cpi|M|estat": {"24322": 2.0}},
+                       "_at": {"oecd_cli": 1700000000, "oecd_cpi": fake.NOW + 1, "oecd_une": "1700000000", "oecd_gdp": True}}, f)
+        written = int(os.path.getmtime(os.path.join(self.dir, mac.SAVED)))
+        mac._st = mac._State(dir=self.dir)
+        mac._load()
+        self.assertEqual({k: v[2] for k, v in mac._st.src.items()},
+                         {"oecd_cli": 1700000000, "oecd_cpi": written, "oecd_une": written, "oecd_gdp": written, "estat_cpi": written})
+        with open(os.path.join(self.dir, mac.SAVED), "w", encoding="utf-8") as f:
+            json.dump({"oecd_cli": ok, "_at": [1]}, f)
+        mac._st = mac._State(dir=self.dir)
+        mac._load()
+        self.assertEqual(mac._st.src["oecd_cli"][2], int(os.path.getmtime(os.path.join(self.dir, mac.SAVED))))
 
     def test_fresh_source_beats_the_copy(self):
         mac._st = mac._State(dir=self.dir)
-        mac._st.src["oecd_cli"] = (time.monotonic() + 100, {("USA", "cli", "M", "oecd"): {1: 100.0}})
+        mac._st.src["oecd_cli"] = (time.monotonic() + 100, {("USA", "cli", "M", "oecd"): {1: 100.0}}, 1)
         with open(os.path.join(self.dir, mac.SAVED), "w", encoding="utf-8") as f:
             json.dump({"oecd_cli": {"USA|cli|M|oecd": {"24322": 101.0}}}, f)
         mac._load()

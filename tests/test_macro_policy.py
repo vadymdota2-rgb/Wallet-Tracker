@@ -26,7 +26,7 @@ IMPORTS = {"__future__", "contextlib", "csv", "statistics", "http.client", "io",
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", "globals", "locals", "vars",
                 "setattr", "delattr"}
 FILE_FUNCS = {"_load", "_save"}
-OS_CALLS = {"path.join", "replace", "remove", "getpid"}
+OS_CALLS = {"path.join", "replace", "remove", "getpid", "fstat"}
 CLIENT = ["src/lib/macro.ts", "src/screens/MacroScreen.tsx"]
 CLIENT_BANNED = [r"innerHTML", r"outerHTML", r"dangerouslySetInnerHTML", r"insertAdjacentHTML", r"document\.write",
                  r"\beval\s*\(", r"new\s+Function\b", r"\bfetch\s*\(", r"XMLHttpRequest", r"WebSocket",
@@ -192,6 +192,16 @@ class ClientPolicyTest(unittest.TestCase):
             code = strip_comments(read(path))
             for pat in CLIENT_BANNED:
                 self.assertIsNone(re.search(pat, code), f"{path}: {pat}")
+
+    def test_every_source_list_names_the_ilo(self):
+        # Ревизия 31.12.2026: в «нет данных» и «Как читать» МОТ был забыт —
+        # тексты, где перечислены источники, называют все четыре на всех языках.
+        with open(os.path.join(ROOT, "tools", "i18n.json"), encoding="utf-8") as f:
+            texts = json.load(f)
+        ilo = re.compile(r"ILO|МОТ|МОП|OIT|MOP|国际劳工组织|منظمة العمل الدولية")
+        for key in ("mg_none", "mg_how_9", "mg_src", "legal_terms_data"):
+            for lang, text in texts[key].items():
+                self.assertRegex(text, ilo, f"{key}/{lang}")
 
     def test_source_links_are_only_ours_and_open_outside(self):
         # Ревизия прав 31.12.2026: подписи и ссылки источников — в одном файле,
