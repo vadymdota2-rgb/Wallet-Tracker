@@ -1,32 +1,37 @@
-"""Контуры стран для макро-глобуса: python3 tools/build-globe.py <countries-110m.json>
+"""Контуры стран и коды стран для макро-глобуса:
+python3 tools/build-globe.py <countries-110m.json> <codes.json>
 
-Источник — Natural Earth, Admin 0 countries 1:110m (общественное достояние),
+Контуры — Natural Earth, Admin 0 countries 1:110m (общественное достояние),
 в TopoJSON-упаковке world-atlas 2.0.2 (© Michael Bostock, лицензия ISC):
-npm pack world-atlas@2.0.2 и путь к countries-110m.json из архива.
+npm pack world-atlas@2.0.2 и путь к countries-110m.json из архива. Коды
+стран ISO 3166-1 (alpha-2, alpha-3, числовой — общеизвестные факты) — из
+codes.json пакета i18n-iso-countries 7.14.0 (лицензия MIT): npm pack
+i18n-iso-countries@7.14.0. Косово кода ISO не имеет — у Евростата и
+Всемирного банка оно XK / XKX, так и пишем.
 
-Пишет src/assets/globe.json — свой компактный вид, без библиотек в
-приложении: {"v": 1, "c": [{"id": "USA" | "", "r": [[x0, y0, x1, y1, …], …]}]},
-координаты — долгота и широта в десятых долях градуса (целые числа). id —
-код ISO 3166-1 alpha-3 только у стран, по которым есть данные ОЭСР (ISO_N3);
-остальные страны рисуются серыми и id не нужен. Повторный запуск на том же
-файле даёт тот же результат (тест tests/test_macro_policy.py это проверяет).
+Пишет:
+  - src/assets/globe.json — свой компактный вид, без библиотек в приложении:
+    {"v": 1, "c": [{"id": "USA" | "", "r": [[x0, y0, x1, y1, …], …]}]},
+    координаты — долгота и широта в десятых долях градуса (целые числа);
+  - таблицу alpha-3 → alpha-2 в src/lib/macro.ts и в wt_macro.py (между
+    метками «ISO — сгенерировано tools/build-globe.py»): по ней сервер
+    принимает только настоящие страны (не агрегаты вроде EAP или EU27), а
+    приложение называет страну на языке человека.
+Повторный запуск на тех же файлах даёт тот же результат.
 """
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "src", "assets", "globe.json")
-
-# ISO 3166-1: числовой код (так страны названы в world-atlas) → alpha-3.
-ISO_N3 = {
-    "840": "USA", "124": "CAN", "484": "MEX", "076": "BRA", "032": "ARG", "152": "CHL", "170": "COL", "188": "CRI",
-    "826": "GBR", "372": "IRL", "250": "FRA", "276": "DEU", "380": "ITA", "724": "ESP", "620": "PRT", "528": "NLD",
-    "056": "BEL", "442": "LUX", "756": "CHE", "040": "AUT", "208": "DNK", "578": "NOR", "752": "SWE", "246": "FIN",
-    "352": "ISL", "616": "POL", "203": "CZE", "703": "SVK", "348": "HUN", "705": "SVN", "191": "HRV", "642": "ROU",
-    "100": "BGR", "300": "GRC", "792": "TUR", "233": "EST", "428": "LVA", "440": "LTU", "376": "ISR", "682": "SAU",
-    "710": "ZAF", "356": "IND", "156": "CHN", "392": "JPN", "410": "KOR", "360": "IDN", "036": "AUS", "554": "NZL",
-}
+TS = os.path.join(ROOT, "src", "lib", "macro.ts")
+PY = os.path.join(ROOT, "wt_macro.py")
+BEGIN = "ISO — сгенерировано tools/build-globe.py"
+END = "конец ISO"
+# Нет числового кода ISO: страна по имени в world-atlas → (alpha-3, alpha-2).
+BY_NAME = {"Kosovo": ("XKX", "XK")}
 
 
 def arcs_of(topo: dict) -> list[list[tuple[float, float]]]:
@@ -60,7 +65,7 @@ def ring(arcs: list[list[tuple[float, float]]], idx: list[int]) -> list[int]:
     return flat
 
 
-def build(topo: dict) -> dict:
+def build(topo: dict, n3: dict[str, str]) -> dict:
     arcs = arcs_of(topo)
     out = []
     for g in topo["objects"]["countries"]["geometries"]:
@@ -68,20 +73,59 @@ def build(topo: dict) -> dict:
         if g.get("type") == "Polygon":
             polys = [polys]
         rings = [r for poly in polys for r in (ring(arcs, idx) for idx in poly) if len(r) >= 6]
+        named = BY_NAME.get((g.get("properties") or {}).get("name", ""), ("", ""))[0]
         if rings:
-            out.append({"id": ISO_N3.get(str(g.get("id", "")), ""), "r": rings})
+            out.append({"id": n3.get(str(g.get("id", "")), named), "r": rings})
     out.sort(key=lambda c: (c["id"] == "", c["id"]))
     return {"v": 1, "c": out}
 
 
+def iso_table(codes: list[list[str]]) -> dict[str, str]:
+    table = {a3: a2 for a2, a3, *_ in codes}
+    table.update(dict(BY_NAME.values()))
+    return dict(sorted(table.items()))
+
+
+def splice(path: str, body: str) -> None:
+    """Заменить текст между метками BEGIN и END (сами метки — в комментариях)."""
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    pat = re.compile(rf"(.*{re.escape(BEGIN)}[^\n]*\n)(.*?)(\n[^\n]*{re.escape(END)})", re.S)
+    new, n = pat.subn(lambda m: m.group(1) + body + m.group(3), src)
+    if n != 1:
+        sys.exit(f"{path}: метки ISO не найдены")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(new)
+
+
+def chunks(items: list[str], width: int) -> list[str]:
+    lines, cur = [], ""
+    for it in items:
+        if cur and len(cur) + len(it) + 1 > width:
+            lines.append(cur.rstrip())
+            cur = ""
+        cur += it + " "
+    return [*lines, cur.rstrip()] if cur else lines
+
+
 def main() -> None:
     with open(sys.argv[1], encoding="utf-8") as f:
-        data = build(json.load(f))
+        topo = json.load(f)
+    with open(sys.argv[2], encoding="utf-8") as f:
+        codes = json.load(f)
+    n3 = {c[2]: c[1] for c in codes}
+    data = build(topo, n3)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))
         f.write("\n")
+    table = iso_table(codes)
+    pairs = [f"{a3}{a2}" for a3, a2 in table.items()]
+    ts = "\n".join(f'  "{line} " +' for line in chunks(pairs, 100))
+    splice(TS, f"const ISO_PAIRS =\n{ts.rstrip(' +')};")
+    py = "\n".join(f'    "{line} "' for line in chunks(pairs, 100))
+    splice(PY, f"ISO_PAIRS = (\n{py}\n)")
     ids = {c["id"] for c in data["c"]} - {""}
-    print(f"{len(data['c'])} стран, с данными ОЭСР — {len(ids)}; нет контура: {sorted(set(ISO_N3.values()) - ids)}")
+    print(f"{len(data['c'])} контуров, с кодом — {len(ids)}; кодов ISO — {len(table)}")
 
 
 if __name__ == "__main__":

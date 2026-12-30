@@ -3,14 +3,17 @@
  * функции (их тестирует node --test без браузера).
  *
  * Договор с сервером — wt_macro.py: {"ok": true, "at": время сборки,
- * "countries": {ISO3: {"c": цвет, "i": {показатель: {v, p, at, pat, d}}}}}.
- * Цвет и фазу считает сервер (правила владельца 29.12.2026 и 30.12.2026:
- * четыре блока — рост, работа, цены, настроения; доля улучшения не меньше
- * 2/3 — зелёный, не больше 1/3 — красный, между — жёлтый, меньше трёх блоков
- * — серый; фаза — «часы делового цикла» ОЭСР). Здесь — то, что видит
- * человек: что улучшается и что ухудшается (whyOf) и где страна среди
- * остальных (rankOf) — подсказкой, а не цветом. Страна не того вида отбрасывается целиком,
- * ответ не того вида — null («нет данных»), а не падение экрана.
+ * "countries": {ISO3: {"c": цвет, "x"/"xl"/"xm": индекс и его половины,
+ * "ph": фаза, "i": {показатель: {v, p, at, pat, d, m, l, n, s}}}}}.
+ * Модель, индекс, цвет и фазу считает сервер (правило владельца 30.12.2026
+ * «своя модель»: уровень относительно нормы страны и движение против её
+ * обычных колебаний, три блока — рост, занятость, цены; индекс от 60 —
+ * зелёный, до 40 — красный, между — жёлтый, меньше двух блоков — серый;
+ * фаза — «часы делового цикла» ОЭСР). Здесь — то, что видит человек: что
+ * улучшается и что ухудшается (whyOf), лучше или хуже нормы показатель
+ * (levelOf) и где страна среди остальных (rankOf) — подсказкой, а не
+ * цветом. Страна не того вида отбрасывается целиком, ответ не того вида —
+ * null («нет данных»), а не падение экрана.
  *
  * Глобус — ортографическая проекция без библиотек: точка (долгота, широта)
  * поворачивается так, что в центре — (lon0, lat0); видна передняя половина,
@@ -21,27 +24,47 @@
 import type { MacroCountry, MacroInd, MacroReply } from "./types";
 
 export type MacroColor = MacroCountry["c"];
-export type IndKey = "cpi" | "une" | "gdp" | "cli" | "bci" | "cci";
+export type IndKey = "cpi" | "une" | "gdp" | "ip" | "cli";
 
 /** Показатели в порядке карточки страны; true — в процентах. */
 export const INDS: readonly (readonly [IndKey, boolean])[] = [
-  ["cpi", true], ["une", true], ["gdp", true], ["cli", false], ["bci", false], ["cci", false],
+  ["cpi", true], ["une", true], ["gdp", true], ["ip", true], ["cli", false],
 ];
 export const COLORS: readonly MacroColor[] = ["g", "y", "r", "n"];
 export type MacroPhase = NonNullable<MacroCountry["ph"]>;
 export const PHASES: readonly MacroPhase[] = ["up", "slow", "down", "rec"];
 /** Меньше этого стран с показателем — места среди стран не показываем. */
 export const RANK_MIN = 5;
+export type MacroSrc = MacroInd["s"];
+export const SOURCES: readonly MacroSrc[] = ["oecd", "estat", "wb"];
+/** Оценка уровня от этого — «лучше нормы», до минус этого — «хуже нормы»
+ *  (как MOVE_SIGN сервера для движения: половина обычного разброса). */
+export const LEVEL_SIGN = 0.25;
 
 /** Страны глобуса: ISO 3166-1 alpha-3 (как у сервера и в контурах) → alpha-2
  *  (по нему браузер называет страну на языке человека — Intl.DisplayNames). */
-export const ISO2: Readonly<Record<string, string>> = {
-  USA: "US", CAN: "CA", MEX: "MX", BRA: "BR", ARG: "AR", CHL: "CL", COL: "CO", CRI: "CR", GBR: "GB", IRL: "IE",
-  FRA: "FR", DEU: "DE", ITA: "IT", ESP: "ES", PRT: "PT", NLD: "NL", BEL: "BE", LUX: "LU", CHE: "CH", AUT: "AT",
-  DNK: "DK", NOR: "NO", SWE: "SE", FIN: "FI", ISL: "IS", POL: "PL", CZE: "CZ", SVK: "SK", HUN: "HU", SVN: "SI",
-  HRV: "HR", ROU: "RO", BGR: "BG", GRC: "GR", TUR: "TR", EST: "EE", LVA: "LV", LTU: "LT", ISR: "IL", SAU: "SA",
-  ZAF: "ZA", IND: "IN", CHN: "CN", JPN: "JP", KOR: "KR", IDN: "ID", AUS: "AU", NZL: "NZ",
-};
+// ISO — сгенерировано tools/build-globe.py, руками не править
+const ISO_PAIRS =
+  "ABWAW AFGAF AGOAO AIAAI ALAAX ALBAL ANDAD AREAE ARGAR ARMAM ASMAS ATAAQ ATFTF ATGAG AUSAU AUTAT " +
+  "AZEAZ BDIBI BELBE BENBJ BESBQ BFABF BGDBD BGRBG BHRBH BHSBS BIHBA BLMBL BLRBY BLZBZ BMUBM BOLBO " +
+  "BRABR BRBBB BRNBN BTNBT BVTBV BWABW CAFCF CANCA CCKCC CHECH CHLCL CHNCN CIVCI CMRCM CODCD COGCG " +
+  "COKCK COLCO COMKM CPVCV CRICR CUBCU CUWCW CXRCX CYMKY CYPCY CZECZ DEUDE DJIDJ DMADM DNKDK DOMDO " +
+  "DZADZ ECUEC EGYEG ERIER ESHEH ESPES ESTEE ETHET FINFI FJIFJ FLKFK FRAFR FROFO FSMFM GABGA GBRGB " +
+  "GEOGE GGYGG GHAGH GIBGI GINGN GLPGP GMBGM GNBGW GNQGQ GRCGR GRDGD GRLGL GTMGT GUFGF GUMGU GUYGY " +
+  "HKGHK HMDHM HNDHN HRVHR HTIHT HUNHU IDNID IMNIM INDIN IOTIO IRLIE IRNIR IRQIQ ISLIS ISRIL ITAIT " +
+  "JAMJM JEYJE JORJO JPNJP KAZKZ KENKE KGZKG KHMKH KIRKI KNAKN KORKR KWTKW LAOLA LBNLB LBRLR LBYLY " +
+  "LCALC LIELI LKALK LSOLS LTULT LUXLU LVALV MACMO MAFMF MARMA MCOMC MDAMD MDGMG MDVMV MEXMX MHLMH " +
+  "MKDMK MLIML MLTMT MMRMM MNEME MNGMN MNPMP MOZMZ MRTMR MSRMS MTQMQ MUSMU MWIMW MYSMY MYTYT NAMNA " +
+  "NCLNC NERNE NFKNF NGANG NICNI NIUNU NLDNL NORNO NPLNP NRUNR NZLNZ OMNOM PAKPK PANPA PCNPN PERPE " +
+  "PHLPH PLWPW PNGPG POLPL PRIPR PRKKP PRTPT PRYPY PSEPS PYFPF QATQA REURE ROURO RUSRU RWARW SAUSA " +
+  "SDNSD SENSN SGPSG SGSGS SHNSH SJMSJ SLBSB SLESL SLVSV SMRSM SOMSO SPMPM SRBRS SSDSS STPST SURSR " +
+  "SVKSK SVNSI SWESE SWZSZ SXMSX SYCSC SYRSY TCATC TCDTD TGOTG THATH TJKTJ TKLTK TKMTM TLSTL TONTO " +
+  "TTOTT TUNTN TURTR TUVTV TWNTW TZATZ UGAUG UKRUA UMIUM URYUY USAUS UZBUZ VATVA VCTVC VENVE VGBVG " +
+  "VIRVI VNMVN VUTVU WLFWF WSMWS XKKXK XKXXK YEMYE ZAFZA ZMBZM ZWEZW ";
+// конец ISO
+export const ISO2: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(ISO_PAIRS.trim().split(" ").map((p) => [p.slice(0, 3), p.slice(3)])),
+);
 
 const T_MIN = 1_600_000_000;
 const T_MAX = 2_200_000_000;
@@ -53,6 +76,8 @@ const isObj = (v: unknown): v is Raw => typeof v === "object" && v !== null && !
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 // NaN и бесконечность не проходят сравнение с пределом — отдельная проверка не нужна.
 const isVal = (v: unknown): v is number => typeof v === "number" && Math.abs(v) <= VAL_MAX;
+const isScore = (v: unknown): v is number => typeof v === "number" && Math.abs(v) <= 1;
+const isIdx = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100;
 
 /** Один показатель: того вида — копия известных полей, иначе null. */
 export function validInd(r: unknown): MacroInd | null {
@@ -62,7 +87,16 @@ export function validInd(r: unknown): MacroInd | null {
   const d = r["d"];
   if (typeof at !== "string" || !PERIOD.test(at) || typeof pat !== "string" || !PERIOD.test(pat) || pat >= at) return null;
   if (d !== -1 && d !== 0 && d !== 1) return null;
-  return { v: r["v"], p: r["p"], at, pat, d };
+  const m = r["m"];
+  const s = r["s"];
+  if (!isScore(m) || typeof s !== "string" || !(SOURCES as readonly string[]).includes(s)) return null;
+  const out: MacroInd = { v: r["v"], p: r["p"], at, pat, d, m, s: s as MacroSrc };
+  const l = r["l"];
+  const n = r["n"];
+  // Уровень и норма — только вместе.
+  if (l === undefined && n === undefined) return out;
+  if (!isScore(l) || !isVal(n)) return null;
+  return { ...out, l, n };
 }
 
 /** Одна страна: известный код, цвет из четырёх, показатели — только
@@ -80,6 +114,14 @@ export function validCountry(code: string, r: unknown): MacroCountry | null {
   }
   if (!Object.keys(i).length) return null;
   const out: MacroCountry = { c: r["c"] as MacroColor, i };
+  // Индекс есть ровно тогда, когда есть цвет: серой стране его не считали.
+  if ((r["x"] === undefined) !== (out.c === "n")) return null;
+  for (const k of ["x", "xl", "xm"] as const) {
+    const x = r[k];
+    if (x === undefined) continue;
+    if (!isIdx(x)) return null;
+    out[k] = x;
+  }
   const ph = r["ph"];
   if (ph !== undefined) {
     if (typeof ph !== "string" || !(PHASES as readonly string[]).includes(ph)) return null;
@@ -111,6 +153,15 @@ export function whyOf(c: MacroCountry): { up: IndKey[]; dn: IndKey[] } {
     else if (d === -1) dn.push(k);
   }
   return { up, dn };
+}
+
+/** Уровень показателя относительно нормы страны: +1 — лучше, -1 — хуже,
+ *  0 — около нормы; нормы нет — null. */
+export function levelOf(ind: MacroInd): -1 | 0 | 1 | null {
+  if (ind.l === undefined) return null;
+  if (ind.l >= LEVEL_SIGN) return 1;
+  if (ind.l <= -LEVEL_SIGN) return -1;
+  return 0;
 }
 
 /** Место страны среди остальных по показателю: у какой доли других стран

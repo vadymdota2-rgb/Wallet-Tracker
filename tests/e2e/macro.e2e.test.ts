@@ -24,10 +24,12 @@ const TYPES: Record<string, string> = {
   ".png": "image/png", ".webp": "image/webp", ".json": "application/json", ".ttf": "font/ttf", ".ico": "image/x-icon",
 };
 
-interface Ind { v: number; p: number; at: string; pat: string; d: number }
+interface Ind { v: number; p: number; at: string; pat: string; d: number; m: number; s: string; l?: number; n?: number }
 const REAL = JSON.parse(await readFile(new URL("../fixtures/macro.json", import.meta.url), "utf8")) as {
-  ok: true; at: number; countries: Record<string, { c: string; i: Record<string, Ind> }>; now: number;
+  ok: true; at: number; countries: Record<string, { c: string; x?: number; xl?: number; xm?: number; i: Record<string, Ind> }>; now: number;
 };
+const HOW_N = 9;
+const HOW_KEYS = Array.from({ length: HOW_N }, (_, k) => `mg_how_${k + 1}`);
 const T = REAL.now;
 const I18N = JSON.parse(await readFile(new URL("../../tools/i18n.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
 const LANGS = ["ar", "de", "en", "es", "fr", "hi", "id", "ja", "ko", "pl", "pt", "ru", "tr", "uk", "vi", "zh"];
@@ -141,7 +143,7 @@ describe("Макро-глобус", () => {
     assert.deepEqual(legend, ["g", "y", "r", "n"].map((c) => `${tr(`mg_${c}`)} · ${COUNT(c)}`));
     assert.equal(await page.locator(".mg-chips .chip").count(), Object.keys(REAL.countries).length);
     assert.equal(sp(await page.locator(".lq-src").last().innerText()), sp(tr("mg_src")));
-    // «Как читать глобус» — сразу под легендой, семь пунктов по порядку.
+    // «Как читать глобус» — сразу под легендой, девять пунктов по порядку.
     const how = page.locator("details.mg-how");
     assert.equal(sp(await how.locator("summary").innerText()), tr("mg_how_t"));
     assert.ok(await page.evaluate(() => {
@@ -149,7 +151,7 @@ describe("Макро-глобус", () => {
       return legend?.nextElementSibling?.matches("details.mg-how") ?? false;
     }));
     await how.locator("summary").click();
-    assert.deepEqual((await how.locator("li").allInnerTexts()).map(sp), [1, 2, 3, 4, 5, 6, 7].map((n) => sp(tr(`mg_how_${n}`))));
+    assert.deepEqual((await how.locator("li").allInnerTexts()).map(sp), HOW_KEYS.map((k) => sp(tr(k))));
     assert.equal(await page.locator(".sheet").getByText(tr("lk_title")).count(), 0);
     // В меню у глобуса нет замка, у платных разделов — есть.
     await page.locator(".burger").evaluate((el: HTMLElement) => el.click());
@@ -161,7 +163,7 @@ describe("Макро-глобус", () => {
     await ctx.close();
   });
 
-  test("карточка страны: каждый показатель, было → стало, хорошо или плохо; нет данных — так и сказано", async () => {
+  test("карточка страны: индекс, каждый показатель, норма, источник, было → стало; нет данных — так и сказано", async () => {
     const { ctx, page, errors } = await open();
     await ready(page);
     const usa = REAL.countries["USA"]!;
@@ -169,30 +171,52 @@ describe("Макро-глобус", () => {
     const card = page.locator(".mg-card");
     assert.ok(sp(await card.locator(".mg-head").innerText()).includes(NAME("US")));
     assert.equal(sp(await card.locator(".mg-badge").innerText()), tr(`mg_${usa.c}`));
-    assert.equal(await card.locator(".mg-ind").count(), 6);
+    assert.equal(await card.locator(".mg-ind").count(), 5);
+    // Индекс экономики и его половины — числа сервера, полоски по ширине.
+    const meters = card.locator(".mg-index .mg-meter");
+    assert.equal(await meters.count(), 3);
+    assert.deepEqual((await meters.locator("b").allInnerTexts()).map(Number), [usa.x, usa.xl, usa.xm]);
+    assert.ok(sp(await meters.first().innerText()).startsWith(tr("mg_idx")));
+    assert.match(await meters.first().locator("em").getAttribute("style") ?? "", new RegExp(`width: ${usa.x}%`));
+    // У каждого показателя — норма страны, лучше или хуже нормы и откуда данные.
+    const norms = (await card.locator(".mg-norm").allInnerTexts()).map(sp);
+    assert.equal(norms.length, 5);
+    assert.ok(norms[0]!.includes(sp(tr("mg_norm").replace("{x}", "2,0 %"))) && norms[0]!.includes(tr("mg_lv_good")), norms[0]!);
+    assert.ok(norms[0]!.endsWith(tr("mg_from_oecd")), norms[0]!);
+    assert.ok(norms[3]!.endsWith(tr("mg_from_wb")), norms[3]!);
     const cpi = sp(await card.locator(".mg-ind").first().innerText());
     assert.ok(cpi.includes(tr("mg_i_cpi")) && cpi.includes(tr(usa.i["cpi"]!.d > 0 ? "mg_good" : "mg_bad")), cpi);
     assert.ok(cpi.includes(usa.i["cpi"]!.v.toFixed(1).replace(".", ",")), cpi);
     // Почему такой цвет: фаза цикла ОЭСР и строка «что улучшается» с цифрами.
     assert.equal(sp(await card.locator(".mg-phase").innerText()), sp(tr("mg_phase").replace("{x}", tr("mg_ph_up"))));
     const up = sp(await card.locator(".mg-why-up").innerText());
-    for (const k of ["cpi", "une", "gdp", "cli", "bci"]) assert.ok(up.includes(tr(`mg_s_${k}`)), `${k}: ${up}`);
-    assert.ok(!up.includes(tr("mg_s_cci")), up); // без изменений — не в списке
+    for (const k of ["cpi", "une", "gdp", "ip", "cli"]) assert.ok(up.includes(tr(`mg_s_${k}`)), `${k}: ${up}`);
     assert.equal(await card.locator(".mg-why-dn").count(), 0);
     // Место среди стран — у каждого показателя (стран в образце достаточно).
-    assert.equal(await card.locator(".mg-rank").count(), 6);
+    assert.equal(await card.locator(".mg-rank").count(), 5);
     assert.match(sp(await card.locator(".mg-rank").first().innerText()), /\d+/);
     // Германия: ухудшается почти всё, фаза — спад.
     await page.locator(".mg-chips .chip", { hasText: NAME("DE") }).click();
     assert.ok(sp(await card.locator(".mg-why-dn").innerText()).includes(tr("mg_s_cpi")));
     assert.ok(sp(await card.locator(".mg-phase").innerText()).includes(tr("mg_ph_down")));
-    // У Канады индикатор стоит на месте — фазы нет (не выдумываем).
+    // У Канады индикатор стоит на месте — фазы нет (не выдумываем); всё как обычно — «обычные колебания».
     await page.locator(".mg-chips .chip", { hasText: NAME("CA") }).click();
     assert.equal(await card.locator(".mg-phase").count(), 0);
-    // У Японии нет инфляции — «нет свежих данных».
+    assert.equal(await card.locator(".mg-mark", { hasText: tr("mg_flat") }).count(), 4);
+    // Франция: инфляция — от Евростата (у ОЭСР ряд старый).
+    await page.locator(".mg-chips .chip", { hasText: NAME("FR") }).click();
+    assert.ok(sp(await card.locator(".mg-norm").first().innerText()).endsWith(tr("mg_from_estat")));
+    // Чили: безработица без нормы (истории мало) — норму не показываем, источник — да.
+    await page.locator(".mg-chips .chip", { hasText: NAME("CL") }).click();
+    assert.equal(sp(await card.locator(".mg-norm").nth(1).innerText()), tr("mg_from_oecd"));
+    // Аргентина: только инфляция — серая, индекса нет.
+    await page.locator(".mg-chips .chip", { hasText: NAME("AR") }).click();
+    assert.equal(await card.locator(".mg-index").count(), 0);
+    assert.equal(sp(await card.locator(".mg-badge").innerText()), tr("mg_n"));
+    // У Японии нет инфляции и промышленности — «нет свежих данных».
     await page.locator(".mg-chips .chip", { hasText: NAME("JP") }).click();
-    assert.equal(await card.locator(".mg-ind.miss").count(), 1);
-    assert.match(sp(await card.locator(".mg-ind.miss").innerText()), new RegExp(tr("mg_miss")));
+    assert.equal(await card.locator(".mg-ind.miss").count(), 2);
+    assert.match(sp(await card.locator(".mg-ind.miss").first().innerText()), new RegExp(tr("mg_miss")));
     // Повторное касание — карточка закрыта.
     await page.locator(".mg-chips .chip", { hasText: NAME("JP") }).click();
     assert.equal(await page.locator(".mg-card").count(), 0);
@@ -272,7 +296,7 @@ describe("Макро-глобус", () => {
       await page.locator(".mg-chips .chip").first().click();
       await page.locator(".mg-card").waitFor();
       await page.locator("details.mg-how summary").click();
-      assert.equal(await page.locator("details.mg-how li").count(), 7, lang);
+      assert.equal(await page.locator("details.mg-how li").count(), HOW_N, lang);
       assert.deepEqual(await overflow(page), [], lang);
       if (lang === "ar") assert.equal(await page.evaluate(() => document.documentElement.dir), "rtl");
       assert.deepEqual(errors, [], lang);

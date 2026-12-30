@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 import wt_macro as mac  # noqa: E402 — модуль лежит в корне репозитория
 
 SERVER = os.path.join(ROOT, "wt_macro.py")
-IMPORTS = {"__future__", "contextlib", "csv", "fractions", "http.client", "io", "json", "os", "re", "ssl", "sys", "threading",
+IMPORTS = {"__future__", "contextlib", "csv", "statistics", "http.client", "io", "json", "os", "re", "ssl", "sys", "threading",
            "time", "urllib.error", "urllib.parse", "urllib.request", "dataclasses", "typing", "collections.abc"}
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", "globals", "locals", "vars",
                 "setattr", "delattr"}
@@ -96,18 +96,26 @@ class ServerPolicyTest(unittest.TestCase):
         self.assertLess(body.index("if not _allowed(url):"), body.index("_opener.open("))
         # Адрес собирается только из своих констант и даты (без ввода снаружи).
         src = inspect.getsource(mac._sources)
-        self.assertIn('_fetch(f"{url}?startPeriod={_since(now)}&format=csv", PAGE_MAX)', src)
+        self.assertIn("parse(_fetch(url(now), PAGE_MAX))", src)
+        for name, (url, _) in mac.SOURCES.items():
+            self.assertEqual(list(inspect.signature(url).parameters), ["now"], name)
 
-    def test_every_address_is_https_to_the_oecd(self):
+    def test_every_address_is_https_to_known_sources(self):
         tree = server_tree()
         urls = [n.value for n in ast.walk(tree)
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"(?i)[a-z][a-z0-9+.-]*://", n.value)]
-        self.assertEqual(urls, [mac.BASE])
-        self.assertEqual(set(mac.HOSTS), {"sdmx.oecd.org"})
-        for u in (mac.STES_URL, mac.CPI_URL, mac.UNE_URL, mac.GDP_URL):
-            self.assertTrue(u.startswith(mac.BASE) and mac._allowed(u), u)
-            self.assertNotRegex(u, r"[?#\s]")
-        self.assertEqual(set(mac.SOURCES), {"stes", "cpi", "une", "gdp"})
+        self.assertEqual(urls, [mac.OECD, mac.ESTAT, mac.WB])
+        self.assertEqual(set(mac.HOSTS), {"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})
+        for url, _ in mac.SOURCES.values():
+            u = url(1799582400)
+            self.assertTrue(u.startswith((mac.OECD, mac.ESTAT, mac.WB)) and mac._allowed(u), u)
+            self.assertNotRegex(u, r"[#\s]")
+        # Опросы доверия (BCICP, CCICP) — с правами третьих лиц: их нет (30.12.2026).
+        self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"BCICP|CCICP|bci|cci")
+        self.assertIn("LI.IX", mac.CLI_URL)
+        # МВФ не используется: коммерческое использование — только с разрешения.
+        self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"(?i)imf\.org")
+        self.assertEqual({n.split("_")[0] for n in mac.SOURCES}, set(mac.SRC_ORDER))
 
     def test_endpoint_takes_nothing_from_outside(self):
         self.assertEqual(list(inspect.signature(mac.data).parameters), ["wait"])
@@ -188,16 +196,23 @@ class ClientPolicyTest(unittest.TestCase):
         globe = json.loads(read("src/assets/globe.json"))
         self.assertEqual(globe["v"], 1)
         ids = {c["id"] for c in globe["c"]} - {""}
-        self.assertEqual(ids, set(mac.COUNTRIES))
+        self.assertLessEqual(ids, set(mac.COUNTRIES))
+        self.assertGreaterEqual(len(ids), 170)
         tool = read("tools/build-globe.py")
         self.assertIn("Natural Earth", tool)
         self.assertIn("world-atlas 2.0.2", tool)
-        self.assertEqual(set(re.findall(r'"([A-Z]{3})"', tool.split("ISO_N3 = {")[1].split("}")[0])), set(mac.COUNTRIES))
+        self.assertIn("i18n-iso-countries 7.14.0", tool)
         lic = read("LICENSE")
         self.assertIn("Natural Earth", lic)
         self.assertIn("OECD", lic)
+        self.assertIn("Eurostat", lic)
+        self.assertIn("World Bank", lic)
+        # Таблица кодов стран — одна и та же у сервера и приложения (её пишет tools/build-globe.py).
         macro = read("src/lib/macro.ts")
-        self.assertEqual(set(re.findall(r"\b([A-Z]{3}): \"", macro.split("export const ISO2")[1].split("};")[0])), set(mac.COUNTRIES))
+        block = macro.split("// ISO — сгенерировано tools/build-globe.py")[1].split("// конец ISO")[0]
+        self.assertEqual(" ".join(re.findall(r'"([^"]*)"', block)).split(), mac.ISO_PAIRS.split())
+        self.assertEqual(len(mac.COUNTRIES), 251)
+        self.assertEqual((mac.A2["USA"], mac.A2["XKX"], mac.FROM_A2["EL"], mac.FROM_A2["UK"]), ("US", "XK", "GRC", "GBR"))
 
     def test_device_copy_is_checked(self):
         api = read("src/lib/api.ts")

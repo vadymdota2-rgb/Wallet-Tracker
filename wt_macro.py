@@ -1,36 +1,51 @@
 """Макро-глобус — отдельный модуль API (/api/macro).
 
 Бесплатный (решение владельца 29.12.2026: Премиум на него не
-распространяется). Для каждой страны — шесть показателей ОЭСР и их тренд
-за последний период, и по ним цвет страны на глобусе:
-  cpi — инфляция, г/г, %: снижается — хорошо;
-  une — безработица, %: снижается — хорошо;
-  gdp — рост ВВП, г/г, %: ускоряется — хорошо;
-  cli — опережающий индикатор ОЭСР: растёт — хорошо;
-  bci — доверие бизнеса: растёт — хорошо;
-  cci — доверие потребителей: растёт — хорошо.
-Тренд — последнее значение против значения на три месяца раньше (у
-квартальных рядов — квартал назад); изменение меньше EPS — «без изменений»
-(половина улучшения). Цвет (правило владельца 29.12.2026: зелёный — всё
-улучшается, красный — всё ухудшается, жёлтый — поровну; 30.12.2026 —
-голосуют четыре блока, а не шесть показателей, PILLARS): доля улучшения не
-меньше 2/3 — «g» (зелёный), не больше 1/3 — «r» (красный), между — «y»
-(жёлтый); меньше MIN_PILLARS блоков с трендом — «n» (данных мало, серый).
+распространяется). Для каждой страны — показатели и их тренд за последний
+период, и по ним цвет страны на глобусе:
+  cpi — инфляция, г/г, %: снижается — улучшение;
+  une — безработица, %: снижается — улучшение;
+  gdp — рост ВВП, г/г, %: ускоряется — улучшение;
+  ip  — промышленное производство, г/г, %: ускоряется — улучшение;
+  cli — опережающий индикатор ОЭСР: растёт — улучшение.
+Источники — по порядку, у каждого показателя берётся первый со свежим
+рядом (SRC_ORDER): ОЭСР (oecd), Евростат (estat), Всемирный банк (wb).
 
-Фаза делового цикла (ph) — по методике ОЭСР («часы делового цикла»):
-опережающий индикатор выше нормы (100) и растёт — «up» (подъём), выше и
-падает — «slow» (замедление), ниже и падает — «down» (спад), ниже и растёт —
-«rec» (восстановление). Нет индикатора или он не сдвинулся — фазы нет.
+Своя модель страны (правило владельца 30.12.2026: «сделать свою модель,
+которая максимально точно описывает ситуацию в стране»), подробно — у
+констант модели ниже. У каждого показателя две оценки от -1 до +1:
+«уровень» (l) — где он относительно нормы страны, и «движение» (m) — куда
+он сдвинулся за три месяца против обычного для этой страны сдвига. Блоки
+(PILLARS: рост, занятость, цены) голосуют поровну; индекс страны 0–100
+(50 — норма), отдельно — «сейчас» (только уровни) и «движение». Цвет — по
+индексу: от GREEN — зелёный, до RED — красный, между — жёлтый (как в
+правиле владельца 29.12.2026: зелёный — хорошо, красный — плохо, жёлтый —
+между); меньше MIN_PILLARS блоков — серый (данных мало).
 
 Показатель считается, только если он свежий: месячный — не старше
-FRESH_M месяцев, квартальный — не старше FRESH_Q месяцев от конца квартала.
+FRESH_M месяцев (Всемирный банк публикует с задержкой 5–6 месяцев), квартальный — не старше FRESH_Q месяцев от конца квартала.
 Приложение не показывает того, чего не знает: старый ряд (у ОЭСР, например,
-инфляция части стран Европы обрывается на декабре 2025) — показателя нет.
+инфляция стран Европы обрывается на декабре 2025 — Евростат перешёл на
+новую классификацию) — берётся следующий источник или показателя нет.
 
-Права (проверено 29.12.2026, README «Макро-глобус»): данные ОЭСР —
-свободное использование, в том числе коммерческое, с указанием источника
-(с 1 июля 2024 года — CC BY 4.0); источник назван на экране и в «Условиях».
-Логотипа ОЭСР нет, одобрения ОЭСР не заявляем.
+Права (проверено 30.12.2026, README «Макро-глобус»):
+  - ОЭСР: данные — для любых целей, в том числе коммерческих, с указанием
+    источника (с 1 июля 2024 года — CC BY 4.0), кроме данных, где есть
+    сторонний владелец. Поэтому опросы доверия бизнеса и потребителей
+    (BCICP, CCICP) убраны 30.12.2026: ОЭСР пересчитывает национальные опросы,
+    часть которых принадлежит частным организациям (доверие потребителей
+    США — индекс Мичиганского университета, его распространять без
+    письменного согласия нельзя). Опережающий индикатор — собственный
+    расчёт ОЭСР;
+  - Евростат: повторное использование, в том числе коммерческое, с указанием
+    источника; изменения — отмечены, Евростат за пересчёт не отвечает
+    (сказано на экране и в «Условиях»);
+  - Всемирный банк, Global Economic Monitor: CC BY 4.0 (каталог данных
+    Всемирного банка), источник назван;
+  - МВФ не используется: коммерческое использование его данных — только с
+    разрешения.
+Источник назван у каждого показателя (поле «s») и на экране. Логотипов нет,
+одобрения организаций не заявляем.
 
 Сеть — как у wt_calendar: только https и только к HOSTS, без
 перенаправлений и прокси из окружения, TLS не ниже 1.2, ответ ограничен по
@@ -52,6 +67,7 @@ import json
 import os
 import re
 import ssl
+import statistics
 import sys
 import threading
 import time
@@ -59,79 +75,143 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from fractions import Fraction
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:  # pragma: no cover — только для mypy, при запуске не выполняется
     from collections.abc import Callable
 
-# Ответ живёт в кэше столько, с; ряды ОЭСР перечитываются раз в SRC_TTL, не
-# ответила ОЭСР — снова через RETRY, а пока — прошлые ряды.
+# Ответ живёт в кэше столько, с; ряды источников перечитываются раз в SRC_TTL, не
+# ответил источник — снова через RETRY, а пока — прошлые ряды.
 TTL = 1800.0
 SRC_TTL = 12 * 3600.0
 RETRY = 1800.0
-# Бюджет одной сборки и предел на один запрос, с (ОЭСР отвечает за 1–3 с).
-BUDGET = 60.0
-HOP = 30.0
+# Бюджет одной сборки и предел на один запрос, с (ОЭСР и Евростат отвечают
+# за 1–3 с, Всемирный банк — до 50 с, пока ответ не в его кэше). Первый ответ
+# после запуска человек ждёт не дольше WAIT — дальше «нет данных», а сборка
+# идёт своим чередом.
+BUDGET = 150.0
+HOP = 60.0
+WAIT = 50.0
 MIN_LEFT = 0.2
 LOG_MAX = 300
 CHUNK = 65_536
-# Предел ответа, байт (наборы — 30–170 КБ).
-PAGE_MAX = 4 << 20
-# Сколько месяцев истории просить: тренд за три месяца, запас на пропуски.
-HISTORY_M = 15
+# Предел ответа, байт (ОЭСР за 10 лет — до 1 МБ, Всемирный банк — до 6 МБ).
+PAGE_MAX = 12 << 20
+# Сколько месяцев истории просить: модель сравнивает с нормой страны за
+# 10 лет; промышленность Всемирного банка — уровни: г/г считаем сами, нужен
+# ещё год.
+HISTORY_M = 120
+HISTORY_IP = 132
 # Свежесть: месяцев от последнего наблюдения до текущего месяца.
-FRESH_M = 5
+FRESH_M = 6
 FRESH_Q = 9
 # Тренд: предыдущее значение — не ближе LAG и не дальше LAG_MAX месяцев.
 LAG = 3
 LAG_MAX = 6
-# Меньше этого изменение — «без изменений» (п. п. у процентов, пункты у индексов).
-EPS = 0.1
-# Правило владельца 30.12.2026 («делай как считаем нужным»): голосуют четыре
-# блока, внутри блока показатели — поровну. Опросы (доверие бизнеса и
-# потребителей) — один блок: опережающий индикатор ОЭСР их уже включает, и
-# шестью равными голосами настроения весили почти половину.
+# Модель страны (правило владельца 30.12.2026: «своя модель, которая
+# максимально точно описывает ситуацию в стране»). У каждого показателя — две оценки
+# от -1 до +1:
+#   уровень (l) — где значение относительно нормы страны: медианы за 10 лет
+#     (у инфляции — цели CPI_TARGET, у опережающего индикатора — 100), в
+#     единицах обычного разброса страны (MAD × 1.4826 ≈ ст. отклонение,
+#     устойчиво к выбросам вроде 2020 года);
+#   движение (m) — изменение за три месяца в единицах обычного трёхмесячного
+#     изменения этой же страны.
+# Знак — по тому, что для экономики лучше. Оценка показателя — среднее двух;
+# блок — среднее своих показателей; индекс страны — среднее блоков,
+# 0–100 (50 — норма). Деление на 2 разброса: «на два обычных отклонения лучше
+# нормы» — уже +1, дальше не растёт (одна дикая цифра не решает за всю страну).
+CPI_TARGET = 2.0
+CPI_BAND = 3.0          # инфляция на 3 п. п. от цели — уровень -1
+CLI_BAND = 2.0          # опережающий индикатор на 2 пункта от 100 — ±1
+SCALE_FLOOR = {"cpi": 0.5, "une": 0.3, "gdp": 0.5, "ip": 1.0, "cli": 0.3}
+MOVE_FLOOR = {"cpi": 0.2, "une": 0.1, "gdp": 0.3, "ip": 1.0, "cli": 0.2}
+# Меньше этого точек — нормы страны не знаем (уровень по медиане не считаем).
+NORM_MIN = 24
+# Движение от этого (половина обычного) — «улучшается» / «ухудшается».
+MOVE_SIGN = 0.25
+# Цвет по индексу: от GREEN — зелёный, до RED — красный, между — жёлтый.
+GREEN = 60
+RED = 40
+# Правило владельца 30.12.2026 («делай как считаем нужным»): голосуют блоки,
+# внутри блока показатели — поровну. Блок настроений (опросы доверия) убран в
+# тот же день — у части опросов сторонний владелец (см. «Права» выше).
+# Промышленность (ip) — в блоке роста: месячная и есть у стран без ВВП.
 PILLARS: dict[str, tuple[str, ...]] = {
-    "growth": ("gdp", "cli"), "labor": ("une",), "prices": ("cpi",), "mood": ("bci", "cci"),
+    "growth": ("gdp", "ip", "cli"), "labor": ("une",), "prices": ("cpi",),
 }
-# Меньше этого блоков с трендом — цвета нет.
-MIN_PILLARS = 3
+# Меньше этого блоков с трендом — цвета нет (два из трёх).
+MIN_PILLARS = 2
 # Норма опережающего индикатора ОЭСР (долгосрочный тренд = 100).
 CLI_NORM = 100.0
 
-BASE = "https://sdmx.oecd.org/public/rest/data/"
-# Опережающий индикатор, доверие бизнеса и потребителей (один набор).
-STES_URL = BASE + "OECD.SDD.STES,DSD_STES@DF_CLI,/.M.LI+BCICP+CCICP.IX._Z.AA.IX._Z.H"
+OECD = "https://sdmx.oecd.org/public/rest/data/"
+# Опережающий индикатор ОЭСР (только он: опросы доверия — см. «Права»).
+CLI_URL = OECD + "OECD.SDD.STES,DSD_STES@DF_CLI,/.M.LI.IX._Z.AA.IX._Z.H"
 # Инфляция, г/г: месячная и квартальная (у Австралии и Новой Зеландии — только квартальная).
-CPI_URL = BASE + "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,/.M+Q.N.CPI.PA._T.N.GY"
-UNE_URL = BASE + "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,/.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M"
-GDP_URL = BASE + "OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,/Q.Y..S1.S1.B1GQ._Z._Z._Z.PC.L.GY.T0102"
+CPI_URL = OECD + "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,/.M+Q.N.CPI.PA._T.N.GY"
+UNE_URL = OECD + "OECD.SDD.TPS,DSD_LFS@DF_IALFS_UNE_M,/.UNE_LF_M.PT_LF_SUB._Z.Y._T.Y_GE15._Z.M"
+GDP_URL = OECD + "OECD.SDD.NAD,DSD_NAMAIN1@DF_QNA_EXPENDITURE_GROWTH_OECD,/Q.Y..S1.S1.B1GQ._Z._Z._Z.PC.L.GY.T0102"
+ESTAT = "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/"
+# Инфляция HICP, г/г (с 2026 — классификация ECOICOP 2, набор prc_hicp_minr).
+E_CPI_URL = ESTAT + "prc_hicp_minr?format=JSON&lang=EN&unit=RCH_A&coicop18=TOTAL"
+E_UNE_URL = ESTAT + "une_rt_m?format=JSON&lang=EN&s_adj=SA&age=TOTAL&sex=T&unit=PC_ACT"
+E_GDP_URL = ESTAT + "namq_10_gdp?format=JSON&lang=EN&unit=CLV_PCH_SM&s_adj=SCA&na_item=B1GQ"
+WB = "https://api.worldbank.org/v2/country/all/indicator/"
+# Global Economic Monitor (source=15): инфляция г/г, безработица, промышленность (уровень).
+W_CPI_URL = WB + "CPTOTSAXNZGY?source=15&format=json&per_page=32000"
+W_UNE_URL = WB + "UNEMPSA_?source=15&format=json&per_page=32000"
+W_IP_URL = WB + "IPTOTSAKD?source=15&format=json&per_page=32000"
 
-HOSTS = frozenset({"sdmx.oecd.org"})
+HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})
 SCHEMES = frozenset({"https"})
 UA = "wallet-tracker/1.0"
+# Источники по порядку: у показателя берётся первый со свежим рядом.
+SRC_ORDER = ("oecd", "estat", "wb")
 
-# Страны глобуса (ISO 3166-1 alpha-3) — члены ОЭСР и крупные страны, по
-# которым у ОЭСР есть ряды; агрегаты (OECD, G20, EA20…) не берутся.
-COUNTRIES = frozenset({
-    "USA", "CAN", "MEX", "BRA", "ARG", "CHL", "COL", "CRI", "GBR", "IRL", "FRA", "DEU", "ITA", "ESP", "PRT", "NLD",
-    "BEL", "LUX", "CHE", "AUT", "DNK", "NOR", "SWE", "FIN", "ISL", "POL", "CZE", "SVK", "HUN", "SVN", "HRV", "ROU",
-    "BGR", "GRC", "TUR", "EST", "LVA", "LTU", "ISR", "SAU", "ZAF", "IND", "CHN", "JPN", "KOR", "IDN", "AUS", "NZL",
-})
-# Показатель → хорошо, когда он снижается (-1) или растёт (+1); правдоподобные пределы.
+# ISO 3166-1: alpha-3 → alpha-2 для всех стран (и Косово — XKX/XK, как у
+# Евростата и Всемирного банка). Сервер принимает только эти коды —
+# агрегаты (OECD, G20, EU27, EAP…) не страны и отбрасываются.
+# ISO — сгенерировано tools/build-globe.py, руками не править
+ISO_PAIRS = (
+    "ABWAW AFGAF AGOAO AIAAI ALAAX ALBAL ANDAD AREAE ARGAR ARMAM ASMAS ATAAQ ATFTF ATGAG AUSAU AUTAT "
+    "AZEAZ BDIBI BELBE BENBJ BESBQ BFABF BGDBD BGRBG BHRBH BHSBS BIHBA BLMBL BLRBY BLZBZ BMUBM BOLBO "
+    "BRABR BRBBB BRNBN BTNBT BVTBV BWABW CAFCF CANCA CCKCC CHECH CHLCL CHNCN CIVCI CMRCM CODCD COGCG "
+    "COKCK COLCO COMKM CPVCV CRICR CUBCU CUWCW CXRCX CYMKY CYPCY CZECZ DEUDE DJIDJ DMADM DNKDK DOMDO "
+    "DZADZ ECUEC EGYEG ERIER ESHEH ESPES ESTEE ETHET FINFI FJIFJ FLKFK FRAFR FROFO FSMFM GABGA GBRGB "
+    "GEOGE GGYGG GHAGH GIBGI GINGN GLPGP GMBGM GNBGW GNQGQ GRCGR GRDGD GRLGL GTMGT GUFGF GUMGU GUYGY "
+    "HKGHK HMDHM HNDHN HRVHR HTIHT HUNHU IDNID IMNIM INDIN IOTIO IRLIE IRNIR IRQIQ ISLIS ISRIL ITAIT "
+    "JAMJM JEYJE JORJO JPNJP KAZKZ KENKE KGZKG KHMKH KIRKI KNAKN KORKR KWTKW LAOLA LBNLB LBRLR LBYLY "
+    "LCALC LIELI LKALK LSOLS LTULT LUXLU LVALV MACMO MAFMF MARMA MCOMC MDAMD MDGMG MDVMV MEXMX MHLMH "
+    "MKDMK MLIML MLTMT MMRMM MNEME MNGMN MNPMP MOZMZ MRTMR MSRMS MTQMQ MUSMU MWIMW MYSMY MYTYT NAMNA "
+    "NCLNC NERNE NFKNF NGANG NICNI NIUNU NLDNL NORNO NPLNP NRUNR NZLNZ OMNOM PAKPK PANPA PCNPN PERPE "
+    "PHLPH PLWPW PNGPG POLPL PRIPR PRKKP PRTPT PRYPY PSEPS PYFPF QATQA REURE ROURO RUSRU RWARW SAUSA "
+    "SDNSD SENSN SGPSG SGSGS SHNSH SJMSJ SLBSB SLESL SLVSV SMRSM SOMSO SPMPM SRBRS SSDSS STPST SURSR "
+    "SVKSK SVNSI SWESE SWZSZ SXMSX SYCSC SYRSY TCATC TCDTD TGOTG THATH TJKTJ TKLTK TKMTM TLSTL TONTO "
+    "TTOTT TUNTN TURTR TUVTV TWNTW TZATZ UGAUG UKRUA UMIUM URYUY USAUS UZBUZ VATVA VCTVC VENVE VGBVG "
+    "VIRVI VNMVN VUTVU WLFWF WSMWS XKKXK XKXXK YEMYE ZAFZA ZMBZM ZWEZW "
+)
+# конец ISO
+A2 = {p[:3]: p[3:] for p in ISO_PAIRS.split()}
+COUNTRIES = frozenset(A2)
+# Евростат пишет страны двумя буквами, Грецию — EL, Великобританию — UK.
+FROM_A2 = {**{a2: a3 for a3, a2 in A2.items()}, "EL": "GRC", "UK": "GBR"}
+# Показатель → улучшение, когда он снижается (-1) или растёт (+1), у инфляции —
+# 0: лучше — ближе к цели CPI_TARGET (gain, level); правдоподобные пределы.
 IND: dict[str, tuple[int, float, float]] = {
-    "cpi": (-1, -50.0, 1000.0), "une": (-1, 0.0, 60.0), "gdp": (1, -50.0, 50.0),
-    "cli": (1, 50.0, 150.0), "bci": (1, 50.0, 150.0), "cci": (1, 50.0, 150.0),
+    "cpi": (0, -50.0, 1000.0), "une": (-1, 0.0, 60.0), "gdp": (1, -50.0, 50.0),
+    "ip": (1, -60.0, 60.0), "cli": (1, 50.0, 150.0),
 }
-STES_MEASURE = {"LI": "cli", "BCICP": "bci", "CCICP": "cci"}
+# Уровень промышленности Всемирного банка (индекс, у части стран — в валюте): положительный.
+IP_LEVEL = (1e-6, 1e15)
 PERIOD = re.compile(r"(\d{4})-(?:(0[1-9]|1[0-2])|Q([1-4]))")
+WB_PERIOD = re.compile(r"(\d{4})M(0[1-9]|1[0-2])")
 SAVED = "macro_src.json"
 
 Ev = dict[str, Any]
-# Ряд: (страна, показатель, частота «M»/«Q») → {месяц: значение}; месяц —
-# год × 12 + номер месяца − 1 (у квартала — последний месяц квартала).
-Series = dict[tuple[str, str, str], dict[int, float]]
+# Ряд: (страна, показатель, частота «M»/«Q», источник) → {месяц: значение};
+# месяц — год × 12 + номер месяца − 1 (у квартала — последний месяц квартала).
+Series = dict[tuple[str, str, str, str], dict[int, float]]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -246,53 +326,146 @@ def period_of(month: int, freq: str) -> str:
     return f"{y}-Q{m // 3 + 1}" if freq == "Q" else f"{y}-{m + 1:02d}"
 
 
-def parse_csv(raw: bytes | None, pick: Callable[[dict[str, str]], str | None]) -> Series:
-    """CSV ОЭСР → ряды. pick(строка) — какой это показатель (None — мимо).
-    Строка не того вида (страна не из COUNTRIES, период, число вне пределов
-    показателя) отбрасывается целиком."""
-    out: Series = {}
-    if not raw:
-        return out
+def _put(out: Series, area: object, ind: str, when: tuple[int, str] | None, raw: object, src: str,  # noqa: PLR0913 — одно наблюдение целиком
+         lim: tuple[float, float] | None = None) -> None:
+    """Одно наблюдение в ряды: только наша страна, годный период и число в
+    пределах показателя или lim (NaN и бесконечность не проходят сравнение)."""
+    if not isinstance(area, str) or area not in COUNTRIES or when is None:
+        return
     try:
-        rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8"))))
+        v = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return
+    lo, hi = lim or IND[ind][1:]
+    if lo <= v <= hi:
+        out.setdefault((area, ind, when[1], src), {})[when[0]] = v
+
+
+def parse_oecd(raw: bytes | None, ind: str) -> Series:
+    """CSV ОЭСР → ряды показателя ind. Строка не того вида отбрасывается."""
+    out: Series = {}
+    try:
+        rows = list(csv.DictReader(io.StringIO((raw or b"").decode("utf-8"))))
     except (UnicodeDecodeError, csv.Error):
         return out
     for r in rows:
-        area, ind = r.get("REF_AREA"), pick(r)
-        when = month_of(r.get("TIME_PERIOD") or "")
-        if area not in COUNTRIES or ind not in IND or when is None:
+        if ind == "cli" and r.get("MEASURE") != "LI":
             continue
-        try:
-            v = float(r.get("OBS_VALUE") or "")
-        except ValueError:
-            continue
-        _, lo, hi = IND[ind]
-        # NaN и бесконечность не проходят сравнение с пределами показателя.
-        if lo <= v <= hi:
-            out.setdefault((area, ind, when[1]), {})[when[0]] = v
+        _put(out, r.get("REF_AREA"), ind, month_of(r.get("TIME_PERIOD") or ""), r.get("OBS_VALUE"), "oecd")
     return out
 
 
-def _since(now: int) -> str:
+def parse_estat(raw: bytes | None, ind: str) -> Series:
+    """JSON-stat 2.0 Евростата → ряды. Значения лежат плоско: номер — по
+    измерениям ответа (у каждого измерения запроса одно значение, кроме geo
+    и time). Ответ не того вида — пусто."""
+    out: Series = {}
+    d = _json(raw)
+    try:
+        ids, size, vals = d["id"], d["size"], d["value"]  # type: ignore[index]
+        geo = d["dimension"]["geo"]["category"]["index"]  # type: ignore[index]
+        tim = d["dimension"]["time"]["category"]["index"]  # type: ignore[index]
+        gi, ti = ids.index("geo"), ids.index("time")
+        if len(size) != len(ids) or not all(type(k) is int and k > 0 for k in size):
+            return out
+        stride = [1] * len(size)
+        for k in range(len(size) - 2, -1, -1):
+            stride[k] = stride[k + 1] * size[k + 1]
+        geos = {int(v): k for k, v in geo.items()}
+        times = {int(v): k for k, v in tim.items()}
+        items = list(vals.items())
+    except (TypeError, KeyError, ValueError, AttributeError, IndexError):
+        return out
+    for key, v in items:
+        n = int(key) if str(key).isascii() and str(key).isdigit() else -1
+        # Номер вне набора не «заворачивается» на чужую страну.
+        if not 0 <= n < stride[0] * size[0]:
+            continue
+        g, t = geos.get((n // stride[gi]) % size[gi]), times.get((n // stride[ti]) % size[ti])
+        if isinstance(g, str) and isinstance(t, str):
+            _put(out, FROM_A2.get(g), ind, month_of(t), v, "estat")
+    return out
+
+
+def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None) -> Series:
+    """JSON Всемирного банка ([страница, строки]) → ряды. Страна — в
+    country.id (ISO alpha-3; countryiso3code у этого набора пустой), дата —
+    «2026M07». Всё — одной страницей (per_page больше числа строк)."""
+    out: Series = {}
+    d = _json(raw)
+    rows = d[1] if isinstance(d, list) and len(d) == 2 and isinstance(d[1], list) else []
+    for r in rows:
+        if not isinstance(r, dict) or r.get("value") is None:
+            continue
+        m = WB_PERIOD.fullmatch(str(r.get("date") or ""))
+        when = month_of(f"{m.group(1)}-{m.group(2)}") if m else None
+        country = r.get("country")
+        area = country.get("id") if isinstance(country, dict) else None
+        _put(out, area, ind, when, r.get("value"), "wb", lim)
+    return out
+
+
+def yoy(levels: Series) -> Series:
+    """Уровни промышленности → рост к тому же месяцу год назад, %. Нет уровня
+    год назад или он не положительный — месяца нет."""
+    out: Series = {}
+    for key, ser in levels.items():
+        got = {m: 100 * (v / ser[m - 12] - 1) for m, v in ser.items() if ser.get(m - 12, 0) > 0}
+        got = {m: v for m, v in got.items() if IND["ip"][1] <= v <= IND["ip"][2]}
+        if got:
+            out[key] = got
+    return out
+
+
+def _json(raw: bytes | None) -> object:
+    """JSON без NaN, бесконечностей и сверхглубокой вложенности; иначе None."""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw, parse_constant=_reject)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _since(now: int, back: int, sep: str = "-") -> str:
+    """Месяц на back месяцев раньше сейчас: «2025-10» (или «2025M10»)."""
     g = time.gmtime(now)
-    m = g.tm_year * 12 + g.tm_mon - 1 - HISTORY_M
-    return f"{m // 12}-{m % 12 + 1:02d}"
+    m = g.tm_year * 12 + g.tm_mon - 1 - back
+    return f"{m // 12}{sep}{m % 12 + 1:02d}"
 
 
-# Набор → (адрес без параметров, что за показатель в строке).
-SOURCES: dict[str, tuple[str, Callable[[dict[str, str]], str | None]]] = {
-    "stes": (STES_URL, lambda r: STES_MEASURE.get(r.get("MEASURE") or "")),
-    "cpi": (CPI_URL, lambda r: "cpi"),
-    "une": (UNE_URL, lambda r: "une"),
-    "gdp": (GDP_URL, lambda r: "gdp"),
+def _quarter(now: int, back: int) -> str:
+    g = time.gmtime(now)
+    m = g.tm_year * 12 + g.tm_mon - 1 - back
+    return f"{m // 12}-Q{m % 12 // 3 + 1}"
+
+
+def _wb_dates(now: int, back: int) -> str:
+    return f"&date={_since(now, back, 'M')}:{_since(now, 0, 'M')}"
+
+
+# Набор → (адрес с параметрами по времени, разбор). Адрес собирается только
+# из констант и сегодняшней даты — снаружи модуль ничего не принимает.
+SOURCES: dict[str, tuple[Callable[[int], str], Callable[[bytes | None], Series]]] = {
+    "oecd_cli": (lambda now: f"{CLI_URL}?startPeriod={_since(now, HISTORY_M)}&format=csv", lambda raw: parse_oecd(raw, "cli")),
+    "oecd_cpi": (lambda now: f"{CPI_URL}?startPeriod={_since(now, HISTORY_M)}&format=csv", lambda raw: parse_oecd(raw, "cpi")),
+    "oecd_une": (lambda now: f"{UNE_URL}?startPeriod={_since(now, HISTORY_M)}&format=csv", lambda raw: parse_oecd(raw, "une")),
+    "oecd_gdp": (lambda now: f"{GDP_URL}?startPeriod={_since(now, HISTORY_M)}&format=csv", lambda raw: parse_oecd(raw, "gdp")),
+    "estat_cpi": (lambda now: f"{E_CPI_URL}&sinceTimePeriod={_since(now, HISTORY_M)}", lambda raw: parse_estat(raw, "cpi")),
+    "estat_une": (lambda now: f"{E_UNE_URL}&sinceTimePeriod={_since(now, HISTORY_M)}", lambda raw: parse_estat(raw, "une")),
+    "estat_gdp": (lambda now: f"{E_GDP_URL}&sinceTimePeriod={_quarter(now, HISTORY_M)}", lambda raw: parse_estat(raw, "gdp")),
+    "wb_cpi": (lambda now: W_CPI_URL + _wb_dates(now, HISTORY_M), lambda raw: parse_wb(raw, "cpi")),
+    "wb_une": (lambda now: W_UNE_URL + _wb_dates(now, HISTORY_M), lambda raw: parse_wb(raw, "une")),
+    "wb_ip": (lambda now: W_IP_URL + _wb_dates(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "ip", IP_LEVEL))),
 }
-# Меньше этого рядов — ответ не тот (ОЭСР переделала набор), прошлое лучше.
-SOURCE_MIN = {"stes": 20, "cpi": 10, "une": 10, "gdp": 10}
+# Меньше этого рядов — ответ не тот (источник переделал набор), прошлое лучше
+# (на 30.12.2026 в каждом наборе — от 17 до 160 рядов).
+SOURCE_MIN = 10
 
 
-def trend(series: dict[int, float], freq: str, now_month: int) -> Ev | None:
-    """Тренд ряда: последнее значение против значения на LAG–LAG_MAX месяцев
-    раньше. Старый ряд (не свежее FRESH_M / FRESH_Q) или без пары — None."""
+def pair(series: dict[int, float], freq: str, now_month: int) -> tuple[int, int] | None:
+    """(месяц последнего значения, месяц значения на LAG–LAG_MAX месяцев
+    раньше). Старый ряд (не свежее FRESH_M / FRESH_Q) или без пары — None."""
     if not series:
         return None
     last = max(series)
@@ -301,36 +474,93 @@ def trend(series: dict[int, float], freq: str, now_month: int) -> Ev | None:
     prev = [m for m in series if last - LAG_MAX <= m <= last - LAG]
     if not prev:
         return None
-    p = max(prev)
-    return {"v": round(series[last], 2), "p": round(series[p], 2),
-            "at": period_of(last, freq), "pat": period_of(p, freq)}
+    return last, max(prev)
 
 
-def direction(ind: str, v: float, p: float) -> int:
-    """+1 — хорошо, -1 — плохо, 0 — без изменений (меньше EPS). Разница
-    округляется: 100.1 − 100.0 в двоичной дроби — 0.0999…, а это ровно EPS."""
-    delta = round(v - p, 6)
-    if abs(delta) < EPS:
-        return 0
-    return 1 if (delta > 0) == (IND[ind][0] > 0) else -1
+def _r2(x: float) -> float:
+    """Два знака; -0.0 — просто 0.0."""
+    return round(x, 2) + 0.0
 
 
-def color(dirs: dict[str, int]) -> str:
-    """Правила владельца 29.12.2026 и 30.12.2026: у каждого блока (PILLARS) —
-    доля улучшения его показателей (без изменений — половина); средняя по
-    блокам не меньше 2/3 — «g», не больше 1/3 — «r», между — «y»; меньше
-    MIN_PILLARS блоков — «n». Дроби — точные (Fraction), без двоичных хвостов."""
-    shares = []
+def _clip(x: float) -> float:
+    return max(-1.0, min(1.0, x))
+
+
+def spread(xs: list[float]) -> float:
+    """Обычный разброс: медиана отклонений от медианы × 1.4826 (для
+    нормального распределения — стандартное отклонение; выбросы вроде 2020
+    года его почти не двигают)."""
+    med = statistics.median(xs)
+    return 1.4826 * statistics.median([abs(x - med) for x in xs])
+
+
+def gain(ind: str, v: float, p: float) -> float:
+    """На сколько стало лучше от p к v: у инфляции — насколько ближе к цели
+    (и снижение ниже цели — не улучшение), у остальных — по знаку из IND."""
+    if ind == "cpi":
+        return abs(p - CPI_TARGET) - abs(v - CPI_TARGET)
+    return IND[ind][0] * (v - p)
+
+
+def level(ind: str, v: float, hist: list[float]) -> tuple[float, float] | None:
+    """(оценка уровня от -1 до +1, норма). Инфляция — от цели CPI_TARGET,
+    опережающий индикатор — от CLI_NORM, остальные — от медианы своей
+    истории в обычных разбросах; истории меньше NORM_MIN точек — None."""
+    if ind == "cpi":
+        return _clip(1 - 2 * abs(v - CPI_TARGET) / CPI_BAND), CPI_TARGET
+    if ind == "cli":
+        return _clip((v - CLI_NORM) / CLI_BAND), CLI_NORM
+    if len(hist) < NORM_MIN:
+        return None
+    norm = statistics.median(hist)
+    return _clip(IND[ind][0] * (v - norm) / (2 * max(spread(hist), SCALE_FLOOR[ind]))), norm
+
+
+def move(ind: str, series: dict[int, float], last: int, prev: int) -> float:
+    """Оценка движения от -1 до +1: улучшение от prev к last против обычного
+    трёхмесячного улучшения этой страны (не меньше MOVE_FLOOR)."""
+    hist = [gain(ind, series[m], series[m - LAG]) for m in series if m - LAG in series]
+    usual = spread(hist) if len(hist) >= NORM_MIN else 0.0
+    return _clip(gain(ind, series[last], series[prev]) / (2 * max(usual, MOVE_FLOOR[ind])))
+
+
+def direction(m: float) -> int:
+    """+1 — улучшается, -1 — ухудшается, 0 — в пределах обычного шума."""
+    if m >= MOVE_SIGN:
+        return 1
+    if m <= -MOVE_SIGN:
+        return -1
+    return 0
+
+
+def _mean(xs: list[float]) -> float:
+    return sum(xs) / len(xs)
+
+
+def _index(inds: dict[str, Ev], parts: tuple[str, ...]) -> int | None:
+    """Индекс 0–100 по оценкам parts («l», «m»): у показателя — среднее его
+    оценок, у блока — среднее показателей, у страны — среднее блоков; блоков
+    с оценкой меньше MIN_PILLARS — None."""
+    pillars = []
     for members in PILLARS.values():
-        got = [dirs[i] for i in members if i in dirs]
+        got = [_mean(xs) for i in members if i in inds
+               for xs in [[inds[i][k] for k in parts if k in inds[i]]] if xs]
         if got:
-            shares.append(Fraction(sum(got) + len(got), 2 * len(got)))
-    if len(shares) < MIN_PILLARS:
+            pillars.append(_mean(got))
+    if len(pillars) < MIN_PILLARS:
+        return None
+    # Половина — вверх (62.5 → 63), не к чётному, как у round().
+    return int(50 + 50 * _mean(pillars) + 0.5)
+
+
+def color(x: int | None) -> str:
+    """Правило владельца 30.12.2026 («своя модель»): индекс от GREEN —
+    «g», до RED — «r», между — «y»; индекса нет — «n» (данных мало)."""
+    if x is None:
         return "n"
-    share = sum(shares, Fraction(0)) / len(shares)
-    if share >= Fraction(2, 3):
+    if x >= GREEN:
         return "g"
-    if share <= Fraction(1, 3):
+    if x <= RED:
         return "r"
     return "y"
 
@@ -348,30 +578,50 @@ def phase(cli: Ev | None) -> str | None:
     return "rec" if delta > 0 else "down"
 
 
+def indicator(area: str, ind: str, series: Series, now_month: int) -> Ev | None:
+    """Показатель страны: первый источник по SRC_ORDER со свежим рядом
+    (внутри — месячный, а нет свежего — квартальный), его тренд и оценки
+    модели: «l» — уровень и «n» — норма (если известна), «m» — движение,
+    «d» — направление, «s» — источник."""
+    for src in SRC_ORDER:
+        for freq in ("M", "Q"):
+            ser = series.get((area, ind, freq, src), {})
+            got = pair(ser, freq, now_month)
+            if not got:
+                continue
+            last, prev = got
+            t: Ev = {"v": _r2(ser[last]), "p": _r2(ser[prev]),
+                     "at": period_of(last, freq), "pat": period_of(prev, freq)}
+            lv = level(ind, ser[last], list(ser.values()))
+            if lv:
+                t["l"], t["n"] = _r2(lv[0]), _r2(lv[1])
+            t["m"] = _r2(move(ind, ser, last, prev))
+            t["d"] = direction(t["m"])
+            t["s"] = src
+            return t
+    return None
+
+
 def countries(series: Series, now: int) -> dict[str, Ev]:
-    """Страна → {"c": цвет, "ph": фаза (если есть), "i": {показатель: тренд и
-    направление}}. Инфляция:
-    месячный ряд, а нет свежего — квартальный."""
+    """Страна → {"c": цвет, "x": индекс 0–100, "xl": «сейчас» (только
+    уровни), "xm": «движение» (только движение), "ph": фаза, "i":
+    {показатель: …}}. Чего не знаем — того поля нет."""
     g = time.gmtime(now)
     now_month = g.tm_year * 12 + g.tm_mon - 1
     out: dict[str, Ev] = {}
     for area in sorted(COUNTRIES):
-        inds: dict[str, Ev] = {}
-        for ind in IND:
-            t = None
-            for freq in ("M", "Q"):
-                t = trend(series.get((area, ind, freq), {}), freq, now_month)
-                if t:
-                    break
-            if t:
-                t["d"] = direction(ind, t["v"], t["p"])
-                inds[ind] = t
-        if inds:
-            c: Ev = {"c": color({k: t["d"] for k, t in inds.items()}), "i": inds}
-            ph = phase(inds.get("cli"))
-            if ph:
-                c["ph"] = ph
-            out[area] = c
+        inds = {ind: t for ind in IND if (t := indicator(area, ind, series, now_month))}
+        if not inds:
+            continue
+        x = _index(inds, ("l", "m"))
+        c: Ev = {"c": color(x), "i": inds}
+        for key, val in (("x", x), ("xl", _index(inds, ("l",))), ("xm", _index(inds, ("m",)))):
+            if val is not None:
+                c[key] = val
+        ph = phase(inds.get("cli"))
+        if ph:
+            c["ph"] = ph
+        out[area] = c
     return out
 
 
@@ -380,7 +630,8 @@ def _ok_series(key: object, vals: object) -> bool:
     if not (isinstance(key, str) and isinstance(vals, dict) and vals):
         return False
     parts = key.split("|")
-    if len(parts) != 3 or parts[0] not in COUNTRIES or parts[1] not in IND or parts[2] not in ("M", "Q"):
+    if len(parts) != 4 or parts[0] not in COUNTRIES or parts[1] not in IND or parts[2] not in ("M", "Q") \
+            or parts[3] not in SRC_ORDER:
         return False
     _, lo, hi = IND[parts[1]]
     return all(isinstance(m, str) and m.isdigit() and len(m) <= 6 and type(v) in (int, float)
@@ -388,7 +639,7 @@ def _ok_series(key: object, vals: object) -> bool:
 
 
 def _load() -> None:
-    """Копия рядов с диска — один раз после запуска: ОЭСР молчит, а глобус
+    """Копия рядов с диска — один раз после запуска: источник молчит, а глобус
     не пустеет."""
     with _lock:
         if _st.loaded or not _st.dir:
@@ -409,9 +660,9 @@ def _load() -> None:
             if name in _st.src or not isinstance(part, dict) or not part:
                 continue
             if all(_ok_series(k, v) for k, v in part.items()):
-                ser = {(a, i, f): {int(m): float(v) for m, v in vals.items()}
-                       for k, vals in part.items() for a, i, f in [k.split("|")]}
-                # Спросить ОЭСР — сразу: копия могла устареть.
+                ser = {(a, i, f, s): {int(m): float(v) for m, v in vals.items()}
+                       for k, vals in part.items() for a, i, f, s in [k.split("|")]}
+                # Спросить источник — сразу: копия могла устареть.
                 _st.src[name] = (float("-inf"), ser)
 
 
@@ -438,18 +689,18 @@ def _save() -> None:
 
 
 def _sources(now: int) -> Series:
-    """Ряды всех наборов: устаревшие — перечитать; не ответила ОЭСР — прошлые."""
+    """Ряды всех наборов: устаревшие — перечитать; не ответил источник — прошлые."""
     _load()
     mono = time.monotonic()
     changed = False
-    for name, (url, pick) in SOURCES.items():
+    for name, (url, parse) in SOURCES.items():
         with _lock:
             due = _st.src.get(name, (float("-inf"), {}))[0]
         if mono < due:
             continue
-        got = parse_csv(_fetch(f"{url}?startPeriod={_since(now)}&format=csv", PAGE_MAX), pick)
+        got = parse(_fetch(url(now), PAGE_MAX))
         with _lock:
-            if len(got) >= SOURCE_MIN[name]:
+            if len(got) >= SOURCE_MIN:
                 _st.src[name] = (mono + SRC_TTL, got)
                 changed = True
             else:
@@ -465,7 +716,7 @@ def _sources(now: int) -> Series:
 
 
 def build() -> Ev:
-    """Ответ: {"ok": true, "at": время, "countries": {ISO3: {"c", "i"}}}."""
+    """Ответ: {"ok": true, "at": время, "countries": {ISO3: страна (countries)}}."""
     now = _now()
     _dl.at = time.monotonic() + BUDGET
     try:
@@ -490,7 +741,7 @@ def _run() -> None:
     _busy.clear()
 
 
-def data(wait: float = BUDGET + 5) -> Ev:
+def data(wait: float = WAIT) -> Ev:
     """Ответ /api/macro. Свежий — из кэша; устаревший — сразу, а новый
     собирается в фоне одним потоком; первого ещё нет — ждём его не дольше wait."""
     with _lock:

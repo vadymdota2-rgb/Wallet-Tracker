@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { COLORS, ISO2, hit, invert, project, ringPath, validMacro, validShapes, wrap } from "../src/lib/macro.ts";
+import { COLORS, ISO2, SOURCES, hit, levelOf, invert, project, ringPath, validMacro, validShapes, wrap } from "../src/lib/macro.ts";
 
 const SEED = 0x6e0;
 const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.meta.url), "utf8")) as {
@@ -33,8 +33,10 @@ function mutate(r: () => number, c: Record<string, unknown>): Record<string, unk
   const out = JSON.parse(JSON.stringify(c)) as Record<string, unknown>;
   const i = out["i"] as Record<string, Record<string, unknown>>;
   const k = Object.keys(i)[Math.floor(r() * Object.keys(i).length)]!;
-  const f = ["v", "p", "at", "pat", "d", "x"][Math.floor(r() * 6)]!;
-  if (r() < 0.3) out["c"] = JUNK[Math.floor(r() * JUNK.length)];
+  const f = ["v", "p", "at", "pat", "d", "x", "m", "l", "n", "s"][Math.floor(r() * 10)]!;
+  const x = r();
+  if (x < 0.2) out["c"] = JUNK[Math.floor(r() * JUNK.length)];
+  else if (x < 0.35) out[["x", "xl", "xm", "ph"][Math.floor(r() * 4)]!] = JUNK[Math.floor(r() * JUNK.length)];
   else i[k]![f] = JUNK[Math.floor(r() * JUNK.length)];
   return out;
 }
@@ -50,9 +52,15 @@ test("validMacro не падает и отдаёт только годные с�
     for (const [code, c] of Object.entries(got.countries)) {
       assert.ok(Object.hasOwn(ISO2, code), `случай ${n}`);
       assert.ok(COLORS.includes(c.c), `случай ${n}`);
+      assert.equal(c.x === undefined, c.c === "n", `случай ${n}`);
+      for (const x of [c.x, c.xl, c.xm]) assert.ok(x === undefined || (Number.isInteger(x) && x >= 0 && x <= 100), `случай ${n}`);
       for (const ind of Object.values(c.i)) {
         assert.ok(Number.isFinite(ind.v) && Number.isFinite(ind.p) && [-1, 0, 1].includes(ind.d), `случай ${n}`);
         assert.ok(ind.pat < ind.at, `случай ${n}`);
+        assert.ok(Math.abs(ind.m) <= 1 && SOURCES.includes(ind.s), `случай ${n}`);
+        assert.equal(ind.l === undefined, ind.n === undefined, `случай ${n}`);
+        const lv = levelOf(ind);
+        assert.ok(lv === null ? ind.l === undefined : Math.abs(ind.l!) <= 1, `случай ${n}`);
       }
     }
     assert.deepEqual(validMacro(got), got, `случай ${n}`);

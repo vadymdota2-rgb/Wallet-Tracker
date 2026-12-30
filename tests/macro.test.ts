@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { MacroCountry, MacroReply } from "../src/lib/types.ts";
 import {
-  COLORS, INDS, ISO2, PHASES, RANK_MIN, rankOf, whyOf, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
+  COLORS, INDS, ISO2, LEVEL_SIGN, PHASES, RANK_MIN, SOURCES, levelOf, rankOf, whyOf, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
   validMacro, validShapes, wrap,
 } from "../src/lib/macro.ts";
 
@@ -18,8 +18,10 @@ const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.met
   ok: true; at: number; countries: Record<string, unknown>; now: number;
 };
 const GLOBE = JSON.parse(readFileSync(new URL("../src/assets/globe.json", import.meta.url), "utf8")) as unknown;
-const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 as const };
+const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 as const, m: 0.5, s: "oecd" as const };
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
+
+const TALLY = { g: 5, y: 35, r: 3, n: 1 };
 
 test("образец сервера принимается целиком", () => {
   const r = validMacro(REAL);
@@ -29,7 +31,13 @@ test("образец сервера принимается целиком", () =
   assert.equal("now" in r, false);
   // Цвета образца — по правилу владельца (сервер): США — зелёный, Германия — красный…
   assert.deepEqual(["USA", "DEU", "JPN", "ARG", "FRA"].map((k) => r.countries[k]!.c), ["g", "r", "y", "n", "g"]);
-  assert.deepEqual(tally(r), { g: 3, y: 13, r: 1, n: 1 });
+  assert.deepEqual(tally(r), TALLY);
+  // Индекс — у всех, кроме серых; у Канады всё как обычно — ровно 50.
+  assert.ok(Object.values(r.countries).every((c) => (c.x === undefined) === (c.c === "n")));
+  assert.deepEqual([r.countries["CAN"]!.x, r.countries["CAN"]!.xl, r.countries["CAN"]!.xm], [50, 50, 50]);
+  // Источники — все три: Франция — инфляция Евростата, Кения — Всемирный банк.
+  assert.equal(r.countries["FRA"]!.i.cpi!.s, "estat");
+  assert.equal(r.countries["KEN"]!.i.ip!.s, "wb");
   // …фазы цикла — все четыре.
   assert.deepEqual(["USA", "GBR", "DEU", "ITA", "CAN"].map((k) => r.countries[k]!.ph), ["up", "slow", "down", "rec", undefined]);
 });
@@ -43,36 +51,62 @@ test("ответ не того вида — null", () => {
   assert.deepEqual(validMacro({ ok: true, at: 1_800_000_000, countries: {} }), { ok: true, at: 1_800_000_000, countries: {} });
 });
 
-test("показатель: числа, периоды, тренд; лишнее — мимо", () => {
+test("показатель: числа, периоды, тренд, оценки, источник; лишнее — мимо", () => {
   assert.deepEqual(validInd({ ...IND, x: "<b>" }), IND);
   assert.deepEqual(validInd({ ...IND, at: "2026-Q3", pat: "2026-Q2", d: 0 }), { ...IND, at: "2026-Q3", pat: "2026-Q2", d: 0 });
+  // Уровень и норма — только вместе.
+  assert.deepEqual(validInd({ ...IND, l: -0.4, n: 3.9 }), { ...IND, l: -0.4, n: 3.9 });
+  assert.deepEqual(validInd({ ...IND, l: 1, n: -2, m: -1 }), { ...IND, l: 1, n: -2, m: -1 });
+  for (const s of SOURCES) assert.deepEqual(validInd({ ...IND, s }), { ...IND, s });
   for (const bad of [null, 5, [], { ...IND, v: NaN }, { ...IND, p: Infinity }, { ...IND, v: "2.6" }, { ...IND, v: 2000 },
     { ...IND, at: "2026-13" }, { ...IND, at: "2026-Q5" }, { ...IND, pat: 5 }, { ...IND, at: 5 }, { ...IND, pat: "2026-11" },
-    { ...IND, pat: "2026-12" }, { ...IND, d: 2 }, { ...IND, d: "1" }, { ...IND, d: undefined }]) {
+    { ...IND, pat: "2026-12" }, { ...IND, d: 2 }, { ...IND, d: "1" }, { ...IND, d: undefined },
+    { ...IND, m: 1.01 }, { ...IND, m: -1.01 }, { ...IND, m: NaN }, { ...IND, m: "0.5" }, { ...IND, m: undefined },
+    { ...IND, s: "imf" }, { ...IND, s: undefined }, { ...IND, s: 1 },
+    { ...IND, l: 0.5 }, { ...IND, n: 3 }, { ...IND, l: 1.5, n: 3 }, { ...IND, l: "0.5", n: 3 }, { ...IND, l: 0.5, n: 2000 },
+    { ...IND, l: 0.5, n: NaN }, { ...IND, l: null, n: 3 }]) {
     assert.equal(validInd(bad), null, JSON.stringify(bad));
   }
 });
 
+test("лучше или хуже нормы: половина обычного разброса — уже не «около»", () => {
+  assert.equal(LEVEL_SIGN, 0.25);
+  assert.deepEqual([0.25, 0.24, 0, -0.24, -0.25, 1, -1].map((l) => levelOf({ ...IND, l, n: 1 })), [1, 0, 0, 0, -1, 1, -1]);
+  assert.equal(levelOf(IND), null);
+});
+
 test("страна: известный код, цвет из четырёх, показатели — только известные", () => {
-  const good = { c: "g", i: { cpi: IND, une: IND } };
+  const good = { c: "g", x: 71, i: { cpi: IND, une: IND } };
   assert.deepEqual(validCountry("USA", good), good);
+  assert.deepEqual(validCountry("USA", { ...good, xl: 0, xm: 100 }), { ...good, xl: 0, xm: 100 });
+  assert.deepEqual(validCountry("USA", { c: "n", i: { cpi: IND }, xm: 40 }), { c: "n", i: { cpi: IND }, xm: 40 });
+  // Индекс есть ровно у цветных стран, целый, 0–100.
+  for (const bad of [{ ...good, x: undefined }, { c: "n", x: 50, i: { cpi: IND } }, { ...good, x: 101 }, { ...good, x: -1 },
+    { ...good, x: 50.5 }, { ...good, x: "50" }, { ...good, xl: 200 }, { ...good, xm: NaN }, { ...good, xm: null }]) {
+    assert.equal(validCountry("USA", bad), null, JSON.stringify(bad));
+  }
   for (const ph of PHASES) assert.deepEqual(validCountry("USA", { ...good, ph }), { ...good, ph });
   for (const ph of ["x", 1, null, ""]) assert.equal(validCountry("USA", { ...good, ph }), null, String(ph));
   for (const [code, bad] of [["XXX", good], ["constructor", good], ["USA", { ...good, c: "x" }], ["USA", { ...good, c: 1 }],
-    ["USA", { c: "g" }], ["USA", { c: "g", i: [] }], ["USA", { c: "g", i: {} }], ["USA", { c: "g", i: { zzz: IND } }],
-    ["USA", { c: "g", i: { cpi: { ...IND, v: NaN } } }], ["USA", { c: "g", i: { cpi: IND, une: { ...IND, d: 5 } } }], ["USA", null], ["USA", { c: "g", i: { toString: IND } }]] as const) {
+    ["USA", { c: "g", x: 71 }], ["USA", { c: "g", x: 71, i: [] }], ["USA", { c: "g", x: 71, i: {} }], ["USA", { c: "g", x: 71, i: { zzz: IND } }],
+    ["USA", { c: "g", x: 71, i: { cpi: { ...IND, v: NaN } } }], ["USA", { c: "g", x: 71, i: { cpi: IND, une: { ...IND, d: 5 } } }], ["USA", null],
+    ["USA", { c: "g", x: 71, i: { toString: IND } }]] as const) {
     assert.equal(validCountry(code, bad), null, `${code} ${JSON.stringify(bad)}`);
   }
   // Плохая страна выпадает, остальные остаются.
-  const r = validMacro({ ok: true, at: REAL.at, countries: { USA: good, XXX: good, DEU: { c: "q", i: {} } } });
+  const r = validMacro({ ok: true, at: REAL.at, countries: { USA: good, XXX: good, DEU: { c: "q", i: {} }, JPN: { ...good, x: 7.5 } } });
   assert.deepEqual(Object.keys(r!.countries), ["USA"]);
 });
 
 test("списки: показатели, цвета, страны", () => {
-  assert.deepEqual(INDS.map(([k]) => k), ["cpi", "une", "gdp", "cli", "bci", "cci"]);
-  assert.deepEqual(INDS.map(([, p]) => p), [true, true, true, false, false, false]);
+  assert.deepEqual(INDS.map(([k]) => k), ["cpi", "une", "gdp", "ip", "cli"]);
+  assert.deepEqual(INDS.map(([, p]) => p), [true, true, true, true, false]);
   assert.deepEqual([...COLORS], ["g", "y", "r", "n"]);
-  assert.equal(Object.keys(ISO2).length, 48);
+  assert.deepEqual([...SOURCES], ["oecd", "estat", "wb"]);
+  // Все страны ISO 3166-1 и Косово (XK — как у Евростата и Всемирного банка).
+  assert.equal(Object.keys(ISO2).length, 251);
+  assert.deepEqual([ISO2["USA"], ISO2["XKX"], ISO2["COD"], ISO2["GBR"]], ["US", "XK", "CD", "GB"]);
+  assert.ok(Object.isFrozen(ISO2));
   assert.ok(Object.values(ISO2).every((v) => /^[A-Z]{2}$/.test(v)));
 });
 
@@ -137,7 +171,7 @@ test("попадание в страну, центр страны, контур�
   assert.equal(hit(shapes, 10.4, 51.1), "DEU");
   assert.equal(hit(shapes, -100, 40), "USA");
   assert.equal(hit(shapes, 139.7, 35.7), "JPN");
-  assert.equal(hit(shapes, 25, 0), "");      // Конго — страна без данных
+  assert.equal(hit(shapes, 25, 0), "COD");   // ДР Конго — у контуров теперь коды всех стран
   assert.equal(hit(shapes, -30, 0), "");     // океан
   const [lon, lat] = center(shapes.find((s) => s.id === "DEU")!);
   assert.ok(lon > 6 && lon < 15 && lat > 47 && lat < 55, `${lon} ${lat}`);
@@ -174,8 +208,8 @@ test("приближение: щипок, колесо, пределы; пере
 
 test("почему такой цвет: что улучшается и что ухудшается — по порядку карточки", () => {
   const c = { c: "y" as const, i: { cpi: { ...IND, d: -1 as const }, une: { ...IND, d: 1 as const }, gdp: { ...IND, d: 0 as const },
-    cci: { ...IND, d: 1 as const } } };
-  assert.deepEqual(whyOf(c), { up: ["une", "cci"], dn: ["cpi"] });
+    cli: { ...IND, d: 1 as const } } };
+  assert.deepEqual(whyOf(c), { up: ["une", "cli"], dn: ["cpi"] });
   assert.deepEqual(whyOf({ c: "n", i: {} }), { up: [], dn: [] });
 });
 

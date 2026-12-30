@@ -1,8 +1,9 @@
 /**
- * Макро-глобус: страны окрашены по тренду шести показателей ОЭСР (инфляция,
- * безработица, рост ВВП, опережающий индикатор, доверие бизнеса и
- * потребителей). Правило владельца 29.12.2026: зелёный — почти всё хорошо,
- * красный — почти всё плохо, жёлтый — поровну; серый — данных мало. Цвет
+ * Макро-глобус: страны окрашены по индексу своей модели (правило владельца
+ * 30.12.2026) — пять показателей ОЭСР, Евростата и Всемирного банка
+ * (инфляция, безработица, рост ВВП, промышленность, опережающий индикатор
+ * ОЭСР) относительно нормы самой страны и их движение. Зелёный — хорошо,
+ * жёлтый — средне, красный — плохо, серый — данных мало. Модель и цвет
  * считает сервер (wt_macro.py), проверка ответа и математика глобуса —
  * src/lib/macro.ts. Бесплатный — Премиум на него не распространяется.
  *
@@ -10,10 +11,12 @@
  * пальцем по горизонтали (по вертикали страница листается), приближается
  * щипком, колесом мыши, двойным касанием и кнопками «+» и «−» (приближенный
  * тянется во все стороны, на крупном масштабе подписаны страны), касание
- * страны открывает её карточку: фаза цикла по ОЭСР, одной строкой — что
- * улучшается и что ухудшается (с цифрами), и каждый показатель — сейчас и
- * периодом раньше, улучшается он или ухудшается, и где страна среди
- * остальных (подсказкой: у стран разная норма, поэтому цвет — не по месту). Ниже — те же страны списком по цветам: для тех, кто
+ * страны открывает её карточку: индекс и его половины «сейчас» и
+ * «движение», фаза цикла по ОЭСР, одной строкой — что улучшается и что
+ * ухудшается (с цифрами), и каждый показатель — сейчас и периодом раньше,
+ * норма страны и лучше или хуже нормы, улучшается он или ухудшается,
+ * откуда данные и где страна среди остальных (подсказкой: у стран разная
+ * норма, поэтому цвет — не по месту). Ниже — те же страны списком по цветам: для тех, кто
  * не различает цвета или не видит экран, и для маленьких стран.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -23,7 +26,7 @@ import type { DictKey } from "../i18n/types";
 import { haptic } from "../lib/telegram";
 import { fetchMacro, peekMacro } from "../lib/api";
 import {
-  COLORS, INDS, ISO2, LABEL_ZOOM, rankOf, whyOf, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
+  COLORS, INDS, ISO2, LABEL_ZOOM, levelOf, rankOf, whyOf, type MacroSrc, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
   wrap, type MacroColor, type Shape,
 } from "../lib/macro";
 import { Card, Empty, Skeleton } from "../components/ui";
@@ -37,7 +40,7 @@ const FILL: Record<MacroColor | "none", string> = {
 };
 const COLOR_KEY: Record<MacroColor, DictKey> = { g: "mg_g", y: "mg_y", r: "mg_r", n: "mg_n" };
 const IND_KEY: Record<string, DictKey> = {
-  cpi: "mg_i_cpi", une: "mg_i_une", gdp: "mg_i_gdp", cli: "mg_i_cli", bci: "mg_i_bci", cci: "mg_i_cci",
+  cpi: "mg_i_cpi", une: "mg_i_une", gdp: "mg_i_gdp", ip: "mg_i_ip", cli: "mg_i_cli",
 };
 /** Наклон глобуса (широта центра) и скорость вращения, градусов в секунду. */
 const TILT = 20;
@@ -83,10 +86,26 @@ function num(lang: Lang, v: number, pct: boolean): string {
 }
 
 /** Пункты «Как читать глобус» — по порядку. */
-const HOW: readonly DictKey[] = ["mg_how_1", "mg_how_2", "mg_how_3", "mg_how_4", "mg_how_5", "mg_how_6", "mg_how_7"];
+const HOW: readonly DictKey[] = [
+  "mg_how_1", "mg_how_2", "mg_how_3", "mg_how_4", "mg_how_5", "mg_how_6", "mg_how_7", "mg_how_8", "mg_how_9",
+];
+const SRC_KEY: Record<MacroSrc, DictKey> = { oecd: "mg_from_oecd", estat: "mg_from_estat", wb: "mg_from_wb" };
+const LEVEL_KEY: Record<"-1" | "0" | "1", DictKey> = { "-1": "mg_lv_bad", "0": "mg_lv_ok", "1": "mg_lv_good" };
+
+/** Индекс или его половина: число и полоска 0–100. */
+function Meter({ lang, name, x, big }: { lang: Lang; name: string; x: number; big?: boolean }) {
+  return (
+    <div className={big ? "mg-meter big" : "mg-meter"}>
+      <span>{name}</span>
+      <b>{x}</b>
+      <small>{t(lang, "mg_of")}</small>
+      <i aria-hidden="true"><em style={{ width: `${x}%` }} /></i>
+    </div>
+  );
+}
 const PHASE_KEY: Record<MacroPhase, DictKey> = { up: "mg_ph_up", slow: "mg_ph_slow", down: "mg_ph_down", rec: "mg_ph_rec" };
 const SHORT_KEY: Record<IndKey, DictKey> = {
-  cpi: "mg_s_cpi", une: "mg_s_une", gdp: "mg_s_gdp", cli: "mg_s_cli", bci: "mg_s_bci", cci: "mg_s_cci",
+  cpi: "mg_s_cpi", une: "mg_s_une", gdp: "mg_s_gdp", ip: "mg_s_ip", cli: "mg_s_cli",
 };
 const PCT: Record<IndKey, boolean> = Object.fromEntries(INDS) as Record<IndKey, boolean>;
 
@@ -111,6 +130,13 @@ function CountryCard({ lang, code, c, reply }: { lang: Lang; code: string; c: Ma
         </div>
         {c ? (
           <>
+            {c.x !== undefined ? (
+              <div className={`mg-index ${c.c}`}>
+                <Meter lang={lang} name={t(lang, "mg_idx")} x={c.x} big />
+                {c.xl !== undefined ? <Meter lang={lang} name={t(lang, "mg_xl")} x={c.xl} /> : null}
+                {c.xm !== undefined ? <Meter lang={lang} name={t(lang, "mg_xm")} x={c.xm} /> : null}
+              </div>
+            ) : null}
             {/* Почему такой цвет — сначала главное, с цифрами. */}
             <div className="mg-why">
               {c.ph ? <p className={`mg-phase ${c.ph}`}>{t(lang, "mg_phase", { x: t(lang, PHASE_KEY[c.ph]) })}</p> : null}
@@ -121,6 +147,7 @@ function CountryCard({ lang, code, c, reply }: { lang: Lang; code: string; c: Ma
               {INDS.map(([k, pct]) => {
                 const ind = c.i[k];
                 const rank = ind ? rankOf(reply, code, k) : null;
+                const lv = ind ? levelOf(ind) : null;
                 return (
                   <li key={k} className={ind ? `mg-ind d${ind.d + 1}` : "mg-ind miss"}>
                     <span className="mg-ind-n">{t(lang, IND_KEY[k]!)}</span>
@@ -130,6 +157,14 @@ function CountryCard({ lang, code, c, reply }: { lang: Lang; code: string; c: Ma
                         <small>
                           {t(lang, "mg_was", { x: num(lang, ind.p, pct), d: periodLabel(lang, ind.pat) })} → {periodLabel(lang, ind.at)}
                           {rank !== null ? <span className="mg-rank"> · {t(lang, "mg_rank", { p: rank })}</span> : null}
+                        </small>
+                        <small className="mg-norm">
+                          {ind.n !== undefined && lv !== null ? (
+                            <span className={`mg-lv l${lv + 1}`}>
+                              {t(lang, "mg_norm", { x: num(lang, ind.n, pct) })} — {t(lang, LEVEL_KEY[String(lv) as "-1" | "0" | "1"])} ·{" "}
+                            </span>
+                          ) : null}
+                          <span className="mg-from">{t(lang, SRC_KEY[ind.s])}</span>
                         </small>
                         <span className="mg-mark">
                           <i aria-hidden="true" />

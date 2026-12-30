@@ -41,34 +41,99 @@ class Base(unittest.TestCase):
 
 
 class RuleTest(Base):
-    """Правило владельца 29.12.2026: доля хорошего (без изменений — половина)
-    ≥ 2/3 — зелёный, ≤ 1/3 — красный, между — жёлтый, меньше трёх — серый."""
+    """Правило владельца 30.12.2026 «своя модель»: у показателя — уровень
+    относительно нормы страны и движение против её обычных колебаний; блоки
+    поровну; индекс 0–100; от 60 — зелёный, до 40 — красный."""
 
-    def test_color_thresholds(self):
-        every = {k: 1 for k in mac.IND}
-        self.assertEqual(mac.color(every), "g")
-        self.assertEqual(mac.color({k: -1 for k in mac.IND}), "r")
-        self.assertEqual(mac.color({k: 0 for k in mac.IND}), "y")      # всё стоит на месте — не красный
-        # Правило 30.12.2026: голосуют блоки, а не показатели. Настроения
-        # (два опроса) — один голос: два «плохо» в настроениях не перевешивают.
-        self.assertEqual(mac.color({"gdp": 1, "cli": 1, "une": 1, "bci": -1, "cci": -1}), "g")   # (1 + 1 + 0) / 3
-        self.assertEqual(mac.color({"gdp": -1, "cli": -1, "une": -1, "bci": 1, "cci": 1}), "r")
-        # Внутри блока — поровну: рост (+1 и -1) — половина.
-        self.assertEqual(mac.color({"gdp": 1, "cli": -1, "une": 1, "cpi": 1}), "g")             # (½ + 1 + 1) / 3 = 5/6
-        self.assertEqual(mac.color({"gdp": 1, "cli": -1, "une": -1, "cpi": 1}), "y")            # (½ + 0 + 1) / 3 = ½
-        # Ровно 2/3 и ровно 1/3 — уже зелёный и красный.
-        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": -1}), "g")
-        self.assertEqual(mac.color({"gdp": 1, "une": -1, "cpi": -1}), "r")
-        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": -1, "bci": -1}), "y")              # 2/4
-        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": 0, "bci": -1}), "y")               # 2.5/4
-        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": 1, "bci": -1}), "g")               # 3/4
-        self.assertEqual(mac.color({"gdp": 0, "une": -1, "cpi": -1, "bci": 1, "cci": 0}), "r")   # (½ + 0 + 0 + ¾) / 4 = 5/16
-        # Блоков меньше трёх — серый, сколько бы ни было показателей.
-        self.assertEqual(mac.color({"gdp": 1, "cli": 1, "bci": 1, "cci": 1}), "n")
-        self.assertEqual(mac.color({"cpi": 1, "gdp": 1}), "n")
-        self.assertEqual(mac.color({}), "n")
-        self.assertEqual(set(mac.PILLARS), {"growth", "labor", "prices", "mood"})
+    def test_spread_is_robust(self):
+        self.assertAlmostEqual(mac.spread([1.0, 2.0, 3.0, 4.0, 100.0]), 1.4826)   # выброс 100 не раздувает
+        self.assertEqual(mac.spread([5.0, 5.0, 5.0]), 0.0)
+        self.assertAlmostEqual(mac.spread([4.0, 5.0, 6.0] * 10), 1.4826)
+
+    def test_gain_is_toward_better(self):
+        self.assertEqual(mac.gain("cpi", 2.5, 3.0), 0.5)     # инфляция к цели — лучше
+        self.assertEqual(mac.gain("cpi", 1.5, 2.0), -0.5)    # ниже цели и падает — хуже
+        self.assertEqual(mac.gain("cpi", 1.0, 3.5), 0.5)     # 1.5 от цели → 1.0 от цели
+        self.assertEqual(mac.gain("une", 4.0, 4.5), 0.5)
+        self.assertEqual(mac.gain("une", 4.5, 4.0), -0.5)
+        self.assertEqual(mac.gain("gdp", 2.0, 1.5), 0.5)
+        self.assertEqual(mac.gain("ip", -1.0, 1.0), -2.0)
+        self.assertEqual(mac.gain("cli", 100.5, 100.0), 0.5)
+
+    def test_level_against_the_norm(self):
+        # Инфляция — от цели 2 %: на цели +1, на 1.5 п. п. в любую сторону — 0, на 3 и дальше — -1.
+        self.assertEqual(mac.level("cpi", 2.0, []), (1.0, 2.0))
+        self.assertEqual(mac.level("cpi", 3.5, []), (0.0, 2.0))
+        self.assertEqual(mac.level("cpi", 0.5, []), (0.0, 2.0))
+        self.assertEqual(mac.level("cpi", 5.0, []), (-1.0, 2.0))
+        self.assertEqual(mac.level("cpi", 40.0, []), (-1.0, 2.0))
+        # Опережающий индикатор — от 100, ±2 пункта — ±1.
+        self.assertEqual(mac.level("cli", 101.0, []), (0.5, 100.0))
+        self.assertEqual(mac.level("cli", 97.0, []), (-1.0, 100.0))
+        self.assertEqual(mac.level("cli", 104.0, []), (1.0, 100.0))
+        # Остальные — от медианы своей истории в двух обычных разбросах.
+        hist = [4.0, 5.0, 6.0] * 10
+        lv, norm = mac.level("une", 4.0, hist)
+        self.assertEqual(norm, 5.0)
+        self.assertAlmostEqual(lv, 1 / (2 * 1.4826))                      # безработица ниже нормы — хорошо
+        self.assertAlmostEqual(mac.level("gdp", 4.0, hist)[0], -1 / (2 * 1.4826))
+        self.assertEqual(mac.level("une", 1.0, hist)[0], 1.0)             # дальше двух разбросов — не растёт
+        # Разброс не меньше SCALE_FLOOR: ровная история — не деление на ноль.
+        self.assertAlmostEqual(mac.level("une", 5.3, [5.0] * 30)[0], -0.5)
+        self.assertAlmostEqual(mac.level("ip", 2.0, [1.0] * 30)[0], 0.5)
+        # Истории меньше NORM_MIN — нормы не знаем.
+        self.assertIsNone(mac.level("une", 4.0, [5.0] * (mac.NORM_MIN - 1)))
+        self.assertIsNotNone(mac.level("une", 4.0, [5.0] * mac.NORM_MIN))
+
+    def test_move_against_usual_swings(self):
+        ser = {m: 5.0 for m in range(30)}
+        ser[29] = 4.9
+        # Обычные колебания — ноль, значит не меньше MOVE_FLOOR (0.1 у безработицы).
+        self.assertAlmostEqual(mac.move("une", ser, 29, 26), 0.5)
+        self.assertAlmostEqual(mac.move("une", ser, 26, 29), -0.5)
+        # Ряд раз в три месяца: обычные изменения — ±0.2 (и одно +0.6 — последнее).
+        diffs = [0.2, -0.2] * 15 + [0.6]
+        saw = {0: 1.0}
+        for k, d in enumerate(diffs, 1):
+            saw[3 * k] = saw[3 * k - 3] + d
+        # Медиана изменений 0.2, отклонения от неё: 16 × 0.4 и 15 × 0 → обычное — 0.4 × 1.4826.
+        self.assertAlmostEqual(mac.move("gdp", saw, 93, 90), 0.6 / (2 * 0.4 * 1.4826))
+        # Короткая история — только MOVE_FLOOR.
+        short = {0: 1.0, 3: 1.3}
+        self.assertAlmostEqual(mac.move("gdp", short, 3, 0), 0.5)
+        self.assertEqual(mac.move("gdp", {0: 1.0, 3: 9.0}, 3, 0), 1.0)
+        # Изменений меньше NORM_MIN — их разброс (здесь 2 × 1.4826) не берём, только MOVE_FLOOR.
+        few = {0: 1.0, 3: 3.0, 6: 1.0, 9: 3.0, 12: 1.0}
+        self.assertEqual(mac.move("gdp", few, 9, 6), 1.0)
+
+    def test_direction_needs_more_than_noise(self):
+        self.assertEqual(mac.direction(mac.MOVE_SIGN), 1)
+        self.assertEqual(mac.direction(0.24), 0)
+        self.assertEqual(mac.direction(-mac.MOVE_SIGN), -1)
+        self.assertEqual(mac.direction(-0.24), 0)
+        self.assertEqual(mac.direction(1.0), 1)
+
+    def test_index_by_pillars(self):
+        inds = {"gdp": {"l": 1.0, "m": 1.0}, "cli": {"l": -1.0, "m": 0.0}, "une": {"l": 0.5, "m": 0.5}}
+        # Рост: (1 + -0.5) / 2 = 0.25; занятость 0.5; цен нет → (0.25 + 0.5) / 2 = 0.375.
+        self.assertEqual(mac._index(inds, ("l", "m")), 69)         # 68.75
+        self.assertEqual(mac._index(inds, ("l",)), 63)             # (0 + 0.5) / 2 → 62.5 — половина вверх
+        self.assertEqual(mac._index({"une": {"l": -0.25}, "cpi": {"l": 0.0}}, ("l",)), 44)   # 43.75
+        self.assertEqual(mac._index(inds, ("m",)), 75)             # (0.5 + 0.5) / 2
+        # Нет уровня — только движение.
+        self.assertEqual(mac._index({"une": {"m": -1.0}, "cpi": {"m": -1.0, "l": -1.0}}, ("l", "m")), 0)
+        self.assertEqual(mac._index({"une": {"m": 1.0}, "cpi": {"m": 1.0, "l": 1.0}}, ("l", "m")), 100)
+        # Уровней меньше чем у двух блоков — «сейчас» нет.
+        self.assertIsNone(mac._index({"une": {"m": 1.0}, "cpi": {"m": 1.0, "l": 1.0}}, ("l",)))
+        # Один блок, сколько бы ни было показателей, — индекса нет.
+        self.assertIsNone(mac._index({"gdp": {"l": 1, "m": 1}, "ip": {"l": 1, "m": 1}, "cli": {"l": 1, "m": 1}}, ("l", "m")))
+        self.assertIsNone(mac._index({}, ("l", "m")))
+        self.assertEqual(set(mac.PILLARS), {"growth", "labor", "prices"})
         self.assertEqual(sorted(i for m in mac.PILLARS.values() for i in m), sorted(mac.IND))
+
+    def test_color_by_index(self):
+        self.assertEqual([mac.color(x) for x in (100, 60, 59, 41, 40, 0)], ["g", "g", "y", "y", "r", "r"])
+        self.assertEqual(mac.color(None), "n")
 
     def test_phase_by_the_oecd_clock(self):
         ind = {"v": 101.0, "p": 100.5}
@@ -82,106 +147,171 @@ class RuleTest(Base):
         self.assertIsNone(mac.phase({"v": 100.1, "p": 100.10000000001}))
         self.assertIsNone(mac.phase(None))
 
-    def test_direction_by_indicator(self):
-        self.assertEqual(mac.direction("cpi", 2.5, 3.0), 1)       # инфляция ниже — хорошо
-        self.assertEqual(mac.direction("une", 5.0, 4.5), -1)      # безработица выше — плохо
-        self.assertEqual(mac.direction("gdp", 2.0, 1.5), 1)
-        self.assertEqual(mac.direction("cli", 99.0, 100.0), -1)
-        self.assertEqual(mac.direction("bci", 100.09, 100.0), 0)  # меньше EPS — без изменений
-        self.assertEqual(mac.direction("cci", 100.1, 100.0), 1)   # EPS — уже тренд
-        self.assertEqual(mac.direction("cpi", 3.1, 3.0), -1)
-
     def test_periods(self):
         self.assertEqual(mac.month_of("2026-11"), (2026 * 12 + 10, "M"))
         self.assertEqual(mac.month_of("2026-Q3"), (2026 * 12 + 8, "Q"))
         self.assertEqual(mac.month_of("2026-Q1"), (2026 * 12 + 2, "Q"))
-        for bad in ("2026-13", "2026-00", "2026-Q5", "2026-Q0", "26-11", "2026-11-01", "", "2026-1"):
+        for bad in ("2026-13", "2026-00", "2026-Q5", "2026-Q0", "26-11", "2026-11-01", "", "2026-1", "2026M11"):
             self.assertIsNone(mac.month_of(bad), bad)
         self.assertEqual(mac.period_of(2026 * 12 + 10, "M"), "2026-11")
         self.assertEqual(mac.period_of(2026 * 12 + 8, "Q"), "2026-Q3")
         self.assertEqual(mac.period_of(2026 * 12 + 0, "M"), "2026-01")
-        self.assertEqual(mac._since(fake.NOW), "2025-10")
+        self.assertEqual(mac._since(fake.NOW, 3), "2026-10")
+        self.assertEqual(mac._since(fake.NOW, mac.HISTORY_M), "2017-01")
+        self.assertEqual(mac._since(fake.NOW, 0, "M"), "2027M01")
+        self.assertEqual(mac._quarter(fake.NOW, mac.HISTORY_M), "2017-Q1")
+        self.assertEqual(mac._quarter(fake.NOW, 4), "2026-Q3")
+        self.assertEqual(mac._wb_dates(fake.NOW, mac.HISTORY_IP), "&date=2016M01:2027M01")
 
-    def test_trend_freshness_and_lag(self):
+    def test_pair_freshness_and_lag(self):
         nov = 2026 * 12 + 10
-        ser = {nov: 3.0, nov - 3: 3.5, nov - 1: 9.9}
-        self.assertEqual(mac.trend(ser, "M", JAN_2027), {"v": 3.0, "p": 3.5, "at": "2026-11", "pat": "2026-08"})
+        self.assertEqual(mac.pair({nov: 3.0, nov - 3: 3.5, nov - 1: 9.9}, "M", JAN_2027), (nov, nov - 3))
         # Пропуск: трёх месяцев назад нет — берём ближайшее раньше (не дальше LAG_MAX).
-        self.assertEqual(mac.trend({nov: 3.0, nov - 5: 4.0}, "M", JAN_2027)["pat"], "2026-06")
-        self.assertIsNone(mac.trend({nov: 3.0, nov - 7: 4.0}, "M", JAN_2027))
-        self.assertIsNone(mac.trend({nov: 3.0, nov - 2: 4.0}, "M", JAN_2027))
-        # Свежесть: месячный — не старше FRESH_M, квартальный — FRESH_Q.
-        aug = 2026 * 12 + 7
-        self.assertIsNotNone(mac.trend({aug: 1.0, aug - 3: 2.0}, "M", JAN_2027))
-        self.assertIsNone(mac.trend({aug - 1: 1.0, aug - 4: 2.0}, "M", JAN_2027))
+        self.assertEqual(mac.pair({nov: 3.0, nov - 5: 4.0, nov - 6: 4.0}, "M", JAN_2027), (nov, nov - 5))
+        self.assertIsNone(mac.pair({nov: 3.0, nov - 7: 4.0}, "M", JAN_2027))
+        self.assertIsNone(mac.pair({nov: 3.0, nov - 2: 4.0}, "M", JAN_2027))
+        # Свежесть: месячный — не старше FRESH_M (6: Всемирный банк публикует с
+        # задержкой 5–6 месяцев), квартальный — FRESH_Q.
+        jul = 2026 * 12 + 6
+        self.assertIsNotNone(mac.pair({jul: 1.0, jul - 3: 2.0}, "M", JAN_2027))
+        self.assertIsNone(mac.pair({jul - 1: 1.0, jul - 4: 2.0}, "M", JAN_2027))
         q2 = 2026 * 12 + 5  # июнь — конец второго квартала
-        self.assertEqual(mac.trend({q2: 1.0, q2 - 3: 2.0}, "Q", JAN_2027)["at"], "2026-Q2")
-        self.assertIsNone(mac.trend({q2 - 3: 1.0, q2 - 6: 2.0}, "Q", JAN_2027))
-        self.assertIsNone(mac.trend({}, "M", JAN_2027))
-        self.assertEqual(mac.trend({nov: 3.14159, nov - 3: 2.71828}, "M", JAN_2027)["v"], 3.14)
+        self.assertEqual(mac.pair({q2: 1.0, q2 - 3: 2.0}, "Q", JAN_2027), (q2, q2 - 3))
+        self.assertIsNone(mac.pair({q2 - 3: 1.0, q2 - 6: 2.0}, "Q", JAN_2027))
+        self.assertIsNone(mac.pair({}, "M", JAN_2027))
+
+    def test_yoy_from_levels(self):
+        k = ("KEN", "ip", "M", "wb")
+        got = mac.yoy({k: {0: 100.0, 1: 50.0, 12: 105.0, 13: 40.0, 14: 7.0}})
+        self.assertAlmostEqual(got[k][12], 5.0)
+        self.assertNotIn(14, got[k])     # года назад нет
+        self.assertEqual(mac.yoy({k: {0: 100.0, 12: 300.0}}), {})        # +200 % — неправдоподобно
+        self.assertEqual(mac.yoy({k: {0: 0.0, 12: 1.0}}), {})            # база не положительная
+        self.assertAlmostEqual(mac.yoy({k: {1: 50.0, 13: 40.0}})[k][13], -20.0)
 
 
 class ParseTest(Base):
-    def test_csv_takes_only_known_rows(self):
-        got = mac.parse_csv(fake.PAGES["DF_CLI"], mac.SOURCES["stes"][1])
-        self.assertIn(("USA", "cli", "M"), got)
-        self.assertNotIn(("OECD", "cli", "M"), got)
-        self.assertFalse([k for k in got if k[0] == "XXX"])
+    def test_oecd_takes_only_known_rows(self):
+        got = mac.parse_oecd(fake.PAGES["DF_CLI"], "cli")
+        self.assertIn(("USA", "cli", "M", "oecd"), got)
+        self.assertFalse([k for k in got if k[0] in ("OECD", "XXX")])
         # Мусорные строки USA (период 2026-13, NaN, пусто, 1e9, чужой показатель) — мимо.
-        self.assertEqual(len(got[("USA", "cli", "M")]), len(fake.MONTHS))
-        self.assertAlmostEqual(got[("USA", "cli", "M")][2026 * 12 + 10], 100.0 + 0.1 * (len(fake.MONTHS) - 1))
-        cpi = mac.parse_csv(fake.PAGES["DF_PRICES_ALL"], mac.SOURCES["cpi"][1])
-        self.assertIn(("AUS", "cpi", "Q"), cpi)
-        self.assertNotIn(2026 * 12 + 10 + 99, cpi[("USA", "cpi", "M")])
-        self.assertEqual(len(cpi[("USA", "cpi", "M")]), len(fake.MONTHS))  # inf — мимо
-        une = mac.parse_csv(fake.PAGES["DF_IALFS_UNE_M"], mac.SOURCES["une"][1])
-        self.assertEqual(len(une[("USA", "une", "M")]), len(fake.MONTHS))  # -5 % — мимо
+        self.assertEqual(len(got[("USA", "cli", "M", "oecd")]), len(fake.MONTHS))
+        self.assertAlmostEqual(got[("USA", "cli", "M", "oecd")][2026 * 12 + 10], 102.0)
+        cpi = mac.parse_oecd(fake.PAGES["DF_PRICES_ALL"], "cpi")
+        self.assertIn(("AUS", "cpi", "Q", "oecd"), cpi)
+        self.assertEqual(len(cpi[("USA", "cpi", "M", "oecd")]), len(fake.MONTHS))  # inf — мимо
+        une = mac.parse_oecd(fake.PAGES["DF_IALFS_UNE_M"], "une")
+        self.assertEqual(len(une[("USA", "une", "M", "oecd")]), len(fake.MONTHS))  # -5 % — мимо
+        # MEASURE смотрится только у опережающего индикатора.
+        self.assertIn(("USA", "gdp", "Q", "oecd"), mac.parse_oecd(fake.PAGES["DF_QNA"], "gdp"))
 
-    def test_csv_junk_is_empty(self):
+    def test_oecd_junk_is_empty(self):
         for raw in (None, b"", b"\xff\xfe", b"a,b\n1,2\n", b'REF_AREA,TIME_PERIOD,OBS_VALUE\n"USA,2026-11,1\n'):
-            self.assertEqual(mac.parse_csv(raw, lambda r: "cli"), {}, raw)
-        self.assertEqual(mac.parse_csv(fake.PAGES["DF_CLI"], lambda r: None), {})
+            self.assertEqual(mac.parse_oecd(raw, "cli"), {}, raw)
 
-    def test_stes_measures(self):
-        pick = mac.SOURCES["stes"][1]
-        self.assertEqual([pick({"MEASURE": m}) for m in ("LI", "BCICP", "CCICP", "XX", "")], ["cli", "bci", "cci", None, None])
-        self.assertIsNone(pick({}))
+    def test_estat_jsonstat(self):
+        got = mac.parse_estat(fake.PAGES["prc_hicp_minr"], "cpi")
+        self.assertEqual(len(got[("FRA", "cpi", "M", "estat")]), len(fake.MONTHS))
+        # Греция у Евростата — EL, Косово — XK; агрегат EA20, чужое XX и период 2026M11 — мимо.
+        self.assertIn(("GRC", "cpi", "M", "estat"), got)
+        self.assertIn(("XKX", "cpi", "M", "estat"), got)
+        self.assertEqual({k[0] for k in got}, {"FRA", "BGR", "GRC", "XKX", *fake.FILL_E})
+        self.assertEqual(got[("BGR", "cpi", "M", "estat")][2026 * 12 + 10], 2.0)
+        gdp = mac.parse_estat(fake.PAGES["namq_10_gdp"], "gdp")
+        self.assertEqual(len(gdp[("BGR", "gdp", "Q", "estat")]), len(fake.QUARTERS))
+
+    def test_estat_stride_follows_the_dimensions(self):
+        # Измерения в другом порядке (time перед geo) — номер значения считается по size.
+        raw = json.dumps({"id": ["time", "geo"], "size": [2, 2], "value": {"0": 1.0, "1": 2.0, "2": 3.0, "3": 4.0},
+                          "dimension": {"geo": {"category": {"index": {"FR": 0, "DE": 1}}},
+                                        "time": {"category": {"index": {"2026-10": 0, "2026-11": 1}}}}}).encode()
+        got = mac.parse_estat(raw, "une")
+        oct_, nov = 2026 * 12 + 9, 2026 * 12 + 10
+        self.assertEqual(got, {("FRA", "une", "M", "estat"): {oct_: 1.0, nov: 3.0},
+                               ("DEU", "une", "M", "estat"): {oct_: 2.0, nov: 4.0}})
+
+    def test_estat_junk_is_empty(self):
+        ok = json.loads(fake.PAGES["une_rt_m"])
+        for bad in (None, b"", b"[]", b"{}", b"NaN", json.dumps({**ok, "id": ["freq"]}).encode(),
+                    json.dumps({**ok, "value": [1, 2]}).encode(), json.dumps({**ok, "size": "x"}).encode(),
+                    json.dumps({**ok, "dimension": {"geo": {}}}).encode()):
+            self.assertEqual(mac.parse_estat(bad, "une"), {}, bad)
+        # Ключ значения не число, значение не число, номер вне измерений — мимо.
+        odd = {**ok, "value": {"x": 1.0, "0": "abc", "999999": 1.0, "1": None}}
+        self.assertEqual(mac.parse_estat(json.dumps(odd).encode(), "une"), {})
+
+    def test_world_bank(self):
+        got = mac.parse_wb(fake.PAGES["CPTOTSAXNZGY"], "cpi")
+        self.assertEqual({k[0] for k in got}, {"KEN", *fake.FILL_W})       # AME, пустой код, null, 2026Q3 — мимо
+        self.assertEqual(len(got[("KEN", "cpi", "M", "wb")]), len(fake.WB_MONTHS))
+        self.assertEqual(got[("KEN", "cpi", "M", "wb")][2026 * 12 + 6], 5.0)
+        # Промышленность — уровни; рост г/г считаем сами.
+        ip = mac.SOURCES["wb_ip"][1](fake.PAGES["IPTOTSAKD"])
+        self.assertAlmostEqual(ip[("USA", "ip", "M", "wb")][2026 * 12 + 6], 3.0)
+        self.assertEqual(len(ip[("USA", "ip", "M", "wb")]), len(fake.WB_MONTHS) - 12)
+        self.assertEqual(mac.parse_wb(fake.PAGES["IPTOTSAKD"], "ip"), {})          # уровни — вне пределов роста
+        for bad in (None, b"", b"{}", b"[1]", b"[1, 2]", b'[{}, [1, "x", {"value": 1}]]', b'[{}, {"a": 1}, 3]'):
+            self.assertEqual(mac.parse_wb(bad, "cpi"), {}, bad)
+        row = {"country": "USA", "date": "2026M07", "value": 1.0}
+        self.assertEqual(mac.parse_wb(json.dumps([{}, [row]]).encode(), "cpi"), {})
 
 
 class BuildTest(Base):
-    def test_colors_by_the_owner_rule(self):
+    def test_colors_index_and_phases(self):
         r = self.build()
         self.assertEqual((r["ok"], r["at"]), (True, fake.NOW))
         c = r["countries"]
-        self.assertEqual({k: c[k]["c"] for k in ("USA", "DEU", "JPN", "AUS", "FRA", "ARG")},
-                         {"USA": "g", "DEU": "r", "JPN": "y", "AUS": "g", "FRA": "g", "ARG": "n"})
+        self.assertEqual({k: c[k]["c"] for k in ("USA", "DEU", "JPN", "AUS", "FRA", "ARG", "CAN", "BGR", "GRC", "KEN")},
+                         {"USA": "g", "DEU": "r", "JPN": "y", "AUS": "g", "FRA": "g", "ARG": "n", "CAN": "y",
+                          "BGR": "g", "GRC": "r", "KEN": "r"})
+        # Всё как обычно — ровно 50: середина, жёлтый, а не красный.
+        self.assertEqual((c["CAN"]["x"], c["CAN"]["xl"], c["CAN"]["xm"]), (50, 50, 50))
+        self.assertGreaterEqual(c["USA"]["x"], 90)
+        self.assertLessEqual(c["DEU"]["x"], 10)
         # Фаза цикла — только у стран, где опережающий индикатор сдвинулся.
-        self.assertEqual({k: c[k].get("ph") for k in ("USA", "DEU", "GBR", "ITA", "AUS", "ARG")},
-                         {"USA": "up", "DEU": "down", "GBR": "slow", "ITA": "rec", "AUS": None, "ARG": None})
-        # Всё без изменений — жёлтый, а не красный.
-        self.assertEqual(c["CAN"]["c"], "y")
-        self.assertNotIn("ph", c["CAN"])
-        # Нет у ОЭСР — нет и страны (приложение покажет «нет данных»).
+        self.assertEqual({k: c[k].get("ph") for k in ("USA", "DEU", "GBR", "ITA", "AUS", "ARG", "CAN")},
+                         {"USA": "up", "DEU": "down", "GBR": "slow", "ITA": "rec", "AUS": None, "ARG": None, "CAN": None})
+        # Нет нигде — нет и страны (приложение покажет «нет данных»).
         self.assertNotIn("NZL", c)
-        self.assertEqual(set(c), set(fake.PROFILE) | set(fake.FILLER))
+        self.assertEqual(set(c), set(fake.PROFILE))
+        self.assertNotIn("-0.0", json.dumps(r))      # «минус ноль» — просто ноль
+        for country in c.values():
+            self.assertEqual("x" in country, country["c"] != "n")
+            self.assertLessEqual(set(country), {"c", "x", "xl", "xm", "ph", "i"})
 
-    def test_indicators_and_fallbacks(self):
+    def test_sources_and_fallbacks(self):
         c = self.build()["countries"]
         usa = c["USA"]["i"]
-        self.assertEqual(set(usa), {"cpi", "une", "gdp", "cli", "bci", "cci"})
-        self.assertEqual((usa["cpi"]["at"], usa["cpi"]["pat"], usa["cpi"]["d"]), ("2026-11", "2026-08", 1))
+        self.assertEqual(set(usa), {"cpi", "une", "gdp", "ip", "cli"})
+        self.assertEqual((usa["cpi"]["at"], usa["cpi"]["pat"], usa["cpi"]["d"], usa["cpi"]["s"]), ("2026-11", "2026-08", 1, "oecd"))
         self.assertEqual((usa["gdp"]["at"], usa["gdp"]["pat"]), ("2026-Q3", "2026-Q2"))
-        self.assertEqual(usa["cci"]["d"], 0)
-        # Нет месячной инфляции — квартальная; старая — не считается.
+        self.assertEqual((usa["ip"]["at"], usa["ip"]["s"]), ("2026-07", "wb"))
+        self.assertEqual((usa["cpi"]["l"], usa["cpi"]["n"], usa["cli"]["n"]), (1.0, 2.0, 100.0))
+        # Нет месячной инфляции — квартальная.
         self.assertEqual(c["AUS"]["i"]["cpi"]["at"], "2026-Q3")
-        self.assertNotIn("cpi", c["FRA"]["i"])
+        # Инфляция ОЭСР старая — берётся Евростат; безработица есть у ОЭСР — она первая.
+        self.assertEqual((c["FRA"]["i"]["cpi"]["s"], c["FRA"]["i"]["une"]["s"]), ("estat", "oecd"))
+        self.assertEqual({i["s"] for i in c["BGR"]["i"].values()}, {"estat"})
+        self.assertEqual({i["s"] for i in c["KEN"]["i"].values()}, {"wb"})
+        self.assertIn("XKX", c)
+        # Короткая история — нормы нет, движение есть; «сейчас» без двух блоков уровней — нет.
+        chl = c["CHL"]
+        self.assertEqual(set(chl["i"]["une"]), {"v", "p", "at", "pat", "m", "d", "s"})
+        self.assertNotIn("xl", chl)
+        self.assertEqual(chl["xm"], 100)
         self.assertNotIn("cpi", c["JPN"]["i"])
         for country in c.values():
             for ind in country["i"].values():
-                self.assertEqual(set(ind), {"v", "p", "at", "pat", "d"})
+                self.assertIn(set(ind), ({"v", "p", "at", "pat", "m", "d", "s"}, {"v", "p", "at", "pat", "m", "d", "s", "l", "n"}))
+                self.assertEqual(ind["d"], mac.direction(ind["m"]))
+
+    def test_oecd_silent_next_source(self):
+        c = self.build(fake.Net({"DF_IALFS_UNE_M": None}))["countries"]
+        self.assertEqual((c["FRA"]["i"]["une"]["s"], c["FRA"]["i"]["une"]["d"]), ("estat", -1))
 
     def test_monthly_cpi_wins_over_quarterly(self):
-        rows = fake.line("USA", "Q", "", fake.QUARTERS, 9.0, 1.0)
+        rows = [("USA", "Q", "", q, "9.0") for q in fake.QUARTERS]
         page = fake.PAGES["DF_PRICES_ALL"] + b"".join(fake.csv_bytes(rows).split(b"\n", 1)[1:])
         c = self.build(fake.Net({"DF_PRICES_ALL": page}))["countries"]
         self.assertEqual(c["USA"]["i"]["cpi"]["at"], "2026-11")
@@ -190,8 +320,16 @@ class BuildTest(Base):
         net = fake.Net()
         self.build(net)
         self.assertEqual(len(net.urls), len(mac.SOURCES))
-        for u in net.urls:
-            self.assertTrue(u.startswith(mac.BASE) and u.endswith("?startPeriod=2025-10&format=csv"), u)
+        got = dict(zip(mac.SOURCES, net.urls, strict=True))
+        for name, u in got.items():
+            self.assertIn(fake.PART[name], u)
+            self.assertTrue(mac._allowed(u), u)
+        for name in ("oecd_cli", "oecd_cpi", "oecd_une", "oecd_gdp"):
+            self.assertTrue(got[name].endswith("?startPeriod=2017-01&format=csv"), got[name])
+        self.assertTrue(got["estat_cpi"].endswith("&sinceTimePeriod=2017-01"))
+        self.assertTrue(got["estat_gdp"].endswith("&sinceTimePeriod=2017-Q1"))
+        self.assertTrue(got["wb_cpi"].endswith("per_page=32000&date=2017M01:2027M01"))
+        self.assertTrue(got["wb_ip"].endswith("&date=2016M01:2027M01"))
         self.build(net)
         self.assertEqual(len(net.urls), len(mac.SOURCES))
 
@@ -202,16 +340,22 @@ class BuildTest(Base):
             r = self.build(fake.Net({"DF_CLI": None, "DF_QNA": b"junk"}))
         self.assertIn("cli", r["countries"]["USA"]["i"])
         self.assertIn("gdp", r["countries"]["USA"]["i"])
-        self.assertIn("stes: рядов нет (0) — прошлые, снова через 30 мин", self.err.getvalue())
-        due = mac._st.src["stes"][0]
+        self.assertIn("oecd_cli: рядов нет (0) — прошлые, снова через 30 мин", self.err.getvalue())
+        due = mac._st.src["oecd_cli"][0]
         self.assertLess(due - real(), mac.SRC_TTL + 1 + mac.RETRY + 1)
         self.assertGreater(due - real(), mac.SRC_TTL + mac.RETRY - 5)
 
     def test_too_few_series_is_a_failure(self):
-        few = fake.csv_bytes(fake.line("USA", "M", "", fake.MONTHS, 5.0, 0.1))
+        few = fake.csv_bytes([("USA", "M", "", p, "5.0") for p in fake.MONTHS] +
+                             [(a, "M", "", "2026-11", "5.0") for a in fake.FILL_O[:mac.SOURCE_MIN - 2]])
         r = self.build(fake.Net({"DF_IALFS_UNE_M": few}))
         self.assertNotIn("une", r["countries"]["USA"]["i"])
-        self.assertIn("une: рядов нет (1)", self.err.getvalue())
+        self.assertIn(f"oecd_une: рядов нет ({mac.SOURCE_MIN - 1})", self.err.getvalue())
+        enough = fake.csv_bytes([("USA", "M", "", p, "5.0") for p in fake.MONTHS] +
+                                [(a, "M", "", "2026-11", "5.0") for a in fake.FILL_O[:mac.SOURCE_MIN - 1]])
+        mac._st = mac._State()
+        r = self.build(fake.Net({"DF_IALFS_UNE_M": enough}))
+        self.assertIn("une", r["countries"]["USA"]["i"])
 
     def test_nothing_from_anyone_is_no_country(self):
         r = self.build(fake.Net({k: None for k in fake.PAGES}))
@@ -239,19 +383,20 @@ class CacheTest(Base):
 
     def test_spoiled_copy_is_ignored(self):
         path = os.path.join(self.dir, mac.SAVED)
-        good = {"USA|cli|M": {"24322": 100.0}}
-        for spoiled in ({"stes": {"USA|cli|M": {"24322": 1e9}}}, {"stes": {"XXX|cli|M": {"24322": 100.0}}},
-                        {"stes": {"USA|zzz|M": {"24322": 100.0}}}, {"stes": {"USA|cli|W": {"24322": 100.0}}},
-                        {"stes": {"USA|cli": {"24322": 100.0}}}, {"stes": {"USA|cli|M": {"x": 100.0}}},
-                        {"stes": {"USA|cli|M": {"24322": "100"}}}, {"stes": {"USA|cli|M": {"24322": True}}},
-                        {"stes": {"USA|cli|M": {}}}, {"stes": {"USA|cli|M": [1]}}, {"stes": {}}, {"stes": [good]},
-                        {"stes": {"USA|cli|M": {"1234567": 100.0}}}, [good]):
+        good = {"USA|cli|M|oecd": {"24322": 100.0}}
+        for spoiled in ({"oecd_cli": {"USA|cli|M|oecd": {"24322": 1e9}}}, {"oecd_cli": {"XXX|cli|M|oecd": {"24322": 100.0}}},
+                        {"oecd_cli": {"USA|zzz|M|oecd": {"24322": 100.0}}}, {"oecd_cli": {"USA|cli|W|oecd": {"24322": 100.0}}},
+                        {"oecd_cli": {"USA|cli|M|imf": {"24322": 100.0}}},
+                        {"oecd_cli": {"USA|cli": {"24322": 100.0}}}, {"oecd_cli": {"USA|cli|M|oecd": {"x": 100.0}}},
+                        {"oecd_cli": {"USA|cli|M|oecd": {"24322": "100"}}}, {"oecd_cli": {"USA|cli|M|oecd": {"24322": True}}},
+                        {"oecd_cli": {"USA|cli|M|oecd": {}}}, {"oecd_cli": {"USA|cli|M|oecd": [1]}}, {"oecd_cli": {}}, {"oecd_cli": [good]},
+                        {"oecd_cli": {"USA|cli|M|oecd": {"1234567": 100.0}}}, [good]):
             with open(path, "w", encoding="utf-8") as f:
                 json.dump(spoiled, f)
             mac._st = mac._State(dir=self.dir)
             mac._load()
             self.assertEqual(mac._st.src, {}, spoiled)
-        for body in ("{bad", "NaN", '{"stes": {"USA|cli|M": {"24322": NaN}}}'):
+        for body in ("{bad", "NaN", '{"oecd_cli": {"USA|cli|M|oecd": {"24322": NaN}}}'):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(body)
             mac._st = mac._State(dir=self.dir)
@@ -264,20 +409,20 @@ class CacheTest(Base):
 
     def test_good_copy_is_taken_but_asked_again(self):
         with open(os.path.join(self.dir, mac.SAVED), "w", encoding="utf-8") as f:
-            json.dump({"stes": {"USA|cli|M": {"24322": 100.0, "24319": 99}}, "zzz": {"USA|cli|M": {"1": 1}}}, f)
+            json.dump({"oecd_cli": {"USA|cli|M|oecd": {"24322": 100.0, "24319": 99}}, "zzz": {"USA|cli|M|oecd": {"1": 1}}}, f)
         mac._st = mac._State(dir=self.dir)
         mac._load()
-        self.assertEqual(mac._st.src, {"stes": (float("-inf"), {("USA", "cli", "M"): {24322: 100.0, 24319: 99.0}})})
+        self.assertEqual(mac._st.src, {"oecd_cli": (float("-inf"), {("USA", "cli", "M", "oecd"): {24322: 100.0, 24319: 99.0}})})
         mac._load()  # второй раз не читает
         self.assertEqual(len(mac._st.src), 1)
 
     def test_fresh_source_beats_the_copy(self):
         mac._st = mac._State(dir=self.dir)
-        mac._st.src["stes"] = (time.monotonic() + 100, {("USA", "cli", "M"): {1: 100.0}})
+        mac._st.src["oecd_cli"] = (time.monotonic() + 100, {("USA", "cli", "M", "oecd"): {1: 100.0}})
         with open(os.path.join(self.dir, mac.SAVED), "w", encoding="utf-8") as f:
-            json.dump({"stes": {"USA|cli|M": {"24322": 101.0}}}, f)
+            json.dump({"oecd_cli": {"USA|cli|M|oecd": {"24322": 101.0}}}, f)
         mac._load()
-        self.assertEqual(mac._st.src["stes"][1], {("USA", "cli", "M"): {1: 100.0}})
+        self.assertEqual(mac._st.src["oecd_cli"][1], {("USA", "cli", "M", "oecd"): {1: 100.0}})
 
     def test_unwritable_copy_is_logged_not_fatal(self):
         mac._st = mac._State(dir=os.path.join(self.dir, "nope", "deeper"), loaded=True)

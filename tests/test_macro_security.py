@@ -132,12 +132,14 @@ class NetTest(unittest.TestCase):
 
 class AddressTest(unittest.TestCase):
     def test_only_https_to_known_hosts(self):
-        for good in (cal.STES_URL, cal.CPI_URL, cal.UNE_URL, cal.GDP_URL):
-            self.assertTrue(cal._allowed(good), good)
+        for name, (url, _) in cal.SOURCES.items():
+            self.assertTrue(cal._allowed(url(fake.NOW)), name)
         for bad in ("http://sdmx.oecd.org/x", "https://sdmx.oecd.org.evil.com/x", "https://evil.com/sdmx.oecd.org",
                     "https://user:pw@sdmx.oecd.org/x", "https://sdmx.oecd.org:8443/x", "https://sdmx.oecd.org:abc/x",
                     "ftp://sdmx.oecd.org/x", "file:///etc/passwd", "https://127.0.0.1/", "https://[::1]/", "//sdmx.oecd.org/x",
-                    "https://sdmx.oecd.org\n.evil/x", "https://[bad/x", "https://www.oecd.org/x"):
+                    "https://sdmx.oecd.org\n.evil/x", "https://[bad/x", "https://www.oecd.org/x",
+                    "http://api.worldbank.org/v2", "https://ec.europa.eu.evil.com/x", "https://worldbank.org/x",
+                    "https://api.worldbank.org@evil.com/x"):
             self.assertFalse(cal._allowed(bad), bad)
         self.assertIsNone(cal._fetch("https://evil.com/", 10))
 
@@ -162,7 +164,13 @@ class TextTest(unittest.TestCase):
         evil = fake.csv_bytes([("<script>", "M", "LI", "2026-11", "100"), ("USA", "M", "LI", "2026-11<b>", "100"),
                                ("USA", "M", "LI<b>", "2026-11", "100"), ("USA\u202e", "M", "LI", "2026-11", "100"),
                                ("USA", "M", "LI", "2026-11", "100 OR 1=1")], measure=True)
-        self.assertEqual(cal.parse_csv(evil, cal.SOURCES["stes"][1]), {})
+        self.assertEqual(cal.parse_oecd(evil, "cli"), {})
+        # То же у Евростата и Всемирного банка: разметка и чужие коды — мимо.
+        evil_e = fake.jsonstat([("<b>", "2026-11", 1.0), ("FR\u202e", "2026-11", 1.0), ("FR", "2026-11<b>", 1.0),
+                                ("FR", "2026-11", "1<b>")])
+        self.assertEqual(cal.parse_estat(evil_e, "cpi"), {})
+        evil_w = fake.wb_json([("<script>", "2026M07", 1.0), ("USA", "2026M07<b>", 1.0), ("USA", "2026M07", "1 OR 1")])
+        self.assertEqual(cal.parse_wb(evil_w, "cpi"), {})
         with mock.patch.object(cal, "_now", lambda: fake.NOW), mock.patch.object(cal, "_fetch", fake.Net().fetch), \
                 mock.patch("sys.stderr", io.StringIO()):
             cal._st = cal._State()
@@ -170,17 +178,33 @@ class TextTest(unittest.TestCase):
         for code, c in r["countries"].items():
             self.assertIn(code, cal.COUNTRIES)
             self.assertIn(c["c"], ("g", "y", "r", "n"))
+            for key in ("x", "xl", "xm"):
+                self.assertTrue(key not in c or type(c[key]) is int, c)
             for k, ind in c["i"].items():
                 self.assertIn(k, cal.IND)
-                self.assertTrue(all(type(ind[x]) is float for x in ("v", "p")), ind)
+                self.assertIn(ind["s"], cal.SRC_ORDER)
+                self.assertTrue(all(type(ind[x]) is float for x in ("v", "p", "m", *(("l", "n") if "l" in ind else ()))), ind)
                 self.assertRegex(ind["at"], r"^\d{4}-(\d{2}|Q[1-4])$")
         json.dumps(r, allow_nan=False)
 
-    def test_huge_csv_does_not_hang(self):
+    def test_huge_answers_do_not_hang(self):
         rows = [("USA", "M", "LI", "2026-11", "100")] * 200_000
         t0 = time.monotonic()
-        cal.parse_csv(fake.csv_bytes(rows, measure=True), cal.SOURCES["stes"][1])
-        self.assertLess(time.monotonic() - t0, 5)
+        cal.parse_oecd(fake.csv_bytes(rows, measure=True), "cli")
+        cal.parse_wb(fake.wb_json([("USA", "2026M07", 1.0)] * 100_000), "cpi")
+        cal.parse_estat(fake.jsonstat([("FR", f"{2000 + k // 12}-{k % 12 + 1:02d}", 1.0) for k in range(300)] * 200), "cpi")
+        self.assertLess(time.monotonic() - t0, 10)
+        # Набор Евростата с огромным заявленным размером — без огромных списков в памяти.
+        big = json.dumps({"id": ["geo", "time"], "size": [10**9, 10**9], "value": {"5": 1.0},
+                          "dimension": {"geo": {"category": {"index": {"FR": 0}}},
+                                        "time": {"category": {"index": {"2026-11": 5}}}}}).encode()
+        self.assertEqual(cal.parse_estat(big, "cpi"), {("FRA", "cpi", "M", "estat"): {2026 * 12 + 10: 1.0}})
+
+    def test_series_take_bounded_numbers_only(self):
+        # Число вне пределов показателя (1e9 % безработицы) — мимо, у всех источников.
+        self.assertEqual(cal.parse_wb(fake.wb_json([("USA", "2026M07", 1e9)]), "une"), {})
+        self.assertEqual(cal.parse_estat(fake.jsonstat([("FR", "2026-11", -1.0)]), "une"), {})
+        self.assertEqual(cal.yoy({("USA", "ip", "M", "wb"): {0: 1.0, 12: 1e12}}), {})
 
 
 class CopyTest(unittest.TestCase):
@@ -188,11 +212,11 @@ class CopyTest(unittest.TestCase):
         d = tempfile.mkdtemp()
         try:
             cal._st = cal._State(dir=d, loaded=True)
-            cal._st.src["stes"] = (0.0, {("USA", "cli", "M"): {24322: 100.5}})
+            cal._st.src["oecd_cli"] = (0.0, {("USA", "cli", "M", "oecd"): {24322: 100.5}})
             cal._save()
             with open(os.path.join(d, cal.SAVED), encoding="utf-8") as f:
                 body = json.load(f)
-            self.assertEqual(body, {"stes": {"USA|cli|M": {"24322": 100.5}}})
+            self.assertEqual(body, {"oecd_cli": {"USA|cli|M|oecd": {"24322": 100.5}}})
             self.assertEqual(os.listdir(d), [cal.SAVED])  # временный файл не остался
         finally:
             shutil.rmtree(d, True)

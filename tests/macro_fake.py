@@ -1,13 +1,20 @@
-"""Выдуманные наборы ОЭСР для тестов макро-глобуса (wt_macro).
+"""Выдуманные наборы ОЭСР, Евростата и Всемирного банка для тестов
+макро-глобуса (wt_macro).
 
-CSV — того же устройства, что у OECD Data Explorer на 29.12.2026 (столбцы
-REF_AREA, FREQ, MEASURE, TIME_PERIOD, OBS_VALUE), но цифры придуманы: ни
-одной копии чужих данных в репозитории. «Сейчас» — NOW (10.01.2027), месяц
-сейчас — январь 2027; свежий месячный ряд — с августа 2026.
+Устройство ответов — как у настоящих источников на 30.12.2026 (CSV OECD Data
+Explorer: REF_AREA, FREQ, MEASURE, TIME_PERIOD, OBS_VALUE; JSON-stat 2.0
+Евростата; JSON API Всемирного банка: [страница, строки]), но цифры
+придуманы: ни одной копии чужих данных в репозитории. «Сейчас» — NOW
+(10.01.2027), месяц сейчас — январь 2027.
+
+Ряды — для модели (норма страны и обычные колебания): долгая история —
+«пила» вокруг base (±AMP), затем последние TAIL точек — шаг step за точку
+(хорошо или плохо) или ровно base («как обычно»).
 """
 import calendar
 import csv
 import io
+import json
 
 NOW = 1799582400  # 2027-01-10 12:00 UTC
 
@@ -25,9 +32,101 @@ def months(y0, m0, y1, m1):
     return out
 
 
-MONTHS = months(2025, 10, 2026, 11)
-STALE = months(2025, 1, 2025, 12)
-QUARTERS = ["2025-Q4", "2026-Q1", "2026-Q2", "2026-Q3"]
+def quarters(y0, y1, q1):
+    return [f"{y}-Q{q}" for y in range(y0, y1 + 1) for q in range(1, 5) if (y, q) <= (y1, q1)]
+
+
+MONTHS = months(2022, 1, 2026, 11)     # 59 месяцев, последний — ноябрь 2026
+SHORT = months(2025, 12, 2026, 11)     # 12 месяцев: нормы страны не знаем
+STALE = months(2021, 1, 2025, 12)      # кончился в 2025 — не свежий
+WB_MONTHS = months(2021, 1, 2026, 7)   # у Всемирного банка — до июля 2026
+QUARTERS = quarters(2020, 2026, 3)     # 27 кварталов, последний — Q3 2026
+AMP = 0.2
+TAIL = 4
+
+# Шаг за точку в конце ряда: хорошо (G), плохо (B), «как обычно» (F).
+# У инфляции хорошо — к цели 2 %: с 3.0 вниз по 0.25 (последнее — ровно 2.0);
+# «как обычно» у инфляции — 3.5 (на полторы цели выше: уровень 0).
+STEP = {"G": 0.5, "B": -0.5, "F": 0.0}
+BASE = {"cpi": 3.0, "une": 5.0, "gdp": 1.5, "ip": 1.0, "cli": 100.0}
+SIGN = {"cpi": -1, "une": -1, "gdp": 1, "ip": 1, "cli": 1}
+
+
+def values(ind, shape, n, base=None):
+    """n значений: пила вокруг base, в конце — TAIL шагов по shape."""
+    b = base if base is not None else (3.5 if ind == "cpi" and shape == "F" else BASE[ind])
+    step = STEP[shape] * SIGN[ind]
+    if ind == "cpi" and shape == "G":
+        step = -0.25
+    head = [b + AMP * (1 if i % 2 == 0 else -1) for i in range(n - TAIL)]
+    return head + [b + step * (j + 1) for j in range(TAIL)]
+
+
+# Страна → [(источник, показатель, частота, вид, база)]. Источник: o — ОЭСР,
+# e — Евростат, w — Всемирный банк; частота: M, Q, S (короткий), X (старый).
+G, B, F = "G", "B", "F"
+ALL_O = [("o", "cpi", "M", G), ("o", "une", "M", G), ("o", "gdp", "Q", G), ("o", "cli", "M", G)]
+PROFILE = {
+    # Всё хорошо (и промышленность от Всемирного банка) → зелёный, подъём.
+    "USA": [*ALL_O, ("w", "ip", "M", G)],
+    # Всё плохо → красный, спад.
+    "DEU": [("o", "cpi", "M", B), ("o", "une", "M", B), ("o", "gdp", "Q", B), ("o", "cli", "M", B)],
+    # Без инфляции; рост: ВВП хорошо, индикатор плохо; безработица как обычно → жёлтый.
+    "JPN": [("o", "une", "M", F), ("o", "gdp", "Q", G), ("o", "cli", "M", B)],
+    # Инфляция только квартальная (как у Австралии); индикатор не сдвинулся — фазы нет.
+    "AUS": [("o", "cpi", "Q", G), ("o", "une", "M", G), ("o", "gdp", "Q", G), ("o", "cli", "M", F)],
+    # Инфляция ОЭСР кончилась в 2025 — берётся Евростат; безработица — ОЭСР (она первая).
+    "FRA": [("o", "cpi", "X", G), ("e", "cpi", "M", G), ("o", "une", "M", G), ("e", "une", "M", B),
+            ("o", "gdp", "Q", G), ("o", "cli", "M", G)],
+    # Только инфляция → один блок, мало данных.
+    "ARG": [("o", "cpi", "M", G)],
+    # Фазы: индикатор выше нормы, но падает — замедление; ниже, но растёт — восстановление.
+    "GBR": [("o", "cpi", "M", F), ("o", "une", "M", F), ("o", "gdp", "Q", F), ("o", "cli", "M", B, 103.0)],
+    "ITA": [("o", "cpi", "M", F), ("o", "une", "M", F), ("o", "gdp", "Q", F), ("o", "cli", "M", G, 97.0)],
+    # Всё как обычно → индекс 50, жёлтый, фазы нет.
+    "CAN": [("o", "cpi", "M", F), ("o", "une", "M", F), ("o", "gdp", "Q", F), ("o", "cli", "M", F)],
+    # Только Евростат.
+    "BGR": [("e", "cpi", "M", G), ("e", "une", "M", G), ("e", "gdp", "Q", G)],
+    # Евростат пишет Грецию EL, Косово — XK.
+    "GRC": [("e", "cpi", "M", B), ("e", "une", "M", B)],
+    "XKX": [("e", "cpi", "M", F), ("e", "gdp", "Q", F)],
+    # Только Всемирный банк, всё плохо.
+    "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B)],
+    # Безработица — всего 12 месяцев: нормы страны нет, только движение.
+    "CHL": [("o", "cpi", "M", G), ("o", "une", "S", G)],
+}
+# Заполнение, чтобы рядов в наборе было не меньше SOURCE_MIN.
+FILL_O = ["MEX", "BRA", "ESP", "KOR", "CHN", "IND", "TUR", "POL", "NLD", "ISR"]
+FILL_E = ["BEL", "AUT", "PRT", "IRL", "FIN", "SWE", "DNK", "CZE", "HUN", "ROU"]
+FILL_W = ["PER", "PHL", "THA", "VNM", "PAK", "NGA", "EGY", "MAR", "UKR", "KAZ"]
+for _c in FILL_O:
+    PROFILE[_c] = [("o", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp", "cli")]
+for _c in FILL_E:
+    PROFILE[_c] = [("e", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp")]
+for _c in FILL_W:
+    PROFILE[_c] = [("w", i, "M", F) for i in ("cpi", "une", "ip")]
+A2 = {"GRC": "EL", "XKX": "XK", "FRA": "FR", "BGR": "BG", "BEL": "BE", "AUT": "AT", "PRT": "PT", "IRL": "IE",
+      "FIN": "FI", "SWE": "SE", "DNK": "DK", "CZE": "CZ", "HUN": "HU", "ROU": "RO"}
+
+
+def periods(src, freq):
+    if freq == "Q":
+        return QUARTERS
+    if freq == "S":
+        return SHORT
+    if freq == "X":
+        return STALE
+    return WB_MONTHS if src == "w" else MONTHS
+
+
+def series():
+    """(источник, показатель, страна) → [(период, значение)]."""
+    out = {}
+    for area, rows in PROFILE.items():
+        for src, ind, freq, shape, *base in rows:
+            ps = periods(src, freq)
+            out.setdefault((src, ind, area), []).extend(zip(ps, values(ind, shape, len(ps), *base), strict=True))
+    return out
 
 
 def csv_bytes(rows, measure=False):
@@ -41,72 +140,81 @@ def csv_bytes(rows, measure=False):
     return buf.getvalue().encode()
 
 
-def line(area, freq, meas, periods, base, slope):  # noqa: PLR0913 — ряд целиком: страна, частота, показатель, периоды, начало, наклон
-    """Ряд: base + slope × номер периода (у трёх месяцев изменение — 3 × slope)."""
-    return [(area, freq, meas, p, f"{base + slope * i:.4f}") for i, p in enumerate(periods)]
+def jsonstat(rows):
+    """rows: [(гео двумя буквами, период, значение)] → JSON-stat 2.0 Евростата
+    (измерения freq, unit, geo, time; у freq и unit — по одному значению)."""
+    geos = sorted({g for g, _, _ in rows})
+    times = sorted({t for _, t, _ in rows})
+    gi = {g: k for k, g in enumerate(geos)}
+    ti = {t: k for k, t in enumerate(times)}
+    value = {str(gi[g] * len(times) + ti[t]): v for g, t, v in rows}
+    return json.dumps({
+        "version": "2.0", "class": "dataset", "id": ["freq", "unit", "geo", "time"], "size": [1, 1, len(geos), len(times)],
+        "value": value, "dimension": {
+            "freq": {"category": {"index": {"M": 0}}}, "unit": {"category": {"index": {"PC": 0}}},
+            "geo": {"category": {"index": gi}}, "time": {"category": {"index": ti}}},
+    }).encode()
 
 
-# Наклон ряда на месяц (квартал): 0.1 → изменение за три месяца 0.3 (тренд есть),
-# 0 → без изменений. Хорошо: cpi, une — вниз; gdp, cli, bci, cci — вверх.
-UP, DN, FLAT = 0.1, -0.1, 0.0
-PROFILE = {
-    # Всё хорошо, доверие потребителей — без изменений → зелёный.
-    "USA": {"cpi": DN, "une": DN, "gdp": UP, "cli": UP, "bci": UP, "cci": FLAT},
-    # Почти всё плохо → красный.
-    "DEU": {"cpi": UP, "une": UP, "gdp": DN, "cli": DN, "bci": UP, "cci": FLAT},
-    # Без инфляции, поровну → жёлтый.
-    "JPN": {"une": FLAT, "gdp": UP, "cli": DN, "bci": UP, "cci": DN},
-    # Инфляция только квартальная (как у Австралии) — хорошо.
-    "AUS": {"cpi_q": DN, "une": DN, "gdp": UP, "cli": FLAT, "bci": FLAT, "cci": FLAT},
-    # Инфляция старая (ряд кончился в 2025) — не считается.
-    "FRA": {"cpi_stale": DN, "une": DN, "gdp": UP, "cli": UP, "bci": DN, "cci": DN},
-    # Только два показателя → мало данных.
-    "ARG": {"cpi": DN, "gdp": DN},
-    # Фазы цикла: опережающий индикатор выше нормы, но падает — замедление;
-    # ниже нормы, но растёт — восстановление (cli_base — начало ряда).
-    "GBR": {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": DN, "cli_base": 102.0, "bci": FLAT, "cci": FLAT},
-    "ITA": {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": UP, "cli_base": 97.0, "bci": FLAT, "cci": FLAT},
-}
-# Заполнение, чтобы наборов было столько, сколько у настоящей ОЭСР (SOURCE_MIN).
-FILLER = ["CAN", "MEX", "BRA", "ESP", "KOR", "CHN", "IND", "TUR", "POL", "NLD"]
-STES = {"cli": "LI", "bci": "BCICP", "cci": "CCICP"}
+def wb_json(rows):
+    """rows: [(ISO3, «2026M07», значение или None)] → ответ API Всемирного банка."""
+    body = [{"indicator": {"id": "X"}, "country": {"id": a, "value": a}, "countryiso3code": "", "date": d, "value": v}
+            for a, d, v in rows]
+    return json.dumps([{"page": 1, "pages": 1, "per_page": 32000, "total": len(body)}, body]).encode()
+
+
+def levels(points):
+    """Рост г/г по месяцам → уровни (первые 12 месяцев — 100): yoy() сервера
+    вернёт из них тот же рост."""
+    out, lv = [], []
+    for k, (p, v) in enumerate(points):
+        lv.append(100.0 if k < 12 else lv[k - 12] * (1 + v / 100))
+        out.append((p, lv[-1]))
+    return out
+
+
+def wb_date(p):
+    return p.replace("-", "M")
 
 
 def build_pages():
-    stes, cpi, une, gdp = [], [], [], []
-    prof = dict(PROFILE)
-    for c in FILLER:
-        prof[c] = {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": FLAT, "bci": FLAT, "cci": FLAT}
-    for area, p in prof.items():
-        for ind, s in p.items():
-            if ind == "cli_base":
-                continue
-            if ind in STES:
-                stes += line(area, "M", STES[ind], MONTHS, p.get("cli_base", 100.0) if ind == "cli" else 100.0, s)
-            elif ind == "cpi":
-                cpi += line(area, "M", "", MONTHS, 3.0, s)
-            elif ind == "cpi_q":
-                cpi += line(area, "Q", "", QUARTERS, 3.0, s * 3)
-            elif ind == "cpi_stale":
-                cpi += line(area, "M", "", STALE, 3.0, s)
-            elif ind == "une":
-                une += line(area, "M", "", MONTHS, 5.0, s)
-            elif ind == "gdp":
-                gdp += line(area, "Q", "", QUARTERS, 1.5, s * 3)
+    s = series()
+    o = {i: [] for i in ("cpi", "une", "gdp", "cli")}
+    e = {i: [] for i in ("cpi", "une", "gdp")}
+    w = {i: [] for i in ("cpi", "une", "ip")}
+    for (src, ind, area), pts in s.items():
+        if src == "o":
+            o[ind] += [(area, "Q" if "Q" in p else "M", "LI" if ind == "cli" else "", p, f"{v:.4f}") for p, v in pts]
+        elif src == "e":
+            e[ind] += [(A2[area], p, round(v, 4)) for p, v in pts]
+        else:
+            w[ind] += [(area, wb_date(p), v) for p, v in (levels(pts) if ind == "ip" else pts)]
     # Мусор, который разбор обязан пропустить: агрегат, чужая страна, плохие
-    # период и числа, показатель не из списка.
+    # период и числа, чужой показатель.
     junk = [("OECD", "M", "LI", "2026-11", "100"), ("XXX", "M", "LI", "2026-11", "100"),
             ("USA", "M", "LI", "2026-13", "100"), ("USA", "M", "LI", "2026-11", "NaN"),
             ("USA", "M", "LI", "2026-11", ""), ("USA", "M", "LI", "2026-11", "1e9"), ("USA", "M", "XX", "2026-11", "100")]
+    e_junk = [("EA20", "2026-11", 2.0), ("XX", "2026-11", 2.0), ("BG", "2026M11", 2.0)]
+    w_junk = [("AME", "2026M07", 2.0), ("", "2026M07", 2.0), ("USA", "2026M07", None), ("USA", "2026Q3", 2.0)]
     return {
-        "DF_CLI": csv_bytes(stes + junk, measure=True),
-        "DF_PRICES_ALL": csv_bytes([*cpi, ("USA", "M", "", "2026-11", "inf")]),
-        "DF_IALFS_UNE_M": csv_bytes([*une, ("USA", "M", "", "2026-11", "-5")]),
-        "DF_QNA": csv_bytes([*gdp, ("USA", "Q", "", "2026-Q5", "1")]),
+        "DF_CLI": csv_bytes(o["cli"] + junk, measure=True),
+        "DF_PRICES_ALL": csv_bytes([*o["cpi"], ("USA", "M", "", "2026-11", "inf")]),
+        "DF_IALFS_UNE_M": csv_bytes([*o["une"], ("USA", "M", "", "2026-11", "-5")]),
+        "DF_QNA": csv_bytes([*o["gdp"], ("USA", "Q", "", "2026-Q5", "1")]),
+        "prc_hicp_minr": jsonstat(e["cpi"] + e_junk),
+        "une_rt_m": jsonstat(e["une"]),
+        "namq_10_gdp": jsonstat(e["gdp"]),
+        "CPTOTSAXNZGY": wb_json(w["cpi"] + w_junk),
+        "UNEMPSA_": wb_json(w["une"]),
+        "IPTOTSAKD": wb_json(w["ip"]),
     }
 
 
 PAGES = build_pages()
+# Набор источника → часть его адреса (ключ PAGES).
+PART = {"oecd_cli": "DF_CLI", "oecd_cpi": "DF_PRICES_ALL", "oecd_une": "DF_IALFS_UNE_M", "oecd_gdp": "DF_QNA",
+        "estat_cpi": "prc_hicp_minr", "estat_une": "une_rt_m", "estat_gdp": "namq_10_gdp",
+        "wb_cpi": "CPTOTSAXNZGY", "wb_une": "UNEMPSA_", "wb_ip": "IPTOTSAKD"}
 
 
 class Net:

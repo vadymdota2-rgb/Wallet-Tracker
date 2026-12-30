@@ -4185,5 +4185,18 @@ button.cal-row { background: transparent; border: 0; color: inherit; font: inher
 .mg-why-up { color: #86efac !important; }
 .mg-why-dn { color: #fca5a5 !important; }
 .mg-rank { color: var(--dim); }
+.mg-index { display: grid; gap: 6px; padding: 8px 10px; border-radius: 12px; background: rgb(30 155 255 / 0.06); border: 1px solid rgb(58 130 214 / 0.18); }
+.mg-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 2px 6px; font-size: 12px; color: var(--dim); }
+.mg-meter b { font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.mg-meter.big span { font-size: 13px; font-weight: 700; color: var(--ink); }
+.mg-meter.big b { font-size: 22px; }
+.mg-meter small { font-size: 11px; }
+.mg-meter i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: rgb(100 116 139 / 0.3); overflow: hidden; }
+.mg-meter em { display: block; height: 100%; border-radius: 3px; background: #64748b; }
+.mg-index.g em { background: #22c55e; }
+.mg-index.y em { background: #eab308; }
+.mg-index.r em { background: #ef4444; }
+.mg-norm .mg-lv.l2 { color: #86efac; }
+.mg-norm .mg-lv.l0 { color: #fca5a5; }
 .mg-mark i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 5px; background: currentColor; vertical-align: 1px; }
 .mg-how { margin: 4px 0 10px; }
