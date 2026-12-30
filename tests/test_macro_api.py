@@ -4,6 +4,7 @@
 поэтому проверяются и сборка, и сбои каждого набора по отдельности. Часы —
 тоже подменены: «сейчас» — macro_fake.NOW (10.01.2027).
 """
+import gc
 import io
 import json
 import os
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 from unittest import mock
 
@@ -213,10 +215,21 @@ class ParseTest(Base):
     def test_estat_jsonstat(self):
         got = mac.parse_estat(fake.PAGES["prc_hicp_minr"], "cpi")
         self.assertEqual(len(got[("FRA", "cpi", "M", "estat")]), len(fake.MONTHS))
-        # Греция у Евростата — EL, Косово — XK; агрегат EA20, чужое XX и период 2026M11 — мимо.
+        # Греция у Евростата — EL; агрегат EA20, чужое XX и период 2026M11 — мимо.
         self.assertIn(("GRC", "cpi", "M", "estat"), got)
-        self.assertIn(("XKX", "cpi", "M", "estat"), got)
-        self.assertEqual({k[0] for k in got}, {"FRA", "BGR", "GRC", "XKX", *fake.FILL_E})
+        self.assertIn(("SRB", "cpi", "M", "estat"), got)
+        self.assertEqual({k[0] for k in got}, {"FRA", "BGR", "GRC", "SRB", *fake.FILL_E})
+
+    def test_estat_only_eu_efta_and_candidates(self):
+        # Условия Евростата (31.12.2026): данные по другим странам — только
+        # некоммерческие. Косово, США, Япония, Великобритания в ответе есть —
+        # в ряды не попадают.
+        got = mac.parse_estat(fake.PAGES["prc_hicp_minr"], "cpi")
+        self.assertFalse({"XKX", "USA", "JPN", "GBR"} & {k[0] for k in got})
+        self.assertEqual(len(mac.ESTAT_OK), 27 + 4 + 9)
+        self.assertLessEqual(mac.ESTAT_OK, mac.COUNTRIES)
+        self.assertFalse({"XKX", "GBR", "USA", "JPN", "RUS", "BLR", "ARM"} & mac.ESTAT_OK)
+        self.assertLessEqual({"DEU", "FRA", "GRC", "CHE", "NOR", "ISL", "LIE", "TUR", "UKR", "MDA", "GEO", "BIH"}, mac.ESTAT_OK)
         self.assertEqual(got[("BGR", "cpi", "M", "estat")][2026 * 12 + 10], 2.0)
         gdp = mac.parse_estat(fake.PAGES["namq_10_gdp"], "gdp")
         self.assertEqual(len(gdp[("BGR", "gdp", "Q", "estat")]), len(fake.QUARTERS))
@@ -253,6 +266,19 @@ class ParseTest(Base):
         self.assertEqual(mac.parse_wb(fake.PAGES["IPTOTSAKD"], "ip"), {})          # уровни — вне пределов роста
         for bad in (None, b"", b"{}", b"[1]", b"[1, 2]", b'[{}, [1, "x", {"value": 1}]]', b'[{}, {"a": 1}, 3]'):
             self.assertEqual(mac.parse_wb(bad, "cpi"), {}, bad)
+        self.assertEqual(self.err.getvalue(), "")
+
+    def test_world_bank_second_page_is_not_silent(self):
+        # Банк отдаёт не больше 32 000 строк; страниц больше одной — часть стран
+        # не пришла: то, что пришло, берём, а в журнал — строка.
+        page = json.loads(fake.PAGES["UNEMPSA_"])
+        page[0]["pages"] = 2
+        got = mac.parse_wb(json.dumps(page).encode(), "une")
+        self.assertIn(("KEN", "une", "M", "wb"), got)
+        self.assertIn("Всемирный банк, une: страниц 2 — пришла только первая", self.err.getvalue())
+        page[0]["pages"] = "1"
+        mac.parse_wb(json.dumps(page).encode(), "une")
+        self.assertEqual(self.err.getvalue().count("страниц"), 1)
         row = {"country": "USA", "date": "2026M07", "value": 1.0}
         self.assertEqual(mac.parse_wb(json.dumps([{}, [row]]).encode(), "cpi"), {})
 
@@ -294,7 +320,8 @@ class BuildTest(Base):
         self.assertEqual((c["FRA"]["i"]["cpi"]["s"], c["FRA"]["i"]["une"]["s"]), ("estat", "oecd"))
         self.assertEqual({i["s"] for i in c["BGR"]["i"].values()}, {"estat"})
         self.assertEqual({i["s"] for i in c["KEN"]["i"].values()}, {"wb"})
-        self.assertIn("XKX", c)
+        self.assertIn("SRB", c)
+        self.assertNotIn("XKX", c)       # Косово — только у Евростата, а его там брать нельзя
         # Короткая история — нормы нет, движение есть; «сейчас» без двух блоков уровней — нет.
         chl = c["CHL"]
         self.assertEqual(set(chl["i"]["une"]), {"v", "p", "at", "pat", "m", "d", "s"})
@@ -387,6 +414,8 @@ class CacheTest(Base):
         for spoiled in ({"oecd_cli": {"USA|cli|M|oecd": {"24322": 1e9}}}, {"oecd_cli": {"XXX|cli|M|oecd": {"24322": 100.0}}},
                         {"oecd_cli": {"USA|zzz|M|oecd": {"24322": 100.0}}}, {"oecd_cli": {"USA|cli|W|oecd": {"24322": 100.0}}},
                         {"oecd_cli": {"USA|cli|M|imf": {"24322": 100.0}}},
+                        {"oecd_cli": {"USA|cli|M|oecd": {"2432²": 100.0}}},
+                        {"estat_cpi": {"USA|cpi|M|estat": {"24322": 2.0}}},
                         {"oecd_cli": {"USA|cli": {"24322": 100.0}}}, {"oecd_cli": {"USA|cli|M|oecd": {"x": 100.0}}},
                         {"oecd_cli": {"USA|cli|M|oecd": {"24322": "100"}}}, {"oecd_cli": {"USA|cli|M|oecd": {"24322": True}}},
                         {"oecd_cli": {"USA|cli|M|oecd": {}}}, {"oecd_cli": {"USA|cli|M|oecd": [1]}}, {"oecd_cli": {}}, {"oecd_cli": [good]},
@@ -500,6 +529,69 @@ class DataTest(Base):
             self.assertEqual(mac.data(wait=0.05), {"ok": False, "error": "no_data"})
             gate.set()
             mac._st.job and mac._st.job.join(5)
+
+
+class ThreadLoadTest(Base):
+    def test_thread_start_failure_does_not_stick(self):
+        # Поток не запустился (предел потоков) — следующий запрос пробует снова.
+        real = threading.Thread.start
+        with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assertEqual(mac.data(wait=0.05), {"ok": False, "error": "no_data"})
+        self.assertIsNone(mac._st.job)
+        self.assertFalse(mac._busy.is_set())
+        self.assertIn("сборка: поток не запустился (RuntimeError)", self.err.getvalue())
+        with mock.patch.object(threading.Thread, "start", real), mock.patch.object(mac, "_fetch", fake.Net().fetch):
+            self.assertTrue(mac.data()["ok"])
+
+    # Под замером покрытия память копит сам трассировщик, а не модуль; в
+    # прогоне мутаций (tools/mutate-macro.py) миллион обращений на каждого
+    # мутанта — полчаса лишнего: кэш и «одна сборка» там ловят DataTest.
+    @unittest.skipIf(sys.gettrace() is not None, "под трассировкой память копит трассировщик")
+    @unittest.skipIf(os.environ.get("WT_MUTATION") == "1", "мутации: нагрузка — в обычном прогоне")
+    def test_load_memory_and_threads_do_not_grow(self):
+        net = fake.Net()
+        with mock.patch.object(mac, "_fetch", net.fetch):
+            first = mac.data()
+            threads = threading.active_count()
+            # Миллион обращений из 20 потоков сразу: ответ из кэша, ни одной
+            # новой сборки и ни одного нового потока.
+            got = []
+
+            def hammer():
+                for _ in range(50_000):
+                    got.append(mac.data() is first)
+            pool = [threading.Thread(target=hammer) for _ in range(20)]
+            t0 = time.monotonic()
+            for t in pool:
+                t.start()
+            for t in pool:
+                t.join(120)
+            self.assertLess(time.monotonic() - t0, 60)
+            self.assertEqual(len(got), 1_000_000)
+            self.assertTrue(all(got))
+            self.assertEqual(len(net.urls), len(mac.SOURCES))
+            self.assertEqual(threading.active_count(), threads)
+            net.urls.clear()
+            # Пересборки раз за разом (истёк TTL, источники молчат или отвечают) —
+            # память не растёт: ряды и ответ заменяются, а не копятся.
+            real = time.monotonic
+
+            def rebuild(i: int) -> None:
+                with mock.patch.object(mac.time, "monotonic", lambda: real() + (i + 1) * (mac.SRC_TTL + 1)):
+                    mac.build()
+                net.urls.clear()  # подставная сеть помнит адреса — это не память модуля
+            tracemalloc.start()
+            for i in range(5):  # разогрев: первая замена рядов и кэши самого Python
+                rebuild(i)
+            gc.collect()
+            before = tracemalloc.get_traced_memory()[0]
+            for i in range(5, 35):
+                rebuild(i)
+            gc.collect()
+            grown = tracemalloc.get_traced_memory()[0] - before
+            tracemalloc.stop()
+        self.assertLess(grown, 64 * 1024, f"память выросла на {grown} байт")
+        self.assertEqual(set(mac._st.src), set(mac.SOURCES))
 
 
 class FixtureTest(Base):

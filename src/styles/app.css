@@ -4172,6 +4172,10 @@ button.cal-row { background: transparent; border: 0; color: inherit; font: inher
 .mg-none { margin: 0; font-size: 13px; color: var(--dim); }
 .mg-group h3 { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 14px 0 6px; }
 .mg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Длинное название страны («Соединённые Штаты» на крупном шрифте) — переносится, а не вылезает. */
+.mg-chips .chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.mg-links a { color: #93c5fd; text-decoration: underline; text-underline-offset: 2px; }
+.mg-links { overflow-wrap: anywhere; }
 .mg-stage { position: relative; width: min(100%, 360px); }
 .mg-stage .mg-globe { width: 100%; }
 .mg-globe.zoomed { touch-action: none; }

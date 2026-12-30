@@ -37,11 +37,16 @@ FRESH_M месяцев (Всемирный банк публикует с зад
     США — индекс Мичиганского университета, его распространять без
     письменного согласия нельзя). Опережающий индикатор — собственный
     расчёт ОЭСР;
-  - Евростат: повторное использование, в том числе коммерческое, с указанием
-    источника; изменения — отмечены, Евростат за пересчёт не отвечает
-    (сказано на экране и в «Условиях»);
+  - Евростат (copyright notice, проверено 31.12.2026): повторное
+    использование, в том числе коммерческое, с указанием источника (код
+    набора и дата получения — на экране); изменения — отмечены, Евростат за
+    пересчёт не отвечает (на экране и в «Условиях»). Данные по странам вне
+    ЕС, ЕАСТ и официальных кандидатов (США, Японии, Великобритании, Косово…)
+    — только некоммерческие: их у Евростата не берём (ESTAT_OK);
   - Всемирный банк, Global Economic Monitor: CC BY 4.0 (каталог данных
-    Всемирного банка), источник назван;
+    Всемирного банка; в метаданных показателей ограничений нет — по условиям
+    банка они были бы там), подпись «The World Bank: Global Economic
+    Monitor», одобрения не заявляем;
   - МВФ не используется: коммерческое использование его данных — только с
     разрешения.
 Источник назван у каждого показателя (поле «s») и на экране. Логотипов нет,
@@ -189,13 +194,25 @@ ISO_PAIRS = (
     "SDNSD SENSN SGPSG SGSGS SHNSH SJMSJ SLBSB SLESL SLVSV SMRSM SOMSO SPMPM SRBRS SSDSS STPST SURSR "
     "SVKSK SVNSI SWESE SWZSZ SXMSX SYCSC SYRSY TCATC TCDTD TGOTG THATH TJKTJ TKLTK TKMTM TLSTL TONTO "
     "TTOTT TUNTN TURTR TUVTV TWNTW TZATZ UGAUG UKRUA UMIUM URYUY USAUS UZBUZ VATVA VCTVC VENVE VGBVG "
-    "VIRVI VNMVN VUTVU WLFWF WSMWS XKKXK XKXXK YEMYE ZAFZA ZMBZM ZWEZW "
+    "VIRVI VNMVN VUTVU WLFWF WSMWS XKXXK YEMYE ZAFZA ZMBZM ZWEZW "
 )
 # конец ISO
 A2 = {p[:3]: p[3:] for p in ISO_PAIRS.split()}
 COUNTRIES = frozenset(A2)
 # Евростат пишет страны двумя буквами, Грецию — EL, Великобританию — UK.
 FROM_A2 = {**{a2: a3 for a3, a2 in A2.items()}, "EL": "GRC", "UK": "GBR"}
+# Условия Евростата (copyright notice, проверено 31.12.2026): коммерческое
+# использование — только данных по странам ЕС, ЕАСТ и официальным
+# кандидатам в ЕС; по остальным — некоммерческое, и мы их не берём.
+ESTAT_OK = frozenset({
+    # ЕС
+    "AUT", "BEL", "BGR", "HRV", "CYP", "CZE", "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "IRL",
+    "ITA", "LVA", "LTU", "LUX", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE",
+    # ЕАСТ
+    "ISL", "LIE", "NOR", "CHE",
+    # официальные кандидаты (Косово — только «потенциальный»: не берём)
+    "ALB", "BIH", "GEO", "MDA", "MNE", "MKD", "SRB", "TUR", "UKR",
+})
 # Показатель → улучшение, когда он снижается (-1) или растёт (+1), у инфляции —
 # 0: лучше — ближе к цели CPI_TARGET (gain, level); правдоподобные пределы.
 IND: dict[str, tuple[int, float, float]] = {
@@ -382,8 +399,9 @@ def parse_estat(raw: bytes | None, ind: str) -> Series:
         if not 0 <= n < stride[0] * size[0]:
             continue
         g, t = geos.get((n // stride[gi]) % size[gi]), times.get((n // stride[ti]) % size[ti])
-        if isinstance(g, str) and isinstance(t, str):
-            _put(out, FROM_A2.get(g), ind, month_of(t), v, "estat")
+        area = FROM_A2.get(g) if isinstance(g, str) else None
+        if area in ESTAT_OK and isinstance(t, str):
+            _put(out, area, ind, month_of(t), v, "estat")
     return out
 
 
@@ -394,6 +412,11 @@ def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None
     out: Series = {}
     d = _json(raw)
     rows = d[1] if isinstance(d, list) and len(d) == 2 and isinstance(d[1], list) else []
+    # Строк больше, чем на странице (банк отдаёт не больше 32 000), — часть
+    # стран не пришла: молча это не проходит.
+    pages = d[0].get("pages") if rows and isinstance(d[0], dict) else None  # type: ignore[index]
+    if pages not in (None, 1, "1"):
+        _log(f"Всемирный банк, {ind}: страниц {str(pages)[:8]} — пришла только первая")
     for r in rows:
         if not isinstance(r, dict) or r.get("value") is None:
             continue
@@ -634,8 +657,10 @@ def _ok_series(key: object, vals: object) -> bool:
             or parts[3] not in SRC_ORDER:
         return False
     _, lo, hi = IND[parts[1]]
-    return all(isinstance(m, str) and m.isdigit() and len(m) <= 6 and type(v) in (int, float)
-               and lo <= v <= hi for m, v in vals.items())
+    # «²» — тоже isdigit(), но не число для int(): только цифры ASCII.
+    return (parts[3] != "estat" or parts[0] in ESTAT_OK) and all(
+        isinstance(m, str) and m.isascii() and m.isdigit() and len(m) <= 6 and type(v) in (int, float)
+        and lo <= v <= hi for m, v in vals.items())
 
 
 def _load() -> None:
@@ -752,7 +777,14 @@ def data(wait: float = WAIT) -> Ev:
             _busy.set()
             job = threading.Thread(target=_run, name="macro", daemon=True)
             _st.job = job
-            job.start()
+            try:
+                job.start()
+            except RuntimeError as e:
+                # Поток не запустился (предел потоков) — не залипаем: следующий
+                # запрос попробует снова, а пока — прошлый ответ или «нет данных».
+                _log(f"сборка: поток не запустился ({type(e).__name__})")
+                _st.job = job = None
+                _busy.clear()
     if hit is None and job is not None:
         job.join(wait)
         with _lock:

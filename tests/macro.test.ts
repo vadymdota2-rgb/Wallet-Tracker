@@ -104,7 +104,8 @@ test("списки: показатели, цвета, страны", () => {
   assert.deepEqual([...COLORS], ["g", "y", "r", "n"]);
   assert.deepEqual([...SOURCES], ["oecd", "estat", "wb"]);
   // Все страны ISO 3166-1 и Косово (XK — как у Евростата и Всемирного банка).
-  assert.equal(Object.keys(ISO2).length, 251);
+  assert.equal(Object.keys(ISO2).length, 250);
+  assert.equal(ISO2["XKK"], undefined); // Косово — один код
   assert.deepEqual([ISO2["USA"], ISO2["XKX"], ISO2["COD"], ISO2["GBR"]], ["US", "XK", "CD", "GB"]);
   assert.ok(Object.isFrozen(ISO2));
   assert.ok(Object.values(ISO2).every((v) => /^[A-Z]{2}$/.test(v)));

@@ -32,6 +32,7 @@ import {
 import { Card, Empty, Skeleton } from "../components/ui";
 import type { MacroCountry, MacroReply } from "../lib/types";
 import { Frame } from "./Screen";
+import { MacroSources } from "./MacroSources";
 
 type Lang = Parameters<typeof t>[0];
 
@@ -50,12 +51,31 @@ const IDLE = 4000;
 /** Меньше этого сдвиг пальца — касание, а не перетаскивание, px. */
 const TAP = 6;
 
+/** Названия стран — один Intl.DisplayNames на язык (создавать его на каждое
+ *  название дорого: сортировка списка звала бы его тысячи раз). */
+const NAMERS = new Map<string, Intl.DisplayNames | null>();
 function countryName(lang: Lang, iso3: string): string {
   const iso2 = ISO2[iso3];
+  if (!NAMERS.has(lang)) {
+    try {
+      NAMERS.set(lang, new Intl.DisplayNames([lang], { type: "region" }));
+    } catch {
+      NAMERS.set(lang, null);
+    }
+  }
   try {
-    return (iso2 && new Intl.DisplayNames([lang], { type: "region" }).of(iso2)) || iso3;
+    return (iso2 && NAMERS.get(lang)?.of(iso2)) || iso3;
   } catch {
     return iso3;
+  }
+}
+
+/** Дата сборки ответа — «когда данные получены» (Евростат просит дату). */
+function dayLabel(lang: Lang, at: number): string {
+  try {
+    return new Intl.DateTimeFormat(lang, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(at * 1000);
+  } catch {
+    return new Date(at * 1000).toISOString().slice(0, 10);
   }
 }
 
@@ -206,12 +226,18 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
     if (s) view.current.target = center(s);
   }, [sel, shapes]);
 
+  // Центр каждой страны — один раз на контуры (подписи на крупном масштабе).
+  const centers = useMemo(() => new Map(shapes.map((s) => [s, center(s)] as const)), [shapes]);
+
   useEffect(() => {
     const cv = ref.current;
     if (!cv) return undefined;
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     let raf = 0;
     let last = performance.now();
+    // Что нарисовано в прошлом кадре: не изменилось — кадр не рисуем (глобус
+    // стоит — не тратим батарею на те же 177 контуров 60 раз в секунду).
+    let drawn = "";
     const draw = (now: number) => {
       const ctx = cv.getContext("2d");
       const v = view.current;
@@ -228,9 +254,11 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
       } else if (!still && !gesture.current && !sel && v.k < 1.05 && now - v.touched > IDLE) {
         v.lon = wrap(v.lon + SPEED * dt);
       }
-      if (ctx) {
-        const dpr = window.devicePixelRatio || 1;
-        const w = cv.clientWidth;
+      const dpr = window.devicePixelRatio || 1;
+      const w = cv.clientWidth;
+      const key = `${v.lon},${v.lat},${v.k},${w},${dpr}`;
+      if (ctx && key !== drawn) {
+        drawn = key;
         if (cv.width !== Math.round(w * dpr)) {
           cv.width = Math.round(w * dpr);
           cv.height = Math.round(w * dpr);
@@ -266,7 +294,7 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
           ctx.strokeStyle = s.id && s.id === sel ? "#ffffff" : "rgba(255,255,255,0.28)";
           ctx.stroke();
           if (s.id && v.k >= LABEL_ZOOM) {
-            const [cl, ct] = center(s);
+            const [cl, ct] = centers.get(s) ?? center(s);
             const p = project(cl, ct, v.lon, v.lat);
             if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R]);
           }
@@ -305,7 +333,7 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
       cv.removeEventListener("wheel", onWheel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, reply, sel, names]);
+  }, [shapes, reply, sel, names, centers]);
 
   const setZoom = (k: number) => {
     const v = view.current;
@@ -424,13 +452,13 @@ export function MacroScreen() {
   }, []);
 
   const count = useMemo(() => (reply ? tally(reply) : null), [reply]);
+  const names = useMemo(() => Object.fromEntries(Object.keys(ISO2).map((k) => [k, countryName(lang, k)])), [lang]);
   const groups = useMemo(() => {
     if (!reply) return [];
+    const by = new Intl.Collator(lang);
     return COLORS.map((c) => [c, Object.keys(reply.countries).filter((k) => reply.countries[k]!.c === c)
-      .sort((a, b) => countryName(lang, a).localeCompare(countryName(lang, b), lang))] as const);
-  }, [reply, lang]);
-
-  const names = useMemo(() => Object.fromEntries(Object.keys(ISO2).map((k) => [k, countryName(lang, k)])), [lang]);
+      .sort((a, b) => by.compare(names[a] ?? a, names[b] ?? b))] as const);
+  }, [reply, lang, names]);
   const pick = (code: string) => setSel((s) => (s === code ? "" : code));
   const label = count
     ? `${t(lang, "mg_title")}: ${COLORS.map((c) => `${t(lang, COLOR_KEY[c])} — ${count[c]}`).join(", ")}`
@@ -472,13 +500,15 @@ export function MacroScreen() {
                 {list.map((k) => (
                   <button key={k} type="button" aria-pressed={sel === k} className={sel === k ? "chip on" : "chip"}
                     onClick={() => { haptic("select"); pick(k); }}>
-                    <span aria-hidden="true">{flag(k)}</span> {countryName(lang, k)}
+                    <span aria-hidden="true">{flag(k)}</span> {names[k] ?? k}
                   </button>
                 ))}
               </div>
             </section>
           ) : null))}
           <p className="lq-src">{t(lang, "mg_src")}</p>
+          <p className="lq-src mg-got">{t(lang, "mg_got", { d: dayLabel(lang, reply.at) })}</p>
+          <MacroSources />
         </>
       )}
     </Frame>

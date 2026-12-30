@@ -2382,6 +2382,10 @@ say("макро-глобус: модуль wt_macro (ОЭСР, Евростат,
     "    if x >= GREEN:" in _wmac and "    if x <= RED:" in _wmac and "GREEN = 60" in _wmac and "RED = 40" in _wmac
     and '"growth": ("gdp", "ip", "cli"), "labor": ("une",), "prices": ("cpi",),' in _wmac
     and "CPI_TARGET = 2.0" in _wmac and "def level(" in _wmac and "def move(" in _wmac
+    and "ESTAT_OK = frozenset({" in _wmac and "if area in ESTAT_OK and isinstance(t, str):" in _wmac
+    and '"XKX"' not in _wmac.split("ESTAT_OK = frozenset({")[1].split("})")[0]
+    and "Copyright 2013-2019 Michael Bostock" in read(f"{APP}/src/assets/globe.json")
+    and "<MacroSources />" in _mscr and "creativecommons.org/licenses/by/4.0/" in read(f"{APP}/src/screens/MacroSources.tsx")
     and not re.search(r"BCICP|CCICP|imf\.org", _wmac.split('"""', 2)[2])
     and "def phase(" in _wmac and "export function whyOf(" in read(f"{APP}/src/lib/macro.ts")
     and "export function rankOf(" in read(f"{APP}/src/lib/macro.ts") and "export function levelOf(" in read(f"{APP}/src/lib/macro.ts")

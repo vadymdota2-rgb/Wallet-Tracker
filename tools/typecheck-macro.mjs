@@ -9,7 +9,7 @@
 import { spawnSync } from "node:child_process";
 
 const MODULE = [
-  "src/lib/macro.ts", "src/screens/MacroScreen.tsx",
+  "src/lib/macro.ts", "src/screens/MacroScreen.tsx", "src/screens/MacroSources.tsx",
   "tests/macro.test.ts", "tests/macro.props.test.ts", "tests/e2e/macro.e2e.test.ts",
 ];
 const FLAGS = ["--exactOptionalPropertyTypes", "--noImplicitOverride", "--noPropertyAccessFromIndexSignature", "--noImplicitReturns"];

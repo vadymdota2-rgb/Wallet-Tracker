@@ -25,6 +25,7 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import macro_fake as fake  # noqa: E402
 
+import whale_api as api  # noqa: E402 — маршрут /api/macro через настоящий обработчик
 import wt_macro as cal  # noqa: E402 — модуль лежит в корне репозитория
 
 
@@ -205,6 +206,40 @@ class TextTest(unittest.TestCase):
         self.assertEqual(cal.parse_wb(fake.wb_json([("USA", "2026M07", 1e9)]), "une"), {})
         self.assertEqual(cal.parse_estat(fake.jsonstat([("FR", "2026-11", -1.0)]), "une"), {})
         self.assertEqual(cal.yoy({("USA", "ip", "M", "wb"): {0: 1.0, 12: 1e12}}), {})
+
+
+class HostileJsonTest(unittest.TestCase):
+    def test_hostile_json_is_rejected_fast_without_raising(self):
+        t0 = time.monotonic()
+        for raw in (b"[" * 200_000, b'{"a":' * 100_000, b"1" * 10_000, b"[" + b"1e999," * 1000 + b"1]",
+                    b'{"id": ["geo", "time"], "size": [2, 2], "value": {"0": 1e999}, "dimension": 1}',
+                    b"\xef\xbb\xbf[{}, []]", b'"' + b"\\u0000" * 100_000 + b'"'):
+            self.assertEqual(cal.parse_estat(raw, "cpi"), {}, raw[:30])
+            self.assertEqual(cal.parse_wb(raw, "cpi"), {}, raw[:30])
+            self.assertEqual(cal.parse_oecd(raw, "cpi"), {}, raw[:30])
+        self.assertLess(time.monotonic() - t0, 10)
+
+
+class RouteTest(unittest.TestCase):
+    def test_route_is_free_and_takes_nothing_from_outside(self):
+        reply = {"ok": True, "at": 1_800_000_000, "countries": {}}
+
+        def get(path: str, head: str = "") -> tuple[int, dict]:
+            h = api.Handler.__new__(api.Handler)
+            h.rfile = io.BytesIO(f"GET {path} HTTP/1.1\r\nHost: x\r\nX-Api-Key: k\r\n{head}\r\n".encode())
+            h.wfile = io.BytesIO()
+            h.client_address, h.request, h.close_connection = ("127.0.0.1", 1), None, True
+            h.server = mock.Mock()
+            with mock.patch.object(api, "macro_data", lambda: reply), mock.patch.object(api, "API_KEY", "k"), \
+                    mock.patch.object(api.sys, "stderr", io.StringIO()), mock.patch("sys.stdout", io.StringIO()):
+                h.handle_one_request()
+            top, _, raw = h.wfile.getvalue().partition(b"\r\n\r\n")
+            return int(top.split()[1]), json.loads(raw)
+        # Без подписи Telegram, без Премиума — тот же ответ; параметры не читаются.
+        self.assertEqual(get("/api/macro"), (200, reply))
+        self.assertEqual(get("/api/macro?country=<b>&x=1"), (200, reply))
+        self.assertEqual(get("/macro", "X-Telegram-Init-Data: junk\r\n"), (200, reply))
+        self.assertNotIn("/api/macro", api.PAID_PATHS)
 
 
 class CopyTest(unittest.TestCase):

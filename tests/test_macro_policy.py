@@ -180,6 +180,23 @@ class ClientPolicyTest(unittest.TestCase):
             for pat in CLIENT_BANNED:
                 self.assertIsNone(re.search(pat, code), f"{path}: {pat}")
 
+    def test_source_links_are_only_ours_and_open_outside(self):
+        # Ревизия прав 31.12.2026: подписи и ссылки источников — в одном файле,
+        # только эти адреса; кроме открытия ссылки — никакой сети и хранилищ.
+        code = strip_comments(read("src/screens/MacroSources.tsx"))
+        urls = re.findall(r'"(https?://[^"]*)"', code)
+        self.assertEqual(urls, ["https://data-explorer.oecd.org/", "https://ec.europa.eu/eurostat/web/main/data/database",
+                                "https://datacatalog.worldbank.org/search/dataset/0037798",
+                                "https://creativecommons.org/licenses/by/4.0/", "https://www.naturalearthdata.com/"])
+        for pat in CLIENT_BANNED:
+            if pat not in (r"openExternal", r"https?://"):
+                self.assertIsNone(re.search(pat, code), pat)
+        self.assertEqual(re.findall(r"openExternal\(([^)]*)\)", code), ["url"])
+        screen = read("src/screens/MacroScreen.tsx")
+        self.assertIn("<MacroSources />", screen)
+        self.assertIn('t(lang, "mg_got", { d: dayLabel(lang, reply.at) })', screen)
+        self.assertIn('t(lang, "legal_globe")', read("src/screens/LegalScreen.tsx"))
+
     def test_only_own_dynamic_import_and_no_map_library(self):
         code = strip_comments(read("src/screens/MacroScreen.tsx"))
         self.assertEqual(re.findall(r"\bimport\s*\(([^)]*)\)", code), ['"../assets/globe.json"'])
@@ -202,6 +219,10 @@ class ClientPolicyTest(unittest.TestCase):
         self.assertIn("Natural Earth", tool)
         self.assertIn("world-atlas 2.0.2", tool)
         self.assertIn("i18n-iso-countries 7.14.0", tool)
+        # Пометка ISC world-atlas — в самих контурах, что едут в приложение.
+        self.assertIn("Copyright 2013-2019 Michael Bostock", globe["l"])
+        self.assertIn("appear in all copies", globe["l"])
+        self.assertIn("Natural Earth (public domain)", globe["l"])
         lic = read("LICENSE")
         self.assertIn("Natural Earth", lic)
         self.assertIn("OECD", lic)
@@ -211,7 +232,8 @@ class ClientPolicyTest(unittest.TestCase):
         macro = read("src/lib/macro.ts")
         block = macro.split("// ISO — сгенерировано tools/build-globe.py")[1].split("// конец ISO")[0]
         self.assertEqual(" ".join(re.findall(r'"([^"]*)"', block)).split(), mac.ISO_PAIRS.split())
-        self.assertEqual(len(mac.COUNTRIES), 251)
+        self.assertEqual(len(mac.COUNTRIES), 250)
+        self.assertNotIn("XKK", mac.COUNTRIES)  # Косово — один код, XKX
         self.assertEqual((mac.A2["USA"], mac.A2["XKX"], mac.FROM_A2["EL"], mac.FROM_A2["UK"]), ("US", "XK", "GRC", "GBR"))
 
     def test_device_copy_is_checked(self):

@@ -11,16 +11,11 @@ Explorer: REF_AREA, FREQ, MEASURE, TIME_PERIOD, OBS_VALUE; JSON-stat 2.0
 «пила» вокруг base (±AMP), затем последние TAIL точек — шаг step за точку
 (хорошо или плохо) или ровно base («как обычно»).
 """
-import calendar
 import csv
 import io
 import json
 
 NOW = 1799582400  # 2027-01-10 12:00 UTC
-
-
-def ts(y, mo, d, h=0):
-    return calendar.timegm((y, mo, d, h, 0, 0))
 
 
 def months(y0, m0, y1, m1):
@@ -87,9 +82,9 @@ PROFILE = {
     "CAN": [("o", "cpi", "M", F), ("o", "une", "M", F), ("o", "gdp", "Q", F), ("o", "cli", "M", F)],
     # Только Евростат.
     "BGR": [("e", "cpi", "M", G), ("e", "une", "M", G), ("e", "gdp", "Q", G)],
-    # Евростат пишет Грецию EL, Косово — XK.
+    # Евростат пишет Грецию EL; Сербия — официальный кандидат в ЕС.
     "GRC": [("e", "cpi", "M", B), ("e", "une", "M", B)],
-    "XKX": [("e", "cpi", "M", F), ("e", "gdp", "Q", F)],
+    "SRB": [("e", "cpi", "M", F), ("e", "gdp", "Q", F)],
     # Только Всемирный банк, всё плохо.
     "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B)],
     # Безработица — всего 12 месяцев: нормы страны нет, только движение.
@@ -105,7 +100,7 @@ for _c in FILL_E:
     PROFILE[_c] = [("e", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp")]
 for _c in FILL_W:
     PROFILE[_c] = [("w", i, "M", F) for i in ("cpi", "une", "ip")]
-A2 = {"GRC": "EL", "XKX": "XK", "FRA": "FR", "BGR": "BG", "BEL": "BE", "AUT": "AT", "PRT": "PT", "IRL": "IE",
+A2 = {"GRC": "EL", "SRB": "RS", "XKX": "XK", "USA": "US", "JPN": "JP", "GBR": "UK", "FRA": "FR", "BGR": "BG", "BEL": "BE", "AUT": "AT", "PRT": "PT", "IRL": "IE",
       "FIN": "FI", "SWE": "SE", "DNK": "DK", "CZE": "CZ", "HUN": "HU", "ROU": "RO"}
 
 
@@ -195,6 +190,10 @@ def build_pages():
             ("USA", "M", "LI", "2026-13", "100"), ("USA", "M", "LI", "2026-11", "NaN"),
             ("USA", "M", "LI", "2026-11", ""), ("USA", "M", "LI", "2026-11", "1e9"), ("USA", "M", "XX", "2026-11", "100")]
     e_junk = [("EA20", "2026-11", 2.0), ("XX", "2026-11", 2.0), ("BG", "2026M11", 2.0)]
+    # Страны вне ЕС, ЕАСТ и кандидатов (Косово — «потенциальный»): по условиям
+    # Евростата их данные — только некоммерческие, разбор обязан их отбросить.
+    for a2 in ("XK", "US", "JP", "UK"):
+        e_junk += [(a2, p, v) for p, v in zip(MONTHS, values("cpi", "G", len(MONTHS)), strict=True)]
     w_junk = [("AME", "2026M07", 2.0), ("", "2026M07", 2.0), ("USA", "2026M07", None), ("USA", "2026Q3", 2.0)]
     return {
         "DF_CLI": csv_bytes(o["cli"] + junk, measure=True),

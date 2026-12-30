@@ -41,8 +41,10 @@ Swiss National Bank (each credited as the source), and of the Reserve Bank of
 Australia (CC BY 4.0, source: Reserve Bank of Australia). None of these
 institutions endorses Wallet Tracker. The macro globe uses data from the
 OECD (OECD Data Explorer, CC BY 4.0, source: OECD), Eurostat (source:
-Eurostat; reused under the Eurostat copyright notice, figures processed by
-Wallet Tracker) and the World Bank (Global Economic Monitor, CC BY 4.0,
+Eurostat, datasets prc_hicp_minr, une_rt_m and namq_10_gdp; reused under the
+Eurostat copyright notice, figures processed by Wallet Tracker; only data on
+EU, EFTA and EU candidate countries, since Eurostat data on other countries
+may be reused for non-commercial purposes only) and the World Bank (Global Economic Monitor, CC BY 4.0,
 source: World Bank). The country index and scores are Wallet Tracker's own
 calculation; the OECD, Eurostat and the World Bank are not responsible for it
 and do not endorse Wallet Tracker.
@@ -71,8 +73,10 @@ BEA, Census Bureau и Минтруда США (общественное дост
 источника), Резервного банка Австралии (CC BY 4.0, источник: Reserve Bank of
 Australia). Эти ведомства Wallet Tracker не одобряли. Макро-глобус — по
 данным ОЭСР (OECD Data Explorer, CC BY 4.0, источник: OECD), Евростата
-(источник: Eurostat, по его правилам повторного использования, цифры
-пересчитаны Wallet Tracker) и Всемирного банка (Global Economic Monitor,
+(источник: Eurostat, наборы prc_hicp_minr, une_rt_m, namq_10_gdp, по его
+правилам повторного использования, цифры пересчитаны Wallet Tracker; только
+страны ЕС, ЕАСТ и кандидаты в ЕС — данные Евростата по остальным странам
+разрешены лишь для некоммерческого использования) и Всемирного банка (Global Economic Monitor,
 CC BY 4.0, источник: World Bank); таблица кодов стран ISO — из
 i18n-iso-countries 7.14.0 (© 2016 widdix GmbH, MIT). Индекс и оценки стран —
 расчёт Wallet Tracker: ОЭСР, Евростат и Всемирный банк за него не отвечают и

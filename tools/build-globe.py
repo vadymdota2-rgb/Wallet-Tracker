@@ -11,7 +11,7 @@ i18n-iso-countries@7.14.0. Косово кода ISO не имеет — у Ев
 
 Пишет:
   - src/assets/globe.json — свой компактный вид, без библиотек в приложении:
-    {"v": 1, "c": [{"id": "USA" | "", "r": [[x0, y0, x1, y1, …], …]}]},
+    {"v": 1, "l": пометка ISC, "c": [{"id": "USA" | "", "r": [[x0, y0, x1, y1, …], …]}]},
     координаты — долгота и широта в десятых долях градуса (целые числа);
   - таблицу alpha-3 → alpha-2 в src/lib/macro.ts и в wt_macro.py (между
     метками «ISO — сгенерировано tools/build-globe.py»): по ней сервер
@@ -30,6 +30,15 @@ TS = os.path.join(ROOT, "src", "lib", "macro.ts")
 PY = os.path.join(ROOT, "wt_macro.py")
 BEGIN = "ISO — сгенерировано tools/build-globe.py"
 END = "конец ISO"
+NOTICE = ("Country outlines: Natural Earth (public domain), via world-atlas 2.0.2. "
+          "Copyright 2013-2019 Michael Bostock. Permission to use, copy, modify, and/or distribute this "
+          "software for any purpose with or without fee is hereby granted, provided that the above copyright "
+          "notice and this permission notice appear in all copies. THE SOFTWARE IS PROVIDED \"AS IS\" AND "
+          "THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES "
+          "OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, "
+          "INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR "
+          "PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR "
+          "IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.")
 # Нет числового кода ISO: страна по имени в world-atlas → (alpha-3, alpha-2).
 BY_NAME = {"Kosovo": ("XKX", "XK")}
 
@@ -77,11 +86,16 @@ def build(topo: dict, n3: dict[str, str]) -> dict:
         if rings:
             out.append({"id": n3.get(str(g.get("id", "")), named), "r": rings})
     out.sort(key=lambda c: (c["id"] == "", c["id"]))
-    return {"v": 1, "c": out}
+    # Пометка ISC world-atlas едет вместе с контурами — в самом приложении,
+    # а не только в LICENSE репозитория (лицензия: «in all copies»).
+    return {"v": 1, "l": NOTICE, "c": out}
 
 
 def iso_table(codes: list[list[str]]) -> dict[str, str]:
-    table = {a3: a2 for a2, a3, *_ in codes}
+    # Косово у i18n-iso-countries — XK/XKK, у Евростата и Всемирного банка —
+    # XK/XKX: одна страна — один код (BY_NAME), второго в таблице нет.
+    named = {a2 for _, a2 in BY_NAME.values()}
+    table = {a3: a2 for a2, a3, *_ in codes if a2 not in named}
     table.update(dict(BY_NAME.values()))
     return dict(sorted(table.items()))
 

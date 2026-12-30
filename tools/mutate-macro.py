@@ -119,6 +119,13 @@ PY = [
      "Всемирный банк: код — в country.id"),
     ("100 * (v / ser[m - 12] - 1)", "100 * (v / ser[m - 12])", "рост г/г — в процентах"),
     ('        got = {m: v for m, v in got.items() if IND["ip"][1] <= v <= IND["ip"][2]}\n', "", "рост г/г — правдоподобный"),
+    # Ревизия прав и кода 31.12.2026.
+    ("if area in ESTAT_OK and isinstance(t, str):", "if area and isinstance(t, str):", "Евростат — только ЕС, ЕАСТ и кандидаты"),
+    ('return (parts[3] != "estat" or parts[0] in ESTAT_OK) and all(', "return all(", "копия: Евростат — только разрешённые страны"),
+    ("isinstance(m, str) and m.isascii() and m.isdigit()", "isinstance(m, str) and m.isdigit()", "копия: месяц — цифры ASCII"),
+    ("                _st.job = job = None\n                _busy.clear()\n", "                _st.job = job = None\n",
+     "поток не запустился — не залипаем"),
+    ('    if pages not in (None, 1, "1"):', "    if False:", "вторая страница банка — в журнал"),
     ("return y * 12 + int(m.group(3)) * 3 - 1, \"Q\"", "return y * 12 + int(m.group(3)) * 3, \"Q\"", "квартал — последний месяц"),
     ('return f"{y}-Q{m // 3 + 1}" if freq == "Q"', 'return f"{y}-Q{m // 3}" if freq == "Q"', "квартал обратно"),
     ("m = PERIOD.fullmatch(period)", "m = PERIOD.match(period)", "период — целиком"),
@@ -131,7 +138,7 @@ PY = [
      "молчит источник — прошлые ряды"),
     # Копия на диске.
     ("if all(_ok_series(k, v) for k, v in part.items()):", "if True:", "копия: каждый ряд проверен"),
-    ("               and lo <= v <= hi for m, v in vals.items())", "               for m, v in vals.items())", "копия: числа"),
+    ("        and lo <= v <= hi for m, v in vals.items())", "        for m, v in vals.items())", "копия: числа"),
     ("parts[2] not in (\"M\", \"Q\")", "False", "копия: частота"),
     ("or parts[3] not in SRC_ORDER:", "or False:", "копия: источник"),
     ("_st.src[name] = (float(\"-inf\"), ser)", "_st.src[name] = (time.monotonic() + SRC_TTL, ser)", "копия: источник спросить сразу"),
@@ -167,7 +174,8 @@ def run(path, cmd, muts):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(src.replace(a, b))
             try:
-                killed = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False).returncode != 0
+                killed = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=180, check=False,
+                                        env={**os.environ, "WT_MUTATION": "1"}).returncode != 0
             except subprocess.TimeoutExpired:
                 killed = True
             tag = "убита   " if killed else ("экв.    " if name in EQUIV else "ВЫЖИЛА  ")
