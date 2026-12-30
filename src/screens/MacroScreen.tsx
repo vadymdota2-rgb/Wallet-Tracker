@@ -82,6 +82,8 @@ function num(lang: Lang, v: number, pct: boolean): string {
   return pct ? `${s}\u00a0%` : s;
 }
 
+/** Пункты «Как читать глобус» — по порядку. */
+const HOW: readonly DictKey[] = ["mg_how_1", "mg_how_2", "mg_how_3", "mg_how_4", "mg_how_5", "mg_how_6", "mg_how_7"];
 const PHASE_KEY: Record<MacroPhase, DictKey> = { up: "mg_ph_up", slow: "mg_ph_slow", down: "mg_ph_down", rec: "mg_ph_rec" };
 const SHORT_KEY: Record<IndKey, DictKey> = {
   cpi: "mg_s_cpi", une: "mg_s_une", gdp: "mg_s_gdp", cli: "mg_s_cli", bci: "mg_s_bci", cci: "mg_s_cci",
@@ -416,6 +418,15 @@ export function MacroScreen() {
               <span key={c}><i className={`mg-dot ${c}`} />{t(lang, COLOR_KEY[c])} · {count?.[c] ?? 0}</span>
             ))}
           </div>
+          {/* Как читать глобус — сразу под легендой, а не в конце страницы:
+              цвет, блоки, фаза, пример «зелёная, но замедление», место среди
+              стран, чего глобус не говорит, свежесть данных. */}
+          <details className="lq-how mg-how">
+            <summary>{t(lang, "mg_how_t")}</summary>
+            <ul>
+              {HOW.map((k) => <li key={k}>{t(lang, k)}</li>)}
+            </ul>
+          </details>
           <p className="cal-tz">👆 {t(lang, "mg_tap")}</p>
           <p className="cal-tz">🔍 {t(lang, "mg_zoom_hint")}</p>
           {sel ? <CountryCard lang={lang} code={sel} c={reply.countries[sel]} reply={reply} /> : null}
@@ -432,7 +443,6 @@ export function MacroScreen() {
               </div>
             </section>
           ) : null))}
-          <p className="lq-src">{t(lang, "mg_how")}</p>
           <p className="lq-src">{t(lang, "mg_src")}</p>
         </>
       )}

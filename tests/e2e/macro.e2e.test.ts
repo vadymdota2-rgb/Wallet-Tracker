@@ -141,6 +141,15 @@ describe("Макро-глобус", () => {
     assert.deepEqual(legend, ["g", "y", "r", "n"].map((c) => `${tr(`mg_${c}`)} · ${COUNT(c)}`));
     assert.equal(await page.locator(".mg-chips .chip").count(), Object.keys(REAL.countries).length);
     assert.equal(sp(await page.locator(".lq-src").last().innerText()), sp(tr("mg_src")));
+    // «Как читать глобус» — сразу под легендой, семь пунктов по порядку.
+    const how = page.locator("details.mg-how");
+    assert.equal(sp(await how.locator("summary").innerText()), tr("mg_how_t"));
+    assert.ok(await page.evaluate(() => {
+      const legend = document.querySelector(".mg-legend");
+      return legend?.nextElementSibling?.matches("details.mg-how") ?? false;
+    }));
+    await how.locator("summary").click();
+    assert.deepEqual((await how.locator("li").allInnerTexts()).map(sp), [1, 2, 3, 4, 5, 6, 7].map((n) => sp(tr(`mg_how_${n}`))));
     assert.equal(await page.locator(".sheet").getByText(tr("lk_title")).count(), 0);
     // В меню у глобуса нет замка, у платных разделов — есть.
     await page.locator(".burger").evaluate((el: HTMLElement) => el.click());
@@ -262,6 +271,8 @@ describe("Макро-глобус", () => {
       assert.equal(sp(await page.locator(".lq-src").last().innerText()), sp(tr("mg_src", lang)), lang);
       await page.locator(".mg-chips .chip").first().click();
       await page.locator(".mg-card").waitFor();
+      await page.locator("details.mg-how summary").click();
+      assert.equal(await page.locator("details.mg-how li").count(), 7, lang);
       assert.deepEqual(await overflow(page), [], lang);
       if (lang === "ar") assert.equal(await page.evaluate(() => document.documentElement.dir), "rtl");
       assert.deepEqual(errors, [], lang);
