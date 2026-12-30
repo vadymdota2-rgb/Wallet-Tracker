@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bcAlive, bcFree, bcNet, bcNumber, bcPrice, bcPrices, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
+import { bcAlive, bcFree, bcHis, bcNet, bcNumber, bcPrice, bcPrices, bcRoom, bcUsd, bcWallet, checkBscCopy, validBscCopy, type BscCopyReply } from "../src/lib/bsccopy.ts";
 
 type Any = Record<string, unknown>;
 const raw = readFileSync(new URL("./fixtures/bsccopy_tab.json", import.meta.url), "utf8");
@@ -20,7 +20,7 @@ test("порча любого поля — ответа нет, а не мусо
     for (const k of Object.keys(o)) {
       const was = o[k];
       for (const bad of [undefined, "<b>", Number.NaN, Number.POSITIVE_INFINITY, { a: 1 }]) {
-        if (bad === undefined && (k === "buy_px" || k === "sell_px")) continue;      // прежняя служба цен не присылает
+        if (bad === undefined && (k === "buy_px" || k === "sell_px" || k === "his_px")) continue;      // прежняя служба цен не присылает
         if (typeof was === "string" && typeof bad === "string" && (k === "sym" || k === "why")) continue;
         o[k] = bad;
         assert.equal(checkBscCopy(root), null, `${k} = ${String(bad)}`);
@@ -88,6 +88,18 @@ test("цены покупки и продажи (просьба владельц
   assert.equal(bcPrices({ ...d, buy_px: 0, sell_px: 2 }), "");
   const { buy_px: _a, sell_px: _b, ...old } = d;
   assert.equal(bcPrices(old), "");
+  assert.ok(checkBscCopy({ ...good(), closed: [old] })?.ok);
+});
+
+test("цена покупки трейдера и разница с нашей (просьба владельца 30.12.2026)", () => {
+  const d = good().closed[0]!;
+  assert.equal(bcHis({ ...d, buy_px: 1.056e-4, his_px: 1e-4 }), "трейдер купил по 0.0001000 $ · мы на 5.6 % дороже");
+  assert.equal(bcHis({ ...d, buy_px: 0.9, his_px: 1 }), "трейдер купил по 1.000 $ · мы на 10 % дешевле");
+  assert.equal(bcHis({ ...d, buy_px: 1.0004, his_px: 1 }), "трейдер купил по 1.000 $ · мы по той же цене");
+  assert.equal(bcHis({ ...d, buy_px: 0, his_px: 1 }), "");
+  assert.equal(bcHis({ ...d, buy_px: 1, his_px: 0 }), "");
+  const { his_px: _h, ...old } = d;
+  assert.equal(bcHis(old), "");
   assert.ok(checkBscCopy({ ...good(), closed: [old] })?.ok);
 });
 

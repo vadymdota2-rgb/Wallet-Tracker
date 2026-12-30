@@ -7,10 +7,10 @@
  * Покупает и продаёт служба whale-bsccopy (WhaleScanner); ключа кошелька
  * здесь нет — он вводится только на сервере.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Frame } from "./Screen";
 import { Action, Card, Row, SectionTitle, Segmented, Skeleton } from "../components/ui";
-import { bcAlive, bcFree, bcNet, bcNumber, bcPrices, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
+import { bcAlive, bcFree, bcHis, bcNet, bcNumber, bcPrices, bcRoom, bcUsd, bcWallet, type BcDeal, type BcLeader, type BcSetName,
   type BscCopyFail, type BscCopyReply } from "../lib/bsccopy";
 import { bscCopyDo, fetchBscCopy } from "../lib/api";
 import { shortAddr } from "../lib/format";
@@ -71,11 +71,8 @@ type Do = (op: "start" | "stop" | "add" | "remove" | "set", body: Record<string,
 /** Имя монеты: буквы из её контракта (их пишет кто угодно), рядом всегда адрес. */
 const coin = (d: BcDeal): string => (d.sym ? `${d.sym} · ${shortAddr(d.token)}` : shortAddr(d.token));
 
-/** Цены покупки и продажи — своей строкой. */
-const Prices = ({ d }: { d: BcDeal }) => {
-  const s = bcPrices(d);
-  return s ? <>{s}<br /></> : null;
-};
+/** Цены: наши покупка и продажа, под ними — вход трейдера; каждая своей строкой. */
+const Prices = ({ d }: { d: BcDeal }) => <>{[bcPrices(d), bcHis(d)].map((s, i) => s ? <Fragment key={i}>{s}<br /></Fragment> : null)}</>;
 
 function OpenDeal({ d }: { d: BcDeal }) {
   const v = bcNet(d);

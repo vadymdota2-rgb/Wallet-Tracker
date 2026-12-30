@@ -13,6 +13,8 @@ export interface BcDeal {
   /** Просьба владельца 29.12.2026: доллары за монету — покупка и продажа (у открытой — сколько
    *  дадут сейчас); 0 — неизвестно, нет поля — служба на сервере ещё не обновлена. */
   buy_px?: number; sell_px?: number;
+  /** Просьба владельца 30.12.2026: доллары за монету, по которым вошёл трейдер (его первая покупка). */
+  his_px?: number;
   moved: boolean; why: string;
 }
 export interface BcTotal {
@@ -44,7 +46,7 @@ const TOTAL = ["cost", "got", "mark", "live", "closed", "wins", "closed_net", "s
 const STATES = ["BUYING", "OPEN", "SELLING", "CLOSED", "SKIPPED"];
 const deal = (v: unknown): boolean => isObj(v) && nums(v, ["id", "sig", "bought", "closed", "cost", "got", "mark"])
   && addr(v["leader"]) && addr(v["token"]) && typeof v["sym"] === "string" && typeof v["why"] === "string"
-  && later(v["buy_px"]) && later(v["sell_px"]) && typeof v["moved"] === "boolean" && STATES.includes(v["state"] as string);
+  && later(v["buy_px"]) && later(v["sell_px"]) && later(v["his_px"]) && typeof v["moved"] === "boolean" && STATES.includes(v["state"] as string);
 const leader = (v: unknown): boolean => isObj(v) && addr(v["addr"]) && typeof v["active"] === "boolean" && nums(v, ["added", ...TOTAL]);
 /** Настройка — внутри своих пределов (предел «выше его цены» бывает 0 — не проверять). */
 const limit = (v: unknown): boolean => isObj(v) && num(v["v"]) && num(v["lo"]) && num(v["hi"])
@@ -105,6 +107,15 @@ export function bcPrices(d: BcDeal): string {
   const p = Math.round((b / a - 1) * 100);
   return `куплено по ${bcPrice(a)}`
     + (b > 0 ? ` → ${d.state === "CLOSED" ? "продано" : "сейчас"} по ${bcPrice(b)} (${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)} %)` : "");
+}
+
+/** Просьба владельца 30.12.2026: «видно было цену покупки трейдера и процент разницы с нашим входом».
+ *  «трейдер купил по … · мы на 5.6 % дороже»; одна из цен неизвестна — пусто. */
+export function bcHis(d: BcDeal): string {
+  const { buy_px: a = 0, his_px: h = 0 } = d;
+  if (!(a > 0 && h > 0)) return "";
+  const p = Math.round((a / h - 1) * 1000) / 10;
+  return `трейдер купил по ${bcPrice(h)} · мы ${p === 0 ? "по той же цене" : `на ${Math.abs(p)} % ${p > 0 ? "дороже" : "дешевле"}`}`;
 }
 
 /** Адрес BSC из поля ввода: пробелы по краям не мешают; не адрес — "". */
