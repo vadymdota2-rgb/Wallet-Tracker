@@ -16,7 +16,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
-import { project } from "../../src/lib/macro.ts";
+import { center, project, validShapes } from "../../src/lib/macro.ts";
 
 const HTML = fileURLToPath(new URL("../../html/", import.meta.url));
 const TYPES: Record<string, string> = {
@@ -31,6 +31,7 @@ const REAL = JSON.parse(await readFile(new URL("../fixtures/macro.json", import.
 const HOW_N = 9;
 const HOW_KEYS = Array.from({ length: HOW_N }, (_, k) => `mg_how_${k + 1}`);
 const T = REAL.now;
+const GLOBE = validShapes(JSON.parse(await readFile(new URL("../../src/assets/globe.json", import.meta.url), "utf8")));
 const I18N = JSON.parse(await readFile(new URL("../../tools/i18n.json", import.meta.url), "utf8")) as Record<string, Record<string, string>>;
 const LANGS = ["ar", "de", "en", "es", "fr", "hi", "id", "ja", "ko", "pl", "pt", "ru", "tr", "uk", "vi", "zh"];
 const sp = (s: string | null) => (s ?? "").replace(/[⁦-⁩]/g, "").replace(/[\s  ]+/g, " ").trim();
@@ -250,6 +251,15 @@ describe("Макро-глобус", () => {
     await page.mouse.click(box.x + box.width / 2 + p.x * R, box.y + box.height / 2 - p.y * R);
     await page.locator(".mg-card").waitFor();
     assert.ok(sp(await page.locator(".mg-head").innerText()).includes(NAME("DE")));
+    // ДР Конго — данных нет ни в одном источнике: карточка так и говорит, индекса и показателей нет.
+    // Глобус уже повернулся к выбранной Германии: центр вида — её центр.
+    const [dl, dt] = center(GLOBE.find((x) => x.id === "DEU")!);
+    const cd = project(23.6, -2.9, dl, dt);
+    await page.mouse.click(box.x + box.width / 2 + cd.x * R, box.y + box.height / 2 - cd.y * R);
+    await page.waitForTimeout(400); // второе касание — не «двойное»
+    await page.locator(".mg-head", { hasText: NAME("CD") }).waitFor();
+    assert.equal(sp(await page.locator(".mg-none").innerText()), sp(tr("mg_none")));
+    assert.equal(await page.locator(".mg-card .mg-ind, .mg-card .mg-index").count(), 0);
     // Кнопки: «+» — появляется «весь глобус», он возвращает масштаб.
     const zoom = page.locator(".mg-zoom button");
     assert.equal(await zoom.count(), 2);
@@ -308,10 +318,17 @@ describe("Макро-глобус", () => {
       await ready(page);
       assert.equal(sp(await page.locator(".lq-lead").first().innerText()), sp(tr("mg_sub", lang)), lang);
       assert.equal(sp(await page.locator(".lq-src:not(.mg-got):not(.mg-links)").innerText()), sp(tr("mg_src", lang)), lang);
-      await page.locator(".mg-chips .chip").first().click();
+      // США: у ВВП — квартал, подписанный на этом языке (не «Q3» на всех).
+      await page.locator(".mg-chips .chip", { hasText: NAME("US", lang) }).click();
       await page.locator(".mg-card").waitFor();
+      const gdp = sp(await page.locator(".mg-ind").nth(2).innerText());
+      const q = sp(tr("mg_q", lang).replace("{q}", "3").replace("{y}", "2026"));
+      assert.ok(gdp.includes(q), `${lang}: ${gdp}`);
+      if (lang !== "en" && lang !== "de") assert.ok(!/\bQ3\b/.test(gdp), `${lang}: ${gdp}`);
       await page.locator("details.mg-how summary").click();
       assert.equal(await page.locator("details.mg-how li").count(), HOW_N, lang);
+      // Ни одного ключа вместо текста.
+      assert.deepEqual((await page.locator(".sheet").innerText()).match(/\b(mg|legal)_[a-z0-9_]+/g), null, lang);
       assert.deepEqual(await overflow(page), [], lang);
       if (lang === "ar") assert.equal(await page.evaluate(() => document.documentElement.dir), "rtl");
       assert.deepEqual(errors, [], lang);

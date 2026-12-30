@@ -88,10 +88,11 @@ function dayLabel(lang: Lang, at: number): string {
 const flag = (iso3: string): string =>
   [...(ISO2[iso3] ?? "")].map((c) => String.fromCodePoint(0x1f1a5 + c.charCodeAt(0))).join("");
 
-/** «2026-11» → «нояб. 2026», «2026-Q3» → «Q3 2026». */
+/** «2026-11» → «нояб. 2026», «2026-Q3» → «3-й кв. 2026». */
 function periodLabel(lang: Lang, at: string): string {
   const [y, m] = at.split("-");
-  if (m?.startsWith("Q")) return `${m} ${y}`;
+  // Квартал — на языке человека («3-й кв. 2026», «T3 2026», «2026年第3季度»), не «Q3» на всех.
+  if (m?.startsWith("Q")) return t(lang, "mg_q", { q: m.slice(1), y: y ?? "" });
   try {
     return new Intl.DateTimeFormat(lang, { month: "short", year: "numeric", timeZone: "UTC" })
       .format(Date.UTC(Number(y), Number(m) - 1, 1));
