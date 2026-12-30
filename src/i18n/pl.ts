@@ -1160,6 +1160,7 @@ export const pl: Dict = {
   mg_none: "Ani OECD, ani Eurostat, ani Bank Światowy nie mają świeżych danych dla tego kraju.",
   mg_norm: "norma {x}",
   mg_of: "na 100",
+  mg_old: "Serwer teraz nie odpowiedział — pokazujemy zapisaną kopię z {d}.",
   mg_ph_down: "dekoniunktura — poniżej normy i spada",
   mg_ph_rec: "ożywienie — poniżej normy, ale rośnie",
   mg_ph_slow: "spowolnienie — powyżej normy, ale spada",

@@ -7,6 +7,7 @@
 же «открывалку», что в бою (адрес пропускается подменой _allowed).
 """
 import contextlib
+import gzip
 import io
 import json
 import os
@@ -221,25 +222,74 @@ class HostileJsonTest(unittest.TestCase):
 
 
 class RouteTest(unittest.TestCase):
+    """/api/macro через настоящий обработчик whale_api — как у ETF, страха и
+    жадности и доминации (_json_public): бесплатно, без параметров, готовые
+    байты, сжатие один раз, ETag и «304», удачный ответ — без строки в журнал."""
+
+    def setUp(self):
+        api._PUBLIC.pop("macro", None)
+        self.addCleanup(api._PUBLIC.pop, "macro", None)
+
+    def get(self, reply: dict, path: str = "/api/macro", head: str = "") -> tuple[int, dict, bytes, str]:
+        h = api.Handler.__new__(api.Handler)
+        h.rfile = io.BytesIO(f"GET {path} HTTP/1.1\r\nHost: x\r\nX-Api-Key: k\r\n{head}\r\n".encode())
+        h.wfile = io.BytesIO()
+        h.client_address, h.request, h.close_connection = ("127.0.0.1", 1), None, True
+        h.server = mock.Mock()
+        with mock.patch.object(api, "macro_data", lambda: reply), mock.patch.object(api, "API_KEY", "k"), \
+                mock.patch.object(api.sys, "stderr", io.StringIO()) as err, mock.patch("sys.stdout", io.StringIO()):
+            h.handle_one_request()
+        top, _, raw = h.wfile.getvalue().partition(b"\r\n\r\n")
+        lines = top.decode().split("\r\n")
+        hdr = dict(x.split(": ", 1) for x in lines[1:])
+        return int(lines[0].split()[1]), hdr, raw, err.getvalue()
+
     def test_route_is_free_and_takes_nothing_from_outside(self):
         reply = {"ok": True, "at": 1_800_000_000, "countries": {}}
-
-        def get(path: str, head: str = "") -> tuple[int, dict]:
-            h = api.Handler.__new__(api.Handler)
-            h.rfile = io.BytesIO(f"GET {path} HTTP/1.1\r\nHost: x\r\nX-Api-Key: k\r\n{head}\r\n".encode())
-            h.wfile = io.BytesIO()
-            h.client_address, h.request, h.close_connection = ("127.0.0.1", 1), None, True
-            h.server = mock.Mock()
-            with mock.patch.object(api, "macro_data", lambda: reply), mock.patch.object(api, "API_KEY", "k"), \
-                    mock.patch.object(api.sys, "stderr", io.StringIO()), mock.patch("sys.stdout", io.StringIO()):
-                h.handle_one_request()
-            top, _, raw = h.wfile.getvalue().partition(b"\r\n\r\n")
-            return int(top.split()[1]), json.loads(raw)
-        # Без подписи Telegram, без Премиума — тот же ответ; параметры не читаются.
-        self.assertEqual(get("/api/macro"), (200, reply))
-        self.assertEqual(get("/api/macro?country=<b>&x=1"), (200, reply))
-        self.assertEqual(get("/macro", "X-Telegram-Init-Data: junk\r\n"), (200, reply))
+        for path, head in (("/api/macro", ""), ("/api/macro?country=<b>&x=1", ""), ("/macro", "X-Telegram-Init-Data: junk\r\n")):
+            code, _, raw, _ = self.get(reply, path, head)
+            self.assertEqual((code, json.loads(raw)), (200, reply), path)
         self.assertNotIn("/api/macro", api.PAID_PATHS)
+
+    def test_ready_bytes_etag_304_gzip_and_quiet_log(self):
+        with mock.patch.object(cal, "_now", lambda: fake.NOW), mock.patch.object(cal, "_fetch", fake.Net().fetch), \
+                mock.patch("sys.stderr", io.StringIO()):
+            cal._st = cal._State()
+            reply = cal.build()
+        self.addCleanup(setattr, cal, "_st", cal._State())
+        code, hdr, raw, log = self.get(reply)
+        self.assertEqual((code, json.loads(raw)), (200, reply))
+        self.assertEqual(hdr["Cache-Control"], "private, no-cache")
+        self.assertEqual(hdr["Vary"], "Accept-Encoding")
+        self.assertNotIn("/api/macro", log)                      # удачный ответ пишет nginx, не API
+        tag = hdr["ETag"]
+        code, hdr2, raw2, _ = self.get(reply, head=f"If-None-Match: {tag}\r\n")
+        self.assertEqual((code, raw2, hdr2["ETag"]), (304, b"", tag))    # та же копия — без тела
+        code, hdr3, gz, _ = self.get(reply, head="Accept-Encoding: gzip\r\n")
+        self.assertEqual((code, hdr3["Content-Encoding"]), (200, "gzip"))
+        self.assertEqual(json.loads(gzip.decompress(gz)), reply)
+        self.assertLess(len(gz), len(raw) // 4)                     # сжатый — вчетверо меньше
+        # «Нет данных» — тот же путь; причину сбоя пишет сам модуль («macro: …»).
+        code, _, raw, _ = self.get({"ok": False, "error": "no_data"})
+        self.assertEqual((code, json.loads(raw)), (200, {"ok": False, "error": "no_data"}))
+
+    def test_hundred_thousand_requests_encode_once(self):
+        # Нагрузка: тот же объект ответа из кэша модуля — JSON и сжатие один
+        # раз на сборку, а не на каждого человека.
+        reply = {"ok": True, "at": 1_800_000_000, "countries": {"USA": {"c": "n", "i": {}}}}
+        with mock.patch.object(api.json, "dumps", wraps=json.dumps) as dumps, \
+                mock.patch.object(api.gzip, "compress", wraps=gzip.compress) as comp:
+            t0 = time.monotonic()
+            for n in range(100_000):
+                h = api.Handler.__new__(api.Handler)
+                h.headers = {"Accept-Encoding": "gzip"} if n % 2 else {}
+                h.wfile = io.BytesIO()
+                h.send_response = h.send_header = lambda *a, **k: None  # type: ignore[method-assign]
+                h.end_headers = h._cors = lambda: None  # type: ignore[method-assign]
+                h._json_public("macro", reply)
+            took = time.monotonic() - t0
+        self.assertEqual((dumps.call_count, comp.call_count), (1, 1))
+        self.assertLess(took, 30)
 
 
 class CopyTest(unittest.TestCase):

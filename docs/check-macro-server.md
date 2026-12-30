@@ -106,6 +106,18 @@ print('США:', u.get('c'), u.get('x'), u.get('xl'), u.get('xm'), {k: (i['v'], 
 "; rm -f "$C"
 ```
 
+Сжатие и «304» (как у ETF и доминации):
+
+```bash
+H=$(mktemp) && curl -s -D "$H" -o /dev/null -H 'Accept-Encoding: gzip' "https://wallettracker.pl/api/macro"
+grep -iE '^(content-encoding|etag|cache-control|content-length):' "$H"
+E=$(grep -i '^etag:' "$H" | cut -d' ' -f2- | tr -d '\r')
+curl -s -o /dev/null -w "повтор с той же копией: %{http_code}\n" -H "If-None-Match: $E" "https://wallettracker.pl/api/macro"; rm -f "$H"
+```
+
+Ожидаю: `content-encoding: gzip`, `etag: W/"…"`, `cache-control: private,
+no-cache`, длина — около 10 КБ; повтор — `304`.
+
 Ожидаю: код 200, `ok: True`, стран около 100–110, с индексом — около 70;
 все четыре цвета встречаются; индекс — в пределах 20–80 (крайние 0 или 100 у
 многих стран — подозрительно, напиши); источники — все три (`oecd`, `estat`,

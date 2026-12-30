@@ -2385,7 +2385,8 @@ say("макро-глобус: модуль wt_macro (ОЭСР, Евростат,
     and "ESTAT_OK = frozenset({" in _wmac and "if area in ESTAT_OK and isinstance(t, str):" in _wmac
     and '"XKX"' not in _wmac.split("ESTAT_OK = frozenset({")[1].split("})")[0]
     and "Copyright 2013-2019 Michael Bostock" in read(f"{APP}/src/assets/globe.json")
-    and "<MacroSources />" in _mscr and "creativecommons.org/licenses/by/4.0/" in read(f"{APP}/src/screens/MacroSources.tsx")
+    and "<MacroSources />" in _mscr and 'self._json_public("macro", macro_data())' in api
+    and "const MAX_DPR = 3;" in _mscr and "AUTO_FRAME" in _mscr and "MACRO_SAVED_MAX_MS" in read(f"{APP}/src/lib/api.ts") and "creativecommons.org/licenses/by/4.0/" in read(f"{APP}/src/screens/MacroSources.tsx")
     and not re.search(r"BCICP|CCICP|imf\.org", _wmac.split('"""', 2)[2])
     and "def phase(" in _wmac and "export function whyOf(" in read(f"{APP}/src/lib/macro.ts")
     and "export function rankOf(" in read(f"{APP}/src/lib/macro.ts") and "export function levelOf(" in read(f"{APP}/src/lib/macro.ts")

@@ -1160,6 +1160,7 @@ export const fr: Dict = {
   mg_none: "Ni l'OCDE, ni Eurostat, ni la Banque mondiale n'ont de données récentes pour ce pays.",
   mg_norm: "normale {x}",
   mg_of: "sur 100",
+  mg_old: "Le serveur n'a pas répondu — copie enregistrée du {d}.",
   mg_ph_down: "contraction — sous la normale et en baisse",
   mg_ph_rec: "reprise — sous la normale mais en hausse",
   mg_ph_slow: "ralentissement — au-dessus de la normale mais en baisse",

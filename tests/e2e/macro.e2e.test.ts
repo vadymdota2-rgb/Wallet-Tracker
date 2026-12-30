@@ -67,6 +67,10 @@ interface Opts {
   width?: number;
   /** Ответы /api/macro по очереди (последний — дальше всегда). */
   replies?: unknown[];
+  height?: number;
+  /** Глобус крутится сам (по умолчанию — «меньше движения», он стоит). */
+  motion?: boolean;
+  realClock?: boolean;
   store?: Record<string, string>;
   forcedColors?: boolean;
   /** План из bootstrap: по умолчанию Премиум. */
@@ -80,15 +84,17 @@ interface Opened { ctx: BrowserContext; page: Page; errors: string[]; external: 
 async function open(o: Opts = {}): Promise<Opened> {
   const lang = o.lang ?? "ru";
   const ctx = await browser.newContext({
-    viewport: { width: o.width ?? 360, height: 780 }, locale: lang === "ar" ? "ar" : "ru-RU", timezoneId: "UTC",
-    forcedColors: o.forcedColors ? "active" : "none", reducedMotion: "reduce", deviceScaleFactor: o.dpr ?? 1,
+    viewport: { width: o.width ?? 360, height: o.height ?? 780 }, locale: lang === "ar" ? "ar" : "ru-RU", timezoneId: "UTC",
+    forcedColors: o.forcedColors ? "active" : "none", reducedMotion: o.motion ? "no-preference" : "reduce",
+    deviceScaleFactor: o.dpr ?? 1,
   });
   const page = await ctx.newPage();
   const errors: string[] = [];
   const external: string[] = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.clock.setFixedTime(T * 1000);
+  // Настоящие часы — только для замера кадров: подставные гонят кадры своим таймером.
+  if (!o.realClock) await page.clock.setFixedTime(T * 1000);
   await ctx.route((url) => !url.href.startsWith(base), (r) => { external.push(r.request().url()); return r.abort(); });
   await ctx.route(`${base}/api/**`, (r) => r.fulfill({ contentType: "application/json", body: '{"ok":false}' }));
   await ctx.route(`${base}/api/bootstrap`, (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, me: { plan: o.plan ?? "premium" } }) }));
@@ -421,6 +427,154 @@ describe("Макро-глобус", () => {
       assert.deepEqual(errors, []);
       await ctx.close();
     }
+  });
+
+  test("картинка в настоящих пикселях на ×1–×4 (×4 рисуется как ×3), цвета стран — те же, что в легенде", async () => {
+    for (const dpr of [1, 2, 3, 4]) {
+      const { ctx, page, errors } = await open({ dpr });
+      await ready(page);
+      const cv = page.locator("canvas.mg-globe");
+      // Первый кадр нарисован: в центре круга — не пусто.
+      await page.waitForFunction(() => {
+        const c = document.querySelector<HTMLCanvasElement>("canvas.mg-globe")!;
+        return c.width > 0 && c.getContext("2d")!.getImageData(c.width / 2, c.height / 2, 1, 1).data[3]! > 0;
+      });
+      const got = await cv.evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        const near = (r: number, g: number, b: number) => {
+          let n = 0;
+          for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i]! - r) + Math.abs(d[i + 1]! - g) + Math.abs(d[i + 2]! - b) < 12) n++;
+          return n;
+        };
+        return { w: c.width, h: c.height, css: c.clientWidth, g: near(0x22, 0xc5, 0x5e), y: near(0xea, 0xb3, 0x08), r: near(0xef, 0x44, 0x44) };
+      });
+      const k = Math.min(3, dpr);
+      // Холст — пиксель в пиксель экрана: не размыт растягиванием и не раздут.
+      assert.equal(got.w, Math.round(got.css * k), `×${dpr}`);
+      assert.equal(got.h, got.w, `×${dpr}`);
+      // Европа и Африка в начальном виде: Франция — зелёная, Германия — красная, Италия — жёлтая.
+      for (const c of ["g", "y", "r"] as const) assert.ok(got[c] > 50 * k * k, `×${dpr} ${c}: ${got[c]}`);
+      assert.deepEqual(errors, []);
+      await ctx.close();
+    }
+  });
+
+  test("глобус стоит — кадры не рисуются (батарея); тронули — рисуются", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    await page.waitForTimeout(500);
+    const count = () => page.evaluate(() => (window as unknown as { fills: number }).fills);
+    await page.evaluate(() => {
+      const w = window as unknown as { fills: number };
+      w.fills = 0;
+      const proto = CanvasRenderingContext2D.prototype as unknown as { fill: (...a: unknown[]) => void };
+      const fill = proto.fill;
+      proto.fill = function (this: unknown, ...a: unknown[]) { w.fills++; fill.apply(this, a); };
+    });
+    await page.waitForTimeout(1000);
+    assert.equal(await count(), 0);
+    await page.locator(".mg-zoom button").first().click();
+    await page.waitForFunction(() => (window as unknown as { fills: number }).fills > 0);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("слабый телефон (процессор в 4 раза медленнее, экран ×3): глобус крутится плавно", async () => {
+    // Замер 31.12.2026: ×4 — 30 кадров (потолок), ×6 — 27, ×8 — 23.
+    const { ctx, page, errors } = await open({ motion: true, dpr: 3, realClock: true });
+    await ready(page);
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.evaluate(() => {
+      const w = window as unknown as { frames: number };
+      w.frames = 0;
+      const proto = CanvasRenderingContext2D.prototype as unknown as { clearRect: (...a: unknown[]) => void };
+      const clear = proto.clearRect;
+      proto.clearRect = function (this: unknown, ...a: unknown[]) { w.frames++; clear.apply(this, a); };
+    });
+    // Глобус сам поедет через IDLE после касания (касаний не было — сразу).
+    await page.waitForTimeout(3000);
+    const fps = (await page.evaluate(() => (window as unknown as { frames: number }).frames)) / 3;
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    // Сам по себе — не чаще 30 кадров (батарея), но и не реже 20 (плавно).
+    assert.ok(fps >= 20 && fps <= 31, `кадров в секунду: ${fps.toFixed(1)}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("приближение: подписи стран не налезают друг на друга, выбранная страна подписана", async () => {
+    const { ctx, page, errors } = await open({ width: 390 });
+    await ready(page);
+    await page.locator(".mg-chips .chip", { hasText: NAME("BE") }).click();   // мелкая, в тесной Европе
+    await page.evaluate(() => {
+      const w = window as unknown as { texts: [string, number, number, number][] };
+      w.texts = [];
+      const proto = CanvasRenderingContext2D.prototype as unknown as {
+        fillText: (t: string, x: number, y: number) => void; measureText: (t: string) => TextMetrics };
+      const fillText = proto.fillText;
+      proto.fillText = function (this: CanvasRenderingContext2D, t: string, x: number, y: number) {
+        w.texts.push([t, x, y, this.measureText(t).width]);
+        fillText.call(this, t, x, y);
+      };
+    });
+    const zoom = page.locator(".mg-zoom button").first();
+    await zoom.click();
+    await zoom.click();
+    await page.waitForFunction(() => (window as unknown as { texts: unknown[] }).texts.length > 0);
+    await page.waitForTimeout(400);
+    const last = await page.evaluate(() => {
+      const t = (window as unknown as { texts: [string, number, number, number][] }).texts;
+      // Подписи последнего кадра: с конца до повтора первой.
+      const out: [string, number, number, number][] = [];
+      for (let i = t.length - 1; i >= 0 && !out.some((x) => x[0] === t[i]![0]); i--) out.unshift(t[i]!);
+      return out;
+    });
+    assert.ok(last.length >= 8, String(last.length));
+    assert.ok(last.some(([t]) => t === NAME("BE")), "выбранная Бельгия без подписи");
+    const hits: string[] = [];
+    for (let i = 0; i < last.length; i++) {
+      for (let j = i + 1; j < last.length; j++) {
+        const [a, ax, ay, aw] = last[i]!;
+        const [b, bx, by, bw] = last[j]!;
+        if (Math.abs(ax - bx) < (aw + bw) / 2 && Math.abs(ay - by) < 14) hits.push(`${a} × ${b}`);
+      }
+    }
+    assert.deepEqual(hits, []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("телефон боком: глобус помещается по высоте окна, ничего не вылезает", async () => {
+    const { ctx, page, errors } = await open({ width: 844, height: 390 });
+    await ready(page);
+    const h = await page.locator("canvas.mg-globe").evaluate((el) => el.getBoundingClientRect().height);
+    assert.ok(h <= 390 * 0.75, String(h));
+    assert.deepEqual(await overflow(page), []);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("сервер молчит: копия с телефона — с пометкой даты; старше 30 дней — не показывается и стирается", async () => {
+    const copy = (v: unknown, agoMs: number) => ({ "wt-macro-v1": JSON.stringify({ all: { at: T * 1000 - agoMs, v } }) });
+    let o = await open({ replies: ['{"ok":false}'], store: copy(REAL, 5 * 86_400_000) });
+    await ready(o.page);
+    const note = o.page.locator(".lq-stale[role=status]");
+    await note.waitFor({ timeout: 15_000 });
+    assert.ok(sp(await note.innerText()).startsWith(sp(tr("mg_old").split("{d}")[0]!)));
+    assert.deepEqual(o.errors, []);
+    await o.ctx.close();
+    // Записана давно — или записана недавно, но сам ответ старше месяца.
+    for (const store of [copy(REAL, 31 * 86_400_000), copy({ ...REAL, at: REAL.at - 31 * 86_400 }, 60_000)]) {
+      o = await open({ replies: ['{"ok":false}'], store });
+      await o.page.getByText(tr("mg_err")).waitFor({ timeout: 15_000 });
+      assert.equal(await o.page.evaluate(() => localStorage.getItem("wt-macro-v1")), null);
+      await o.ctx.close();
+    }
+    // Свежий ответ сервера — без пометки.
+    o = await open();
+    await ready(o.page);
+    assert.equal(await o.page.locator(".lq-stale").count(), 0);
+    await o.ctx.close();
   });
 
   test("ширины 320–1280", async () => {

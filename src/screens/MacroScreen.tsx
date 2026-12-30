@@ -46,6 +46,11 @@ const IND_KEY: Record<string, DictKey> = {
 /** Наклон глобуса (широта центра) и скорость вращения, градусов в секунду. */
 const TILT = 20;
 const SPEED = 6;
+/** Чёткость холста — не больше ×3: на телефонах ×3,5–×4 разница не видна
+ *  глазом, а пикселей (и работы на кадр) было бы почти вдвое больше. */
+const MAX_DPR = 3;
+/** Кадр, когда глобус крутится сам, — не чаще 30 в секунду, мс. */
+const AUTO_FRAME = 1000 / 30 - 2;
 /** Сколько ждать после касания, прежде чем глобус снова поедет сам, мс. */
 const IDLE = 4000;
 /** Меньше этого сдвиг пальца — касание, а не перетаскивание, px. */
@@ -226,8 +231,10 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
     if (s) view.current.target = center(s);
   }, [sel, shapes]);
 
-  // Центр каждой страны — один раз на контуры (подписи на крупном масштабе).
+  // Центр каждой страны — один раз на контуры (подписи на крупном масштабе);
+  // размер (точек в самом длинном контуре) — чья подпись важнее, когда тесно.
   const centers = useMemo(() => new Map(shapes.map((s) => [s, center(s)] as const)), [shapes]);
+  const sizes = useMemo(() => new Map(shapes.map((s) => [s, Math.max(0, ...s.r.map((r) => r.length))] as const)), [shapes]);
 
   useEffect(() => {
     const cv = ref.current;
@@ -238,6 +245,9 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
     // Что нарисовано в прошлом кадре: не изменилось — кадр не рисуем (глобус
     // стоит — не тратим батарею на те же 177 контуров 60 раз в секунду).
     let drawn = "";
+    let drawnAt = 0;
+    // Фон океана (градиент на весь круг — самое дорогое в кадре) — один раз на размер.
+    let ocean: { key: string; img: HTMLCanvasElement } | null = null;
     const draw = (now: number) => {
       const ctx = cv.getContext("2d");
       const v = view.current;
@@ -251,14 +261,18 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
         v.lon = wrap(v.lon + dl * (still ? 1 : Math.min(1, dt * 4)));
         v.lat += (Math.max(-80, Math.min(80, tt)) - v.lat) * (still ? 1 : Math.min(1, dt * 4));
         if (Math.abs(dl) < 0.2) v.target = null;
-      } else if (!still && !gesture.current && !sel && v.k < 1.05 && now - v.touched > IDLE) {
-        v.lon = wrap(v.lon + SPEED * dt);
       }
-      const dpr = window.devicePixelRatio || 1;
+      // Сам по себе глобус крутится медленно — 30 кадров в секунду глазу
+      // хватает, а работы (и батареи) вдвое меньше; палец и зум — каждый кадр.
+      const auto = !v.target && !still && !gesture.current && !sel && v.k < 1.05 && now - v.touched > IDLE
+        && Math.abs(v.kTo - v.k) < 1e-3;
+      if (auto) v.lon = wrap(v.lon + SPEED * dt);
+      const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
       const w = cv.clientWidth;
       const key = `${v.lon},${v.lat},${v.k},${w},${dpr}`;
-      if (ctx && key !== drawn) {
+      if (ctx && key !== drawn && !(auto && now - drawnAt < AUTO_FRAME)) {
         drawn = key;
+        drawnAt = now;
         if (cv.width !== Math.round(w * dpr)) {
           cv.width = Math.round(w * dpr);
           cv.height = Math.round(w * dpr);
@@ -266,46 +280,82 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
         const R = (w / 2) * 0.96 * v.k;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, w);
+        const okey = `${cv.width},${R}`;
+        if (ocean?.key !== okey) {
+          const img = ocean?.img ?? document.createElement("canvas");
+          img.width = cv.width;
+          img.height = cv.height;
+          const o = img.getContext("2d");
+          if (o) {
+            o.setTransform(dpr, 0, 0, dpr, 0, 0);
+            o.beginPath();
+            o.arc(w / 2, w / 2, R, 0, Math.PI * 2);
+            const g = o.createRadialGradient(w / 2 - R / 3, w / 2 - R / 3, R / 8, w / 2, w / 2, R);
+            g.addColorStop(0, "#14365c");
+            g.addColorStop(1, "#071a2e");
+            o.fillStyle = g;
+            o.fill();
+          }
+          ocean = { key: okey, img };
+        }
+        ctx.drawImage(ocean.img, 0, 0, w, w);
         ctx.save();
         ctx.beginPath();
         ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
-        const g = ctx.createRadialGradient(w / 2 - R / 3, w / 2 - R / 3, R / 8, w / 2, w / 2, R);
-        g.addColorStop(0, "#14365c");
-        g.addColorStop(1, "#071a2e");
-        ctx.fillStyle = g;
-        ctx.fill();
         ctx.clip();
-        const labels: [string, number, number][] = [];
+        // Страны одного цвета — одним контуром и одной заливкой (5 заливок на
+        // кадр вместо 177), границы — одной обводкой; выбранная — поверх.
+        const fills = new Map<string, Path2D>();
+        const borders = new Path2D();
+        const chosen = new Path2D();
+        const labels: [string, number, number, number][] = [];
         for (const s of shapes) {
-          const col = s.id ? reply.countries[s.id]?.c : undefined;
-          ctx.beginPath();
+          const col = (s.id ? reply.countries[s.id]?.c : undefined) ?? "none";
+          const path = new Path2D();
           let any = false;
           for (const ring of s.r) {
             const pts = ringPath(ring, v.lon, v.lat);
             if (!pts) continue;
             any = true;
-            pts.forEach(([x, y], k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, w / 2 + x * R, w / 2 - y * R));
-            ctx.closePath();
+            pts.forEach(([x, y], k) => (k ? path.lineTo(w / 2 + x * R, w / 2 - y * R) : path.moveTo(w / 2 + x * R, w / 2 - y * R)));
+            path.closePath();
           }
           if (!any) continue;
-          ctx.fillStyle = FILL[col ?? "none"];
-          ctx.fill("evenodd");
-          ctx.lineWidth = s.id && s.id === sel ? 2 : 0.6;
-          ctx.strokeStyle = s.id && s.id === sel ? "#ffffff" : "rgba(255,255,255,0.28)";
-          ctx.stroke();
+          if (!fills.has(col)) fills.set(col, new Path2D());
+          fills.get(col)!.addPath(path);
+          (s.id && s.id === sel ? chosen : borders).addPath(path);
           if (s.id && v.k >= LABEL_ZOOM) {
             const [cl, ct] = centers.get(s) ?? center(s);
             const p = project(cl, ct, v.lon, v.lat);
-            if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R]);
+            // Выбранная страна — всегда первой, дальше — крупные.
+            if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R, s.id === sel ? Infinity : sizes.get(s) ?? 0]);
           }
         }
+        for (const [col, path] of fills) {
+          ctx.fillStyle = FILL[col as MacroColor | "none"];
+          ctx.fill(path, "evenodd");
+        }
+        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = "rgba(255,255,255,0.28)";
+        ctx.stroke(borders);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke(chosen);
         // Подписи стран — поверх всех контуров, с тёмной обводкой (читаются на любом цвете).
         ctx.font = "600 11px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.lineJoin = "round";
+        // Подписи не налезают друг на друга: тесно — мелкая страна без
+        // подписи (её видно в карточке и в списке ниже).
+        const placed: [number, number, number, number][] = [];
+        labels.sort((a, b) => b[3] - a[3]);
         for (const [text, x, y] of labels) {
           if (x < 0 || x > w || y < 0 || y > w) continue;
+          const half = ctx.measureText(text).width / 2 + 2;
+          const box: [number, number, number, number] = [x - half, y - 8, x + half, y + 8];
+          if (placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+          placed.push(box);
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(4,12,24,0.85)";
           ctx.strokeText(text, x, y);
@@ -333,7 +383,7 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
       cv.removeEventListener("wheel", onWheel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shapes, reply, sel, names, centers]);
+  }, [shapes, reply, sel, names, centers, sizes]);
 
   const setZoom = (k: number) => {
     const v = view.current;
@@ -471,6 +521,8 @@ export function MacroScreen() {
         failed ? <Empty text={t(lang, "mg_err")} /> : <Card><Skeleton rows={8} /></Card>
       ) : (
         <>
+          {/* Сервер не ответил, а на экране — копия с телефона: так и сказано. */}
+          {failed ? <p className="lq-stale" role="status">{t(lang, "mg_old", { d: dayLabel(lang, reply.at) })}</p> : null}
           <div className="mg-wrap">
             {shapes.length ? (
               <Globe shapes={shapes} reply={reply} sel={sel} onPick={pick} label={label} names={names} lang={lang} />

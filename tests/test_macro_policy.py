@@ -120,8 +120,8 @@ class ServerPolicyTest(unittest.TestCase):
     def test_endpoint_takes_nothing_from_outside(self):
         self.assertEqual(list(inspect.signature(mac.data).parameters), ["wait"])
         api = read("whale_api.py")
-        route = api[api.index('if path in ("/macro", "/api/macro"):'):][:120]
-        self.assertIn("self._json(200, macro_data())", route)
+        route = api[api.index('if path in ("/macro", "/api/macro"):'):][:400]
+        self.assertIn('self._json_public("macro", macro_data())', route)
         self.assertIn("macro_data = wt_macro.data", api)
         self.assertIn("wt_macro.set_cache_dir(CACHE_DIR)", api)
 
@@ -238,9 +238,13 @@ class ClientPolicyTest(unittest.TestCase):
 
     def test_device_copy_is_checked(self):
         api = read("src/lib/api.ts")
-        body = api[api.index("export function savedMacro()"):][:300]
+        body = api[api.index("export function savedMacro()"):][:500]
         self.assertIn("validMacro(hit.v)", body)
         self.assertIn("dropSaved(MACRO_SAVED)", body)
+        # Копия — не старше 30 дней и по записи, и по времени ответа (как у страха и жадности).
+        self.assertIn("export const MACRO_SAVED_MAX_MS = 30 * 24 * 3600_000;", api)
+        self.assertIn("Date.now() - hit.at < MACRO_SAVED_MAX_MS", body)
+        self.assertIn("Date.now() - v.at * 1000 < MACRO_SAVED_MAX_MS", body)
         self.assertIn('const MACRO_SAVED = "wt-macro-v1";', api)
 
 

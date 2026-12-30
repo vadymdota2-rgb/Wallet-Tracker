@@ -1160,6 +1160,7 @@ export const id: Dict = {
   mg_none: "OECD, Eurostat, maupun Bank Dunia tidak punya data terbaru untuk negara ini.",
   mg_norm: "normal {x}",
   mg_of: "dari 100",
+  mg_old: "Server belum merespons — menampilkan salinan tersimpan dari {d}.",
   mg_ph_down: "kontraksi — di bawah normal dan turun",
   mg_ph_rec: "pemulihan — di bawah normal tapi naik",
   mg_ph_slow: "perlambatan — di atas normal tapi turun",

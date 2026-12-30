@@ -30652,5 +30652,23 @@
     "id": "Globe makro: batas negara — Natural Earth (domain publik) dalam paket world-atlas 2.0.2 (© 2013–2019 Michael Bostock, lisensi ISC; teksnya disertakan bersama batas negara); tabel kode negara ISO 3166-1 — dari i18n-iso-countries 7.14.0 (© 2016 widdix GmbH, lisensi MIT).",
     "ar": "الكرة الاقتصادية: حدود الدول — Natural Earth (ملك عام) ضمن حزمة world-atlas 2.0.2 (© 2013–2019 Michael Bostock، رخصة ISC، ونصها مرفق مع بيانات الحدود)؛ وجدول رموز الدول ISO 3166-1 — من i18n-iso-countries 7.14.0 (© 2016 widdix GmbH، رخصة MIT).",
     "pl": "Globus makro: kontury krajów — Natural Earth (domena publiczna) w pakiecie world-atlas 2.0.2 (© 2013–2019 Michael Bostock, licencja ISC; jej tekst jest dołączony do konturów); tabela kodów krajów ISO 3166-1 — z i18n-iso-countries 7.14.0 (© 2016 widdix GmbH, licencja MIT)."
+  },
+  "mg_old": {
+    "en": "The server didn't respond — showing the saved copy from {d}.",
+    "ru": "Сервер сейчас не ответил — показываем сохранённую копию от {d}.",
+    "uk": "Сервер зараз не відповів — показуємо збережену копію від {d}.",
+    "vi": "Máy chủ chưa phản hồi — đang hiển thị bản lưu ngày {d}.",
+    "ko": "서버가 응답하지 않아 {d}에 저장된 사본을 보여 줍니다.",
+    "zh": "服务器暂未响应——显示{d}保存的副本。",
+    "ja": "サーバーが応答しません — {d}に保存したコピーを表示しています。",
+    "es": "El servidor no respondió: mostramos la copia guardada del {d}.",
+    "pt": "O servidor não respondeu — mostramos a cópia salva de {d}.",
+    "fr": "Le serveur n'a pas répondu — copie enregistrée du {d}.",
+    "de": "Der Server antwortet gerade nicht — gespeicherte Kopie vom {d}.",
+    "tr": "Sunucu şu an yanıt vermedi — {d} tarihli kayıtlı kopya gösteriliyor.",
+    "hi": "सर्वर ने अभी जवाब नहीं दिया — {d} की सहेजी गई कॉपी दिखा रहे हैं।",
+    "id": "Server belum merespons — menampilkan salinan tersimpan dari {d}.",
+    "ar": "لم يستجب الخادم الآن — نعرض النسخة المحفوظة بتاريخ {d}.",
+    "pl": "Serwer teraz nie odpowiedział — pokazujemy zapisaną kopię z {d}."
   }
 }

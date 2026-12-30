@@ -16128,7 +16128,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, calendar_data())
                 return
             if path in ("/macro", "/api/macro"):
-                self._json(200, macro_data())
+                # Один ответ на всех: готовые байты, сжатие один раз, ETag и
+                # «304» для той же копии, удачный ответ — без строки в журнал
+                # (миллион открытий — не миллион кодирований 40 КБ JSON).
+                self._json_public("macro", macro_data())
                 return
             if path in ("/markets", "/api/markets"):
                 # Одинаковый для всех подписчиков: кодируется раз на ответ, ETag и

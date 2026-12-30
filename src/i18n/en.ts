@@ -1159,6 +1159,7 @@ export const en = {
   mg_none: "Neither the OECD, Eurostat nor the World Bank has fresh data for this country.",
   mg_norm: "norm {x}",
   mg_of: "of 100",
+  mg_old: "The server didn't respond — showing the saved copy from {d}.",
   mg_ph_down: "downturn — below normal and falling",
   mg_ph_rec: "recovery — below normal but rising",
   mg_ph_slow: "slowdown — above normal but falling",

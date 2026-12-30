@@ -1160,6 +1160,7 @@ export const tr: Dict = {
   mg_none: "Bu ülke için OECD, Eurostat veya Dünya Bankası'nda güncel veri yok.",
   mg_norm: "normal {x}",
   mg_of: "/ 100",
+  mg_old: "Sunucu şu an yanıt vermedi — {d} tarihli kayıtlı kopya gösteriliyor.",
   mg_ph_down: "daralma — normalin altında ve düşüyor",
   mg_ph_rec: "toparlanma — normalin altında ama yükseliyor",
   mg_ph_slow: "yavaşlama — normalin üstünde ama düşüyor",

@@ -1160,6 +1160,7 @@ export const vi: Dict = {
   mg_none: "OECD, Eurostat và Ngân hàng Thế giới đều không có dữ liệu mới cho nước này.",
   mg_norm: "mức bình thường {x}",
   mg_of: "/ 100",
+  mg_old: "Máy chủ chưa phản hồi — đang hiển thị bản lưu ngày {d}.",
   mg_ph_down: "suy giảm — dưới mức bình thường và đang giảm",
   mg_ph_rec: "phục hồi — dưới mức bình thường nhưng đang tăng",
   mg_ph_slow: "chậm lại — trên mức bình thường nhưng đang giảm",

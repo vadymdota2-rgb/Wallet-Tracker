@@ -677,11 +677,16 @@ export const peekCalendar = () => peek<CalReply | null>("/api/calendar", 5 * 60_
 /* Макро-глобус: ОЭСР обновляет ряды раз в месяц, сервер пересобирает раз в
    полчаса — ответ живёт полчаса и лежит на устройстве (проверяется validMacro). */
 const MACRO_SAVED = "wt-macro-v1";
+/* Копия на устройстве — не старше 30 дней и по времени записи, и по времени
+   самого ответа (как у страха и жадности и доминации): месячные данные
+   двухмесячной давности — уже не «сейчас». */
+export const MACRO_SAVED_MAX_MS = 30 * 24 * 3600_000;
 export function savedMacro(): MacroReply | null {
   const hit = readSaved<unknown>(MACRO_SAVED).all;
-  const v = hit ? validMacro(hit.v) : null;
-  if (hit && !v) dropSaved(MACRO_SAVED);
-  return v;
+  const v = hit && Date.now() - hit.at < MACRO_SAVED_MAX_MS ? validMacro(hit.v) : null;
+  const ok = v && Date.now() - v.at * 1000 < MACRO_SAVED_MAX_MS ? v : null;
+  if (hit && !ok) dropSaved(MACRO_SAVED);
+  return ok;
 }
 export const fetchMacro = () =>
   remember<MacroReply | null>("/api/macro", 30 * 60_000,
