@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import type { MacroCountry, MacroReply } from "../src/lib/types.ts";
 import {
   COLORS, INDS, ISO2, LEVEL_SIGN, PHASES, RANK_MIN, SOURCES, levelOf, rankOf, whyOf, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
-  validMacro, validShapes, wrap,
+  validMacro, validShapes, wrap, ALIASES, FIT_MIN, FIT_SHARE, findCountry, fitZoom, foldName,
 } from "../src/lib/macro.ts";
 
 const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.meta.url), "utf8")) as {
@@ -21,7 +21,7 @@ const GLOBE = JSON.parse(readFileSync(new URL("../src/assets/globe.json", import
 const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 as const, m: 0.5, s: "oecd" as const };
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
-const TALLY = { g: 5, y: 35, r: 3, n: 1 };
+const TALLY = { g: 6, y: 35, r: 3, n: 22 };
 
 test("образец сервера принимается целиком", () => {
   const r = validMacro(REAL);
@@ -35,9 +35,11 @@ test("образец сервера принимается целиком", () =
   // Индекс — у всех, кроме серых; у Канады всё как обычно — ровно 50.
   assert.ok(Object.values(r.countries).every((c) => (c.x === undefined) === (c.c === "n")));
   assert.deepEqual([r.countries["CAN"]!.x, r.countries["CAN"]!.xl, r.countries["CAN"]!.xm], [50, 50, 50]);
-  // Источники — все три: Франция — инфляция Евростата, Кения — Всемирный банк.
+  // Источники — все четыре: Франция — инфляция Евростата, Кения — Всемирный банк,
+  // Боливия — безработица МОТ (квартал к тому же кварталу год назад).
   assert.equal(r.countries["FRA"]!.i.cpi!.s, "estat");
   assert.equal(r.countries["KEN"]!.i.ip!.s, "wb");
+  assert.deepEqual([r.countries["BOL"]!.i.une!.s, r.countries["BOL"]!.i.une!.pat], ["ilo", "2025-Q3"]);
   // …фазы цикла — все четыре.
   assert.deepEqual(["USA", "GBR", "DEU", "ITA", "CAN"].map((k) => r.countries[k]!.ph), ["up", "slow", "down", "rec", undefined]);
 });
@@ -102,7 +104,7 @@ test("списки: показатели, цвета, страны", () => {
   assert.deepEqual(INDS.map(([k]) => k), ["cpi", "une", "gdp", "ip", "cli"]);
   assert.deepEqual(INDS.map(([, p]) => p), [true, true, true, true, false]);
   assert.deepEqual([...COLORS], ["g", "y", "r", "n"]);
-  assert.deepEqual([...SOURCES], ["oecd", "estat", "wb"]);
+  assert.deepEqual([...SOURCES], ["oecd", "estat", "wb", "ilo"]);
   // Все страны ISO 3166-1 и Косово (XK — как у Евростата и Всемирного банка).
   assert.equal(Object.keys(ISO2).length, 250);
   assert.equal(ISO2["XKK"], undefined); // Косово — один код
@@ -240,4 +242,74 @@ test("место среди стран: доля стран с меньшим з
   const mixed = { ...reply, countries: { ...reply.countries, KEN: wb(-5), NGA: wb(-6), EGY: wb(-7) } };
   assert.equal(rankOf(mixed, "USA", "cpi"), 50);   // три страны банка — мимо
   assert.equal(rankOf(mixed, "KEN", "cpi"), null); // своих — три, меньше RANK_MIN
+});
+
+test("поиск страны словами: без регистра и ударений, коды, привычные названия, порядок совпадений", () => {
+  assert.equal(foldName("  Кот-д’Ивуар "), "кот д ивуар");
+  assert.equal(foldName("CÔTE  d'Ivoire"), "cote d ivoire");
+  assert.equal(foldName("Ёлка—Türkiye"), "елка turkiye");
+  assert.equal(foldName("—…"), "");
+  const ru = { DEU: "Германия", AUT: "Австрия", AUS: "Австралия", ARG: "Аргентина", ARM: "Армения", ABW: "Аруба",
+    COD: "Конго - Киншаса", COG: "Конго - Браззавиль", USA: "Соединенные Штаты", ZZZ: "Германия Z", XKX: "Косово" };
+  const short = { USA: "США" };
+  const en = { DEU: "Germany", NLD: "Netherlands", CIV: "Côte d’Ivoire", GBR: "United Kingdom" };
+  const lists = [ru, short, en];
+  // Точно, без регистра; ZZZ — не наш код, его нет.
+  assert.equal(findCountry("германия", lists), "DEU");
+  assert.equal(findCountry("  ГЕРМАНИЯ ", lists), "DEU");
+  assert.equal(findCountry("сша", lists), "USA");
+  assert.equal(findCountry("germany", lists), "DEU");
+  // Коды ISO: три буквы и две.
+  assert.equal(findCountry("deu", []), "DEU");
+  assert.equal(findCountry("De", []), "DEU");
+  // Начало названия: короче — раньше (Австрия), а страна с данными — раньше всех.
+  assert.equal(findCountry("авст", lists), "AUT");
+  assert.equal(findCountry("авст", lists, new Set(["AUS"])), "AUS");
+  assert.equal(findCountry("ар", lists), "ABW");
+  assert.equal(findCountry("ар", lists, new Set(["ARG", "ARM"])), "ARM");
+  // Точное — лучше всех, даже страны с данными: «Нигер» — не Нигерия.
+  assert.equal(findCountry("нигер", [{ NER: "Нигер", NGA: "Нигерия" }], new Set(["NGA"])), "NER");
+  // Начало названия — лучше начала второго слова, даже если то название короче.
+  assert.equal(findCountry("кон", [{ COD: "Конго длинное название", USA: "Штаты Кон" }]), "COD");
+  // Чужие коды и не строки — не страны.
+  assert.equal(findCountry("атлант", [{ ZZZ: "Атлантида" }]), null);
+  assert.equal(findCountry("5", [{ DEU: 5 as unknown as string }]), null);
+  // Совсем равные (то же совпадение, та же длина) — первая по списку: язык человека раньше английского.
+  assert.equal(findCountry("конго", [{ COD: "Конго" }, { COG: "Конго" }]), "COD");
+  assert.equal(findCountry("конго", [{ COG: "Конго" }, { COD: "Конго" }]), "COG");
+  // Начало слова внутри: «киншаса», «штаты»; кусок внутри — от двух знаков.
+  assert.equal(findCountry("киншаса", lists), "COD");
+  assert.equal(findCountry("штат", lists), "USA");
+  assert.equal(findCountry("ерман", lists), "DEU");
+  assert.equal(findCountry("е", [{ DEU: "Германия" }]), null);
+  // Начало названия — лучше начала слова, начало слова — лучше куска.
+  assert.equal(findCountry("кон", [{ USA: "Штаты Кон", COD: "Конго" }]), "COD");
+  assert.equal(findCountry("рм", [{ DEU: "Германия", ARM: "Армения рм" }]), "ARM");
+  assert.equal(findCountry("рм", [{ DEU: "Германия рм", ARM: "Армения" }]), "DEU");
+  // Привычные названия: Англия, Голландия, Белоруссия; ударения не мешают.
+  assert.equal(findCountry("англия", []), "GBR");
+  assert.equal(findCountry("Голландия", []), "NLD");
+  assert.equal(findCountry("holland", []), "NLD");
+  assert.equal(findCountry("Ivory", []), "CIV");
+  assert.equal(findCountry("cote", lists), "CIV");
+  assert.ok(ALIASES.every(([c]) => c in ISO2));
+  // Пусто, мусор, чужое — ничего.
+  for (const q of ["", "   ", "—", "Атлантида", "x"]) assert.equal(findCountry(q, lists), null, q);
+  assert.equal(findCountry("Германия", [{ DEU: 5 as unknown as string, AUT: "" }]), null);
+});
+
+test("приближение к найденной стране: маленькая — крупно, большая — не меньше FIT_MIN", () => {
+  // Точка — радиус 0: до предела.
+  assert.equal(fitZoom({ id: "LUX", r: [[60, 495, 60, 495]] }), ZOOM_MAX);
+  // Квадрат ±1° у экватора: радиус ≈1.41° — до предела (0.45 / sin 1.41° ≈ 18).
+  assert.equal(fitZoom({ id: "X", r: [[-10, -10, 10, -10, 10, 10, -10, 10]] }), ZOOM_MAX);
+  // ±10°: радиус ≈14.1° → 0.45 / sin(14.1°) ≈ 1.85.
+  const k = fitZoom({ id: "X", r: [[-100, -100, 100, -100, 100, 100, -100, 100]] });
+  const r = Math.acos(Math.cos(10 * Math.PI / 180) ** 2);
+  near(k, FIT_SHARE / Math.sin(r), 1e-9);
+  // Огромная — FIT_MIN; берётся самый длинный контур, а не все.
+  assert.equal(fitZoom({ id: "X", r: [[-800, -400, 800, -400, 800, 400, -800, 400], [0, 0, 1, 1]] }), FIT_MIN);
+  assert.equal(fitZoom({ id: "X", r: [[0, 0, 1, 1], [-800, -400, 800, -400, 800, 400, -800, 400]] }), FIT_MIN);
+  // Пустой — без падения.
+  assert.equal(fitZoom({ id: "X", r: [] }), ZOOM_MAX);
 });

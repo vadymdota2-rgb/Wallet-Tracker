@@ -1,9 +1,10 @@
-"""Выдуманные наборы ОЭСР, Евростата и Всемирного банка для тестов
+"""Выдуманные наборы ОЭСР, Евростата, Всемирного банка и МОТ для тестов
 макро-глобуса (wt_macro).
 
 Устройство ответов — как у настоящих источников на 30.12.2026 (CSV OECD Data
 Explorer: REF_AREA, FREQ, MEASURE, TIME_PERIOD, OBS_VALUE; JSON-stat 2.0
-Евростата; JSON API Всемирного банка: [страница, строки]), но цифры
+Евростата; JSON API Всемирного банка: [страница, строки]; CSV ILOSTAT:
+ref_area, …, time, obs_value, obs_status), но цифры
 придуманы: ни одной копии чужих данных в репозитории. «Сейчас» — NOW
 (10.01.2027), месяц сейчас — январь 2027.
 
@@ -58,7 +59,7 @@ def values(ind, shape, n, base=None):
 
 
 # Страна → [(источник, показатель, частота, вид, база)]. Источник: o — ОЭСР,
-# e — Евростат, w — Всемирный банк; частота: M, Q, S (короткий), X (старый).
+# e — Евростат, w — Всемирный банк, i — МОТ; частота: M, Q, S (короткий), X (старый).
 G, B, F = "G", "B", "F"
 ALL_O = [("o", "cpi", "M", G), ("o", "une", "M", G), ("o", "gdp", "Q", G), ("o", "cli", "M", G)]
 PROFILE = {
@@ -86,7 +87,13 @@ PROFILE = {
     "GRC": [("e", "cpi", "M", B), ("e", "une", "M", B)],
     "SRB": [("e", "cpi", "M", F), ("e", "gdp", "Q", F)],
     # Только Всемирный банк, всё плохо.
-    "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B), ("w", "gdp", "Q", B)],
+    # Безработица МОТ хорошая, но Всемирный банк раньше по SRC_ORDER — берётся его.
+    "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B), ("w", "gdp", "Q", B), ("i", "une", "M", G)],
+    # Безработица только у МОТ, квартальная, без сезонной поправки: движение —
+    # к тому же кварталу год назад.
+    "BOL": [("w", "cpi", "M", G), ("i", "une", "Q", G)],
+    # Только безработица МОТ, месячная → один блок, серый.
+    "DOM": [("i", "une", "M", B)],
     # Безработица — всего 12 месяцев: нормы страны нет, только движение.
     "CHL": [("o", "cpi", "M", G), ("o", "une", "S", G)],
 }
@@ -94,12 +101,18 @@ PROFILE = {
 FILL_O = ["MEX", "BRA", "ESP", "KOR", "CHN", "IND", "TUR", "POL", "NLD", "ISR"]
 FILL_E = ["BEL", "AUT", "PRT", "IRL", "FIN", "SWE", "DNK", "CZE", "HUN", "ROU"]
 FILL_W = ["PER", "PHL", "THA", "VNM", "PAK", "NGA", "EGY", "MAR", "UKR", "KAZ"]
+FILL_I = ["URY", "PRY", "ECU", "GTM", "HND", "SLV", "NIC", "PAN", "CRI", "JAM"]
+FILL_IQ = ["ARM", "AZE", "MNG", "LKA", "BGD", "NPL", "TUN", "JOR", "ZAF", "NAM"]
 for _c in FILL_O:
     PROFILE[_c] = [("o", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp", "cli")]
 for _c in FILL_E:
     PROFILE[_c] = [("e", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp")]
 for _c in FILL_W:
     PROFILE[_c] = [("w", i, "M", F) for i in ("cpi", "une", "ip")] + [("w", "gdp", "Q", F)]
+for _c in FILL_I:
+    PROFILE[_c] = [("i", "une", "M", F)]
+for _c in FILL_IQ:
+    PROFILE[_c] = [("i", "une", "Q", F)]
 A2 = {"GRC": "EL", "SRB": "RS", "XKX": "XK", "USA": "US", "JPN": "JP", "GBR": "UK", "FRA": "FR", "BGR": "BG", "BEL": "BE", "AUT": "AT", "PRT": "PT", "IRL": "IE",
       "FIN": "FI", "SWE": "SE", "DNK": "DK", "CZE": "CZ", "HUN": "HU", "ROU": "RO"}
 
@@ -158,6 +171,16 @@ def wb_json(rows):
     return json.dumps([{"page": 1, "pages": 1, "per_page": 32000, "total": len(body)}, body]).encode()
 
 
+def ilo_csv(rows):
+    """rows: [(ISO3, «2026M06», значение, пометка)] → CSV ILOSTAT."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["ref_area", "source", "indicator", "sex", "classif1", "time", "obs_value", "obs_status"])
+    for area, t, v, st in rows:
+        w.writerow([area, "BA:1", "UNE_DEAP_SEX_AGE_RT", "SEX_T", "AGE_YTHADULT_YGE15", t, v, st])
+    return buf.getvalue().encode()
+
+
 def levels(points, lag=12):
     """Рост г/г по месяцам (кварталам: lag=4) → уровни (первый год — 100):
     yoy() сервера вернёт из них тот же рост."""
@@ -177,11 +200,14 @@ def build_pages():
     o = {i: [] for i in ("cpi", "une", "gdp", "cli")}
     e = {i: [] for i in ("cpi", "une", "gdp")}
     w = {i: [] for i in ("cpi", "une", "ip", "gdp")}
+    i = {"M": [], "Q": []}
     for (src, ind, area), pts in s.items():
         if src == "o":
             o[ind] += [(area, "Q" if "Q" in p else "M", "LI" if ind == "cli" else "", p, f"{v:.4f}") for p, v in pts]
         elif src == "e":
             e[ind] += [(A2[area], p, round(v, 4)) for p, v in pts]
+        elif src == "i":
+            i["Q" if "Q" in pts[0][0] else "M"] += [(area, wb_date(p), f"{v:.3f}", "") for p, v in pts]
         else:
             lv = levels(pts) if ind == "ip" else levels(pts, 4) if ind == "gdp" else pts
             w[ind] += [(area, wb_date(p), v) for p, v in lv]
@@ -196,6 +222,9 @@ def build_pages():
     for a2 in ("XK", "US", "JP", "UK"):
         e_junk += [(a2, p, v) for p, v in zip(MONTHS, values("cpi", "G", len(MONTHS)), strict=True)]
     w_junk = [("AME", "2026M07", 2.0), ("", "2026M07", 2.0), ("USA", "2026M07", None), ("USA", "2026Q5", 2.0), ("USA", "2026M13", 2.0)]
+    # МОТ: «U» — ненадёжное значение (мимо), агрегат, плохие период и число.
+    i_junk = [("DOM", "2026M12", "1.0", "U"), ("X01", "2026M11", "5", ""), ("DOM", "2026M13", "5", ""),
+              ("DOM", "2026-11", "5", ""), ("DOM", "2026M11", "abc", "")]
     return {
         "DF_CLI": csv_bytes(o["cli"] + junk, measure=True),
         "DF_PRICES_ALL": csv_bytes([*o["cpi"], ("USA", "M", "", "2026-11", "inf")]),
@@ -208,6 +237,8 @@ def build_pages():
         "UNEMPSA_": wb_json(w["une"]),
         "IPTOTSAKD": wb_json(w["ip"]),
         "NYGDPMKTPSAKD": wb_json(w["gdp"]),
+        "UNE_DEAP_SEX_AGE_RT_M": ilo_csv(i["M"] + i_junk),
+        "UNE_DEAP_SEX_AGE_RT_Q": ilo_csv(i["Q"]),
     }
 
 
@@ -215,7 +246,8 @@ PAGES = build_pages()
 # Набор источника → часть его адреса (ключ PAGES).
 PART = {"oecd_cli": "DF_CLI", "oecd_cpi": "DF_PRICES_ALL", "oecd_une": "DF_IALFS_UNE_M", "oecd_gdp": "DF_QNA",
         "estat_cpi": "prc_hicp_minr", "estat_une": "une_rt_m", "estat_gdp": "namq_10_gdp",
-        "wb_cpi": "CPTOTSAXNZGY", "wb_une": "UNEMPSA_", "wb_ip": "IPTOTSAKD", "wb_gdp": "NYGDPMKTPSAKD"}
+        "wb_cpi": "CPTOTSAXNZGY", "wb_une": "UNEMPSA_", "wb_ip": "IPTOTSAKD", "wb_gdp": "NYGDPMKTPSAKD",
+        "ilo_une_m": "UNE_DEAP_SEX_AGE_RT_M", "ilo_une_q": "UNE_DEAP_SEX_AGE_RT_Q"}
 
 
 class Net:

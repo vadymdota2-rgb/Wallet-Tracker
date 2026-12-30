@@ -193,11 +193,25 @@ W_IP_URL = WB + "IPTOTSAKD?source=15&format=json&per_page=32000"
 # REER) не берём: МВФ коммерческое использование разрешает только письменно.
 W_GDP_URL = WB + "NYGDPMKTPSAKD?source=15&format=json&per_page=32000"
 
-HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})
+# МОТ, ILOSTAT: безработица по стандарту МОТ (обследования рабочей силы).
+# Права (страница «Rights and permissions» МОТ, на неё ведёт сам API ILOSTAT;
+# проверено 31.12.2026): с 3 мая 2023 года базы и наборы данных — CC BY 4.0
+# (кроме микроданных); логотип МОТ — только с письменного разрешения, его нет.
+# Ряд без сезонной поправки (сглаженный UNE_DEA1 есть почти только у стран
+# ОЭСР) — поэтому его движение — к тому же месяцу или кварталу год назад
+# (YOY_SOURCES), иначе сезон выглядел бы трендом. Источник — последний по
+# порядку: только заполняет пробелы (Боливия, Доминикана, Аргентина…).
+ILO = "https://rplumber.ilo.org/data/indicator/"
+I_UNE_URL = ILO + "?id=UNE_DEAP_SEX_AGE_RT_{f}&sex=SEX_T&classif1=AGE_YTHADULT_YGE15&format=.csv"
+
+HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org", "rplumber.ilo.org"})
 SCHEMES = frozenset({"https"})
 UA = "wallet-tracker/1.0"
 # Источники по порядку: у показателя берётся первый со свежим рядом.
-SRC_ORDER = ("oecd", "estat", "wb")
+SRC_ORDER = ("oecd", "estat", "wb", "ilo")
+# Источники без сезонной поправки: движение — за год (тот же месяц/квартал).
+YOY_SOURCES = frozenset({"ilo"})
+YOY_LAG = 12
 
 # ISO 3166-1: alpha-3 → alpha-2 для всех стран (и Косово — XKX/XK, как у
 # Евростата и Всемирного банка). Сервер принимает только эти коды —
@@ -246,8 +260,8 @@ IND: dict[str, tuple[int, float, float]] = {
 }
 # Уровни Всемирного банка (промышленность, ВВП — в постоянных долларах): положительные.
 LEVEL = (1e-6, 1e15)
-PERIOD = re.compile(r"(\d{4})-(?:(0[1-9]|1[0-2])|Q([1-4]))")
-WB_PERIOD = re.compile(r"(\d{4})(?:M(0[1-9]|1[0-2])|Q([1-4]))")
+PERIOD = re.compile(r"(\d{4})-(?:(0[1-9]|1[0-2])|Q([1-4]))", re.ASCII)
+WB_PERIOD = re.compile(r"(\d{4})(?:M(0[1-9]|1[0-2])|Q([1-4]))")  # цифры ASCII проверит month_of
 SAVED = "macro_src.json"
 
 Ev = dict[str, Any]
@@ -432,6 +446,12 @@ def parse_estat(raw: bytes | None, ind: str) -> Series:
     return out
 
 
+def wb_month(period: str) -> tuple[int, str] | None:
+    """«2026M07» / «2026Q3» (Всемирный банк, ILOSTAT) → как month_of."""
+    m = WB_PERIOD.fullmatch(period)
+    return month_of(f"{m.group(1)}-{m.group(2) or 'Q' + m.group(3)}") if m else None
+
+
 def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None) -> Series:
     """JSON Всемирного банка ([страница, строки]) → ряды. Страна — в
     country.id (ISO alpha-3; countryiso3code у этого набора пустой), дата —
@@ -447,11 +467,25 @@ def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None
     for r in rows:
         if not isinstance(r, dict) or r.get("value") is None:
             continue
-        m = WB_PERIOD.fullmatch(str(r.get("date") or ""))
-        when = month_of(f"{m.group(1)}-{m.group(2) or 'Q' + m.group(3)}") if m else None
+        when = wb_month(str(r.get("date") or ""))
         country = r.get("country")
         area = country.get("id") if isinstance(country, dict) else None
         _put(out, area, ind, when, r.get("value"), "wb", lim)
+    return out
+
+
+def parse_ilo(raw: bytes | None, ind: str) -> Series:
+    """CSV ILOSTAT → ряды. Время «2026M06» / «2026Q2»; значение с пометкой
+    «U» (ненадёжное) — мимо; агрегаты (регионы, мир) — не наши коды, мимо."""
+    out: Series = {}
+    try:
+        rows = list(csv.DictReader(io.StringIO((raw or b"").decode("utf-8"))))
+    except (UnicodeDecodeError, csv.Error):
+        return out
+    for r in rows:
+        if r.get("obs_status") == "U":
+            continue
+        _put(out, r.get("ref_area"), ind, wb_month(r.get("time") or ""), r.get("obs_value"), "ilo")
     return out
 
 
@@ -513,21 +547,24 @@ SOURCES: dict[str, tuple[Callable[[int], str], Callable[[bytes | None], Series]]
     "wb_une": (lambda now: W_UNE_URL + _wb_dates(now, HISTORY_M), lambda raw: parse_wb(raw, "une")),
     "wb_ip": (lambda now: W_IP_URL + _wb_dates(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "ip", LEVEL), "ip")),
     "wb_gdp": (lambda now: W_GDP_URL + _wb_quarters(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "gdp", LEVEL), "gdp")),
+    "ilo_une_m": (lambda now: I_UNE_URL.format(f="M") + f"&timefrom={_since(now, HISTORY_M)[:4]}", lambda raw: parse_ilo(raw, "une")),
+    "ilo_une_q": (lambda now: I_UNE_URL.format(f="Q") + f"&timefrom={_since(now, HISTORY_M)[:4]}", lambda raw: parse_ilo(raw, "une")),
 }
 # Меньше этого рядов — ответ не тот (источник переделал набор), прошлое лучше
 # (на 30.12.2026 в каждом наборе — от 17 до 160 рядов).
 SOURCE_MIN = 10
 
 
-def pair(series: dict[int, float], freq: str, now_month: int) -> tuple[int, int] | None:
-    """(месяц последнего значения, месяц значения на LAG–LAG_MAX месяцев
+def pair(series: dict[int, float], freq: str, now_month: int, lag: int = LAG,
+         lag_max: int = LAG_MAX) -> tuple[int, int] | None:
+    """(месяц последнего значения, месяц значения на lag–lag_max месяцев
     раньше). Старый ряд (не свежее FRESH_M / FRESH_Q) или без пары — None."""
     if not series:
         return None
     last = max(series)
     if now_month - last > (FRESH_Q if freq == "Q" else FRESH_M):
         return None
-    prev = [m for m in series if last - LAG_MAX <= m <= last - LAG]
+    prev = [m for m in series if last - lag_max <= m <= last - lag]
     if not prev:
         return None
     return last, max(prev)
@@ -572,10 +609,11 @@ def level(ind: str, v: float, hist: list[float], target: float = CPI_TARGET) -> 
     return _clip(IND[ind][0] * (v - norm) / (2 * max(spread(hist), SCALE_FLOOR[ind]))), norm
 
 
-def move(ind: str, series: dict[int, float], last: int, prev: int, target: float = CPI_TARGET) -> float:
+def move(ind: str, series: dict[int, float], last: int, prev: int, target: float = CPI_TARGET,  # noqa: PLR0913 — ряд, пара, цель и шаг
+         lag: int = LAG) -> float:
     """Оценка движения от -1 до +1: улучшение от prev к last против обычного
-    трёхмесячного улучшения этой страны (не меньше MOVE_FLOOR)."""
-    hist = [gain(ind, series[m], series[m - LAG], target) for m in series if m - LAG in series]
+    улучшения этой страны за тот же шаг lag (не меньше MOVE_FLOOR)."""
+    hist = [gain(ind, series[m], series[m - lag], target) for m in series if m - lag in series]
     usual = spread(hist) if len(hist) >= NORM_MIN else 0.0
     return _clip(gain(ind, series[last], series[prev], target) / (2 * max(usual, MOVE_FLOOR[ind])))
 
@@ -642,7 +680,8 @@ def indicator(area: str, ind: str, series: Series, now_month: int) -> Ev | None:
     for src in SRC_ORDER:
         for freq in ("M", "Q"):
             ser = series.get((area, ind, freq, src), {})
-            got = pair(ser, freq, now_month)
+            lag = YOY_LAG if src in YOY_SOURCES else LAG
+            got = pair(ser, freq, now_month, lag, max(lag, LAG_MAX))
             if not got:
                 continue
             last, prev = got
@@ -652,7 +691,7 @@ def indicator(area: str, ind: str, series: Series, now_month: int) -> Ev | None:
             lv = level(ind, ser[last], list(ser.values()), target)
             if lv:
                 t["l"], t["n"] = _r2(lv[0]), _r2(lv[1])
-            t["m"] = _r2(move(ind, ser, last, prev, target))
+            t["m"] = _r2(move(ind, ser, last, prev, target, lag))
             t["d"] = direction(t["m"])
             t["s"] = src
             return t

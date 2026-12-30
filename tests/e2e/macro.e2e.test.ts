@@ -225,6 +225,9 @@ describe("Макро-глобус", () => {
     // Чили: безработица без нормы (истории мало) — норму не показываем, источник — да.
     await page.locator(".mg-chips .chip", { hasText: NAME("CL") }).click();
     assert.equal(sp(await card.locator(".mg-norm").nth(1).innerText()), tr("mg_from_oecd"));
+    // Боливия: безработица — от МОТ (без сезонной поправки, к кварталу год назад).
+    await page.locator(".mg-chips .chip", { hasText: NAME("BO") }).click();
+    assert.ok(sp(await card.locator(".mg-norm").nth(1).innerText()).endsWith(tr("mg_from_ilo")));
     // Аргентина: только инфляция — серая, индекса нет.
     await page.locator(".mg-chips .chip", { hasText: NAME("AR") }).click();
     assert.equal(await card.locator(".mg-index").count(), 0);
@@ -341,7 +344,7 @@ describe("Макро-глобус", () => {
     await ready(page);
     const src = sp(await page.locator(".lq-src").filter({ hasText: "prc_hicp_minr" }).innerText());
     assert.equal(src, sp(tr("mg_src")));
-    for (const code of ["prc_hicp_minr", "une_rt_m", "namq_10_gdp", "CC BY 4.0", "The World Bank: Global Economic Monitor"]) {
+    for (const code of ["prc_hicp_minr", "une_rt_m", "namq_10_gdp", "CC BY 4.0", "The World Bank: Global Economic Monitor", "ILOSTAT"]) {
       assert.ok(src.includes(code), code);
     }
     // Дата получения — по времени сборки ответа (10 января 2027 г. по UTC).
@@ -349,8 +352,8 @@ describe("Макро-глобус", () => {
     assert.equal(got, sp(tr("mg_got").replace("{d}", new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(REAL.at * 1000))));
     const links = page.locator(".mg-links a");
     assert.deepEqual((await links.allInnerTexts()).map(sp),
-      ["OECD Data Explorer", "Eurostat", "The World Bank: Global Economic Monitor", "CC BY 4.0", "Natural Earth"]);
-    await links.nth(3).click();
+      ["OECD Data Explorer", "Eurostat", "The World Bank: Global Economic Monitor", "ILOSTAT (ILO)", "CC BY 4.0", "Natural Earth"]);
+    await links.nth(4).click();
     await links.nth(0).click();
     assert.deepEqual(await page.evaluate(() => (window as unknown as { opened: string[] }).opened),
       ["https://creativecommons.org/licenses/by/4.0/", "https://data-explorer.oecd.org/"]);
@@ -419,11 +422,91 @@ describe("Макро-глобус", () => {
     await ctx.close();
   });
 
+  test("поиск страны словами: Enter — глобус поворачивается к ней и приближает; нет такой — так и сказано", async () => {
+    const { ctx, page, errors } = await open();
+    await ready(page);
+    const cv = page.locator("canvas.mg-globe");
+    const find = page.locator(".mg-find input");
+    assert.equal(await find.getAttribute("placeholder"), tr("mg_find"));
+    assert.equal(await page.locator(".mg-find button").innerText(), tr("mg_find_go"));
+    // Поиск — над глобусом.
+    assert.ok((await find.boundingBox())!.y < (await cv.boundingBox())!.y);
+    /** Доля пикселей цвета страны в середине круга (±25 % радиуса). */
+    const share = (rgb: [number, number, number]) => cv.evaluate((c: HTMLCanvasElement, col: number[]) => {
+      const R = (c.width / 2) * 0.96;
+      const s = Math.round(R * 0.25);
+      const d = c.getContext("2d")!.getImageData(c.width / 2 - s, c.height / 2 - s, 2 * s, 2 * s).data;
+      let n = 0;
+      for (let k = 0; k < d.length; k += 4) if (Math.abs(d[k]! - col[0]!) + Math.abs(d[k + 1]! - col[1]!) + Math.abs(d[k + 2]! - col[2]!) < 30) n++;
+      return n / (d.length / 4);
+    }, rgb);
+    const RED: [number, number, number] = [0xef, 0x44, 0x44];
+    const GREEN: [number, number, number] = [0x22, 0xc5, 0x5e];
+    assert.ok(await share(RED) < 0.3);
+    // Без регистра, Enter: карточка Германии, глобус повёрнут к ней и приближен.
+    await find.fill("германия");
+    await find.press("Enter");
+    await page.locator(".mg-head", { hasText: NAME("DE") }).waitFor();
+    assert.equal(await find.inputValue(), NAME("DE"));
+    assert.match(await cv.getAttribute("class") ?? "", /zoomed/);
+    await page.waitForTimeout(100);
+    assert.ok(await share(RED) > 0.5, `Германия в середине: ${await share(RED)}`);
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), "BODY"); // клавиатура телефона закрыта
+    // Привычное название, кнопка «Найти»: Боливия (зелёная).
+    await find.fill("боливия");
+    await page.locator(".mg-find button").click();
+    await page.locator(".mg-head", { hasText: NAME("BO") }).waitFor();
+    await page.waitForTimeout(100);
+    assert.ok(await share(GREEN) > 0.5, `Боливия в середине: ${await share(GREEN)}`);
+    // Та же страна ещё раз — снова выбрана, а не снята.
+    await find.press("Enter");
+    await page.locator(".mg-head", { hasText: NAME("BO") }).waitFor();
+    // «Англия» — нет в списке названий, но так её ищут.
+    await find.fill("Англия");
+    await find.press("Enter");
+    await page.locator(".mg-head", { hasText: NAME("GB") }).waitFor();
+    // Нет такой — сказано, выбор не сбит; правка поля убирает надпись.
+    await find.fill("Атлантида");
+    await find.press("Enter");
+    assert.equal(sp(await page.locator(".mg-find-miss").innerText()), sp(tr("mg_find_none")));
+    assert.equal(await find.getAttribute("aria-invalid"), "true");
+    assert.ok(sp(await page.locator(".mg-head").innerText()).includes(NAME("GB")));
+    await find.fill("Атлантид");
+    assert.equal(await page.locator(".mg-find-miss").count(), 0);
+    // Пустой поиск — ничего не происходит.
+    await find.fill("");
+    await find.press("Enter");
+    assert.equal(await page.locator(".mg-find-miss").count(), 0);
+    // Подсказки — названия стран на языке человека.
+    const opts = await page.locator("#mg-names option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+    assert.ok(opts.includes(NAME("DE")) && opts.includes(NAME("BO")) && opts.length > 150, String(opts.length));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
+  test("поиск на другом языке и по-английски; страна без контура на глобусе — только карточка", async () => {
+    const { ctx, page, errors } = await open({ lang: "de" });
+    await ready(page);
+    const find = page.locator(".mg-find input");
+    for (const [q, iso2] of [["Deutschland", "DE"], ["germany", "DE"], ["USA", "US"], ["Turkey", "TR"]] as const) {
+      await find.fill(q);
+      await find.press("Enter");
+      await page.locator(".mg-head", { hasText: NAME(iso2, "de") }).waitFor();
+    }
+    // Монако на глобусе 1:110 млн не нарисовано: карточка есть, ошибок нет.
+    await find.fill("Monaco");
+    await find.press("Enter");
+    await page.locator(".mg-head", { hasText: NAME("MC", "de") }).waitFor();
+    assert.equal(sp(await page.locator(".mg-none").innerText()), sp(tr("mg_none", "de")));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("экраны ×1, ×2, ×3: кнопки приближения и страны — не меньше 32 px", async () => {
     for (const dpr of [1, 2, 3]) {
       const { ctx, page, errors } = await open({ dpr });
       await ready(page);
-      const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".mg-zoom button, .mg-chips .chip")]
+      const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".mg-zoom button, .mg-chips .chip, .mg-find input, .mg-find button")]
         .map((el) => ({ el, b: el.getBoundingClientRect() }))
         .filter(({ b }) => b.width > 0 && (b.width < 31.5 || b.height < 31.5))
         .map(({ el, b }) => `${el.className || el.tagName} «${(el.textContent ?? "").slice(0, 8)}» ${Math.round(b.width)}×${Math.round(b.height)}`));

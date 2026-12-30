@@ -141,7 +141,8 @@ class AddressTest(unittest.TestCase):
                     "ftp://sdmx.oecd.org/x", "file:///etc/passwd", "https://127.0.0.1/", "https://[::1]/", "//sdmx.oecd.org/x",
                     "https://sdmx.oecd.org\n.evil/x", "https://[bad/x", "https://www.oecd.org/x",
                     "http://api.worldbank.org/v2", "https://ec.europa.eu.evil.com/x", "https://worldbank.org/x",
-                    "https://api.worldbank.org@evil.com/x"):
+                    "https://api.worldbank.org@evil.com/x", "http://rplumber.ilo.org/data", "https://ilo.org/x",
+                    "https://rplumber.ilo.org.evil.com/x", "https://www.ilo.org/x"):
             self.assertFalse(cal._allowed(bad), bad)
         self.assertIsNone(cal._fetch("https://evil.com/", 10))
 
@@ -165,14 +166,19 @@ class TextTest(unittest.TestCase):
         # Подменённый CSV: чужие коды, текст и разметка в полях — в ответ не попадает ничего, кроме наших кодов и чисел.
         evil = fake.csv_bytes([("<script>", "M", "LI", "2026-11", "100"), ("USA", "M", "LI", "2026-11<b>", "100"),
                                ("USA", "M", "LI<b>", "2026-11", "100"), ("USA\u202e", "M", "LI", "2026-11", "100"),
-                               ("USA", "M", "LI", "2026-11", "100 OR 1=1")], measure=True)
+                               ("USA", "M", "LI", "2026-11", "100 OR 1=1"),
+                               ("USA", "M", "LI", "\u0662\u0660\u0662\u0666-11", "100")], measure=True)
         self.assertEqual(cal.parse_oecd(evil, "cli"), {})
         # То же у Евростата и Всемирного банка: разметка и чужие коды — мимо.
         evil_e = fake.jsonstat([("<b>", "2026-11", 1.0), ("FR\u202e", "2026-11", 1.0), ("FR", "2026-11<b>", 1.0),
                                 ("FR", "2026-11", "1<b>")])
         self.assertEqual(cal.parse_estat(evil_e, "cpi"), {})
-        evil_w = fake.wb_json([("<script>", "2026M07", 1.0), ("USA", "2026M07<b>", 1.0), ("USA", "2026M07", "1 OR 1")])
+        evil_w = fake.wb_json([("<script>", "2026M07", 1.0), ("USA", "2026M07<b>", 1.0), ("USA", "2026M07", "1 OR 1"),
+                              ("USA", "\u0662\u0660\u0662\u0666M07", 1.0)])
         self.assertEqual(cal.parse_wb(evil_w, "cpi"), {})
+        evil_i = fake.ilo_csv([("<script>", "2026M07", "1", ""), ("USA", "2026M07<b>", "1", ""), ("USA", "2026M07", "1 OR 1", ""),
+                               ("USA\u202e", "2026M07", "1", ""), ("USA", "\u0662\u0660\u0662\u0666M07", "1", "")])
+        self.assertEqual(cal.parse_ilo(evil_i, "une"), {})
         with mock.patch.object(cal, "_now", lambda: fake.NOW), mock.patch.object(cal, "_fetch", fake.Net().fetch), \
                 mock.patch("sys.stderr", io.StringIO()):
             cal._st = cal._State()

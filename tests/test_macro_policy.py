@@ -104,11 +104,11 @@ class ServerPolicyTest(unittest.TestCase):
         tree = server_tree()
         urls = [n.value for n in ast.walk(tree)
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"(?i)[a-z][a-z0-9+.-]*://", n.value)]
-        self.assertEqual(urls, [mac.OECD, mac.ESTAT, mac.WB])
-        self.assertEqual(set(mac.HOSTS), {"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})
+        self.assertEqual(urls, [mac.OECD, mac.ESTAT, mac.WB, mac.ILO])
+        self.assertEqual(set(mac.HOSTS), {"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org", "rplumber.ilo.org"})
         for url, _ in mac.SOURCES.values():
             u = url(1799582400)
-            self.assertTrue(u.startswith((mac.OECD, mac.ESTAT, mac.WB)) and mac._allowed(u), u)
+            self.assertTrue(u.startswith((mac.OECD, mac.ESTAT, mac.WB, mac.ILO)) and mac._allowed(u), u)
             self.assertNotRegex(u, r"[#\s]")
         # Опросы доверия (BCICP, CCICP) — с правами третьих лиц: их нет (30.12.2026).
         self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"BCICP|CCICP|bci|cci")
@@ -121,6 +121,14 @@ class ServerPolicyTest(unittest.TestCase):
         # МВФ не используется: коммерческое использование — только с разрешения.
         self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"(?i)imf\.org")
         self.assertEqual({n.split("_")[0] for n in mac.SOURCES}, set(mac.SRC_ORDER))
+        # МОТ (ILOSTAT) — только безработица (CC BY 4.0 на страницах МОТ «Rights
+        # and permissions», 31.12.2026): итог по полу и возрасту 15+, без
+        # микроданных (их условия другие).
+        ilo = [u(1799582400) for n, (u, _) in mac.SOURCES.items() if n.startswith("ilo_")]
+        self.assertEqual(len(ilo), 2)
+        for u in ilo:
+            self.assertRegex(u, r"^https://rplumber\.ilo\.org/data/indicator/\?id=UNE_DEAP_SEX_AGE_RT_[MQ]&sex=SEX_T"
+                                r"&classif1=AGE_YTHADULT_YGE15&format=\.csv&timefrom=2017$")
 
     def test_endpoint_takes_nothing_from_outside(self):
         self.assertEqual(list(inspect.signature(mac.data).parameters), ["wait"])
@@ -191,7 +199,7 @@ class ClientPolicyTest(unittest.TestCase):
         code = strip_comments(read("src/screens/MacroSources.tsx"))
         urls = re.findall(r'"(https?://[^"]*)"', code)
         self.assertEqual(urls, ["https://data-explorer.oecd.org/", "https://ec.europa.eu/eurostat/web/main/data/database",
-                                "https://datacatalog.worldbank.org/search/dataset/0037798",
+                                "https://datacatalog.worldbank.org/search/dataset/0037798", "https://ilostat.ilo.org/",
                                 "https://creativecommons.org/licenses/by/4.0/", "https://www.naturalearthdata.com/"])
         for pat in CLIENT_BANNED:
             if pat not in (r"openExternal", r"https?://"):

@@ -1427,7 +1427,7 @@ export interface MacroInd {
   l?: number;
   n?: number;
   /** Источник ряда. */
-  s: "oecd" | "estat" | "wb";
+  s: "oecd" | "estat" | "wb" | "ilo";
 }
 
 /** Страна: цвет по индексу (g — хорошо, y — средне, r — плохо, n — данных мало),

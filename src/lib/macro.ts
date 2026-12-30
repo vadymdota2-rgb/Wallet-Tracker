@@ -36,7 +36,7 @@ export const PHASES: readonly MacroPhase[] = ["up", "slow", "down", "rec"];
 /** Меньше этого стран с показателем — места среди стран не показываем. */
 export const RANK_MIN = 5;
 export type MacroSrc = MacroInd["s"];
-export const SOURCES: readonly MacroSrc[] = ["oecd", "estat", "wb"];
+export const SOURCES: readonly MacroSrc[] = ["oecd", "estat", "wb", "ilo"];
 /** Оценка уровня от этого — «лучше нормы», до минус этого — «хуже нормы»
  *  (как MOVE_SIGN сервера для движения: половина обычного разброса). */
 export const LEVEL_SIGN = 0.25;
@@ -289,9 +289,12 @@ export function hit(shapes: readonly Shape[], lon: number, lat: number): string 
   return shapes.find((s) => s.r.some((ring) => inRing(lon, lat, ring)))?.id ?? "";
 }
 
+/** Самый длинный контур страны (материк, а не острова). */
+const longest = (shape: Shape): number[] => shape.r.reduce((a, b) => (b.length > a.length ? b : a), [] as number[]);
+
 /** Центр страны для поворота глобуса к ней: середина самого длинного контура. */
 export function center(shape: Shape): [number, number] {
-  const ring = shape.r.reduce((a, b) => (b.length > a.length ? b : a), [] as number[]);
+  const ring = longest(shape);
   let lon = 0;
   let lat = 0;
   const n = ring.length / 2;
@@ -300,6 +303,75 @@ export function center(shape: Shape): [number, number] {
     lat += ring[k + 1]! / 10;
   }
   return n ? [lon / n, lat / n] : [0, 0];
+}
+
+/** Масштаб, с которым найденная страна видна целиком и крупно: её радиус
+ *  (от центра до дальней точки самого длинного контура, по сфере) — на
+ *  FIT_SHARE радиуса круга; не меньше FIT_MIN (подписи видны и у больших
+ *  стран), не больше ZOOM_MAX (маленькие). */
+export const FIT_SHARE = 0.45;
+export const FIT_MIN = 1.6;
+export function fitZoom(shape: Shape): number {
+  const [lon0, lat0] = center(shape);
+  const ring = longest(shape);
+  let far = 0;
+  for (let k = 0; k + 1 < ring.length; k += 2) {
+    const l = (ring[k]! / 10 - lon0) * RAD;
+    const p = (ring[k + 1]! / 10) * RAD;
+    const p0 = lat0 * RAD;
+    const cos = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * Math.cos(p) * Math.cos(l);
+    far = Math.max(far, Math.acos(Math.max(-1, Math.min(1, cos))));
+  }
+  const r = Math.sin(Math.min(far, Math.PI / 2));
+  return clampZoom(Math.max(FIT_MIN, r > 0 ? FIT_SHARE / r : ZOOM_MAX));
+}
+
+// ── поиск страны словами ───────────────────────────────────────────────
+
+/** Название для сравнения: без регистра, ударений и знаков (ё = е, é = e,
+ *  «Конго - Киншаса» = «конго киншаса»), пробелы — одиночные. */
+export function foldName(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("en")
+    .replace(/[\s\p{P}\p{S}]+/gu, " ").trim();
+}
+
+/** Привычные названия, которых нет в Intl.DisplayNames (старые и
+ *  разговорные): ищутся наравне с остальными, на экран не выводятся. */
+export const ALIASES: readonly (readonly [string, string])[] = Object.freeze([
+  ["BLR", "Белоруссия"], ["GBR", "Англия"], ["GBR", "England"], ["NLD", "Голландия"], ["NLD", "Holland"],
+  ["CIV", "Ivory Coast"], ["USA", "Америка"], ["USA", "America"], ["TUR", "Turkey"], ["CZE", "Czech Republic"],
+  ["SWZ", "Swaziland"], ["SWZ", "Свазиленд"], ["COD", "DRC"], ["COD", "ДРК"], ["ARE", "UAE"],
+] as const);
+
+/** Страна по словам человека. names — списки «код → название» (язык
+ *  человека, английский, короткие вроде «США», «UK»); код ISO тоже годится
+ *  («DEU», «de»). Лучше всего — точное совпадение, потом начало названия,
+ *  потом начало слова в нём, потом кусок внутри (от двух знаков). Равные —
+ *  короче название, потом раньше по списку. Ничего — null. */
+export function findCountry(query: string, names: readonly Readonly<Record<string, string>>[],
+  known: ReadonlySet<string> = new Set()): string | null {
+  const q = foldName(query);
+  if (!q) return null;
+  let found: string | null = null;
+  let top = Infinity;
+  let shortest = Infinity;
+  // Равные по совпадению: сперва страна с данными (known), потом короче название.
+  const consider = (code: string, rank: number, len: number) => {
+    const r = rank * 2 + (known.has(code) ? 0 : 1);
+    if (r < top || (r === top && len < shortest)) [found, top, shortest] = [code, r, len];
+  };
+  for (const code of Object.keys(ISO2)) {
+    if (q === foldName(code) || q === foldName(ISO2[code]!)) consider(code, 0, 0);
+  }
+  for (const [code, name] of [...names.flatMap((list) => Object.entries(list)), ...ALIASES]) {
+    const n = own(ISO2, code) && typeof name === "string" ? foldName(name) : "";
+    if (!n) continue;
+    if (n === q) consider(code, 0, n.length);
+    else if (n.startsWith(q)) consider(code, 1, n.length);
+    else if (n.split(" ").some((w) => w.startsWith(q))) consider(code, 2, n.length);
+    else if (q.length >= 2 && n.includes(q)) consider(code, 3, n.length);
+  }
+  return found;
 }
 
 /** Контуры из src/assets/globe.json: того вида — список, иначе пусто. */

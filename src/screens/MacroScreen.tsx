@@ -26,7 +26,7 @@ import type { DictKey } from "../i18n/types";
 import { haptic } from "../lib/telegram";
 import { fetchMacro, peekMacro } from "../lib/api";
 import {
-  COLORS, INDS, ISO2, LABEL_ZOOM, levelOf, rankOf, whyOf, type MacroSrc, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
+  COLORS, INDS, ISO2, LABEL_ZOOM, findCountry, fitZoom, levelOf, rankOf, whyOf, type MacroSrc, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
   wrap, type MacroColor, type Shape,
 } from "../lib/macro";
 import { Card, Empty, Skeleton } from "../components/ui";
@@ -75,6 +75,53 @@ function countryName(lang: Lang, iso3: string): string {
   }
 }
 
+/** Названия всех стран на языке lang (style "short" — «США», «UK»); нет
+ *  Intl.DisplayNames — пусто: поиск тогда — по кодам и английским. */
+function regionNames(lang: string, style: "long" | "short"): Record<string, string> {
+  try {
+    const d = new Intl.DisplayNames([lang], { type: "region", style });
+    return Object.fromEntries(Object.keys(ISO2).map((k) => [k, d.of(ISO2[k]!) ?? ""]));
+  } catch {
+    return {};
+  }
+}
+
+/** Поиск страны словами (для тех, кто не знает карты): Enter — глобус
+ *  поворачивается к стране и приближает её, под глобусом — её карточка. */
+function CountryFind({ lang, names, known, onFind }: {
+  lang: Lang; names: Record<string, string>; known: ReadonlySet<string>; onFind: (code: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [miss, setMiss] = useState(false);
+  const lists = useMemo(() => [names, regionNames(lang, "short"), regionNames("en", "long"), regionNames("en", "short")],
+    [lang, names]);
+  const options = useMemo(() => {
+    const by = new Intl.Collator(lang);
+    return [...new Set(Object.values(names))].filter((n) => n && !/^[A-Z]{3}$/.test(n)).sort(by.compare);
+  }, [lang, names]);
+  return (
+    <form className="mg-find" role="search" onSubmit={(e) => {
+      e.preventDefault();
+      const code = findCountry(query, lists, known);
+      setMiss(!code && query.trim() !== "");
+      if (!code) return;
+      haptic("select");
+      setQuery(names[code] ?? query);
+      // Клавиатура телефона закрывается — глобус и карточка видны.
+      (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.blur();
+      onFind(code);
+    }}>
+      <input type="search" value={query} list="mg-names" maxLength={60}
+        onChange={(e) => { setQuery(e.target.value); setMiss(false); }}
+        placeholder={t(lang, "mg_find")} aria-label={t(lang, "mg_find")} enterKeyHint="search"
+        autoComplete="off" autoCorrect="off" spellCheck={false} aria-invalid={miss || undefined} />
+      <datalist id="mg-names">{options.map((n) => <option key={n} value={n} />)}</datalist>
+      <button type="submit">{t(lang, "mg_find_go")}</button>
+      {miss ? <p className="mg-find-miss" role="status">{t(lang, "mg_find_none")}</p> : null}
+    </form>
+  );
+}
+
 /** Дата сборки ответа — «когда данные получены» (Евростат просит дату). */
 function dayLabel(lang: Lang, at: number): string {
   try {
@@ -115,7 +162,7 @@ function num(lang: Lang, v: number, pct: boolean): string {
 const HOW: readonly DictKey[] = [
   "mg_how_1", "mg_how_2", "mg_how_3", "mg_how_4", "mg_how_5", "mg_how_6", "mg_how_7", "mg_how_8", "mg_how_9",
 ];
-const SRC_KEY: Record<MacroSrc, DictKey> = { oecd: "mg_from_oecd", estat: "mg_from_estat", wb: "mg_from_wb" };
+const SRC_KEY: Record<MacroSrc, DictKey> = { oecd: "mg_from_oecd", estat: "mg_from_estat", wb: "mg_from_wb", ilo: "mg_from_ilo" };
 const LEVEL_KEY: Record<"-1" | "0" | "1", DictKey> = { "-1": "mg_lv_bad", "0": "mg_lv_ok", "1": "mg_lv_good" };
 
 /** Индекс или его половина: число и полоска 0–100. */
@@ -213,9 +260,9 @@ function CountryCard({ lang, code, c, reply }: { lang: Lang; code: string; c: Ma
   );
 }
 
-function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
+function Globe({ shapes, reply, sel, onPick, label, names, lang, focus }: {
   shapes: Shape[]; reply: MacroReply; sel: string; onPick: (code: string) => void; label: string;
-  names: Record<string, string>; lang: Lang;
+  names: Record<string, string>; lang: Lang; focus: { code: string; n: number } | null;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const view = useRef({ lon: 10, lat: TILT, k: 1, kTo: 1, touched: 0, target: null as [number, number] | null });
@@ -231,6 +278,16 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang }: {
     const s = sel ? shapes.find((x) => x.id === sel) : undefined;
     if (s) view.current.target = center(s);
   }, [sel, shapes]);
+
+  // Найдена поиском — ещё и приблизить, чтобы страна была крупно (n — новый
+  // поиск той же страны тоже приближает заново).
+  useEffect(() => {
+    const s = focus ? shapes.find((x) => x.id === focus.code) : undefined;
+    if (!s) return;
+    view.current.target = center(s);
+    setZoom(fitZoom(s));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus, shapes]);
 
   // Центр каждой страны — один раз на контуры (подписи на крупном масштабе);
   // размер (точек в самом длинном контуре) — чья подпись важнее, когда тесно.
@@ -492,6 +549,7 @@ export function MacroScreen() {
   const [failed, setFailed] = useState(false);
   const [shapes, setShapes] = useState<Shape[]>([]);
   const [sel, setSel] = useState("");
+  const [focus, setFocus] = useState<{ code: string; n: number } | null>(null);
 
   useEffect(() => {
     void fetchMacro().then((r) => {
@@ -511,6 +569,11 @@ export function MacroScreen() {
       .sort((a, b) => by.compare(names[a] ?? a, names[b] ?? b))] as const);
   }, [reply, lang, names]);
   const pick = (code: string) => setSel((s) => (s === code ? "" : code));
+  const known = useMemo(() => new Set(reply ? Object.keys(reply.countries) : []), [reply]);
+  const find = (code: string) => {
+    setSel(code);
+    setFocus((f) => ({ code, n: (f?.n ?? 0) + 1 }));
+  };
   const label = count
     ? `${t(lang, "mg_title")}: ${COLORS.map((c) => `${t(lang, COLOR_KEY[c])} — ${count[c]}`).join(", ")}`
     : t(lang, "mg_title");
@@ -524,9 +587,10 @@ export function MacroScreen() {
         <>
           {/* Сервер не ответил, а на экране — копия с телефона: так и сказано. */}
           {failed ? <p className="lq-stale" role="status">{t(lang, "mg_old", { d: dayLabel(lang, reply.at) })}</p> : null}
+          <CountryFind lang={lang} names={names} known={known} onFind={find} />
           <div className="mg-wrap">
             {shapes.length ? (
-              <Globe shapes={shapes} reply={reply} sel={sel} onPick={pick} label={label} names={names} lang={lang} />
+              <Globe shapes={shapes} reply={reply} sel={sel} onPick={pick} label={label} names={names} lang={lang} focus={focus} />
             ) : <div className="mg-globe mg-wait" aria-hidden="true" />}
           </div>
           <div className="mg-legend">

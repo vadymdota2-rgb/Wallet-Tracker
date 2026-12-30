@@ -116,6 +116,17 @@ class RuleTest(Base):
         # Изменений меньше NORM_MIN — их разброс (здесь 2 × 1.4826) не берём, только MOVE_FLOOR.
         few = {0: 1.0, 3: 3.0, 6: 1.0, 9: 3.0, 12: 1.0}
         self.assertEqual(mac.move("gdp", few, 9, 6), 1.0)
+        # Шаг lag (у МОТ — год): обычные изменения — тоже за год. Сезонная
+        # «горка» за три месяца велика, за год — ноль: улучшение на 0.05 за год —
+        # заметно (0.25), а за три месяца сезонный спад выглядел бы ростом.
+        hill = [0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]
+        season = {m: 5.0 + 0.5 * hill[m % 12] for m in range(48)}
+        season[47] -= 0.05
+        self.assertAlmostEqual(mac.move("une", season, 47, 35, lag=12), 0.25)
+        self.assertAlmostEqual(mac.move("une", season, 47, 35, lag=3), 0.0169, places=4)
+        self.assertAlmostEqual(mac.move("une", season, 47, 44, lag=3), 0.5227, places=4)
+        self.assertEqual(mac.YOY_LAG, 12)
+        self.assertEqual(mac.YOY_SOURCES, {"ilo"})
 
     def test_direction_needs_more_than_noise(self):
         self.assertEqual(mac.direction(mac.MOVE_SIGN), 1)
@@ -191,6 +202,10 @@ class RuleTest(Base):
         self.assertEqual(mac.pair({q2: 1.0, q2 - 3: 2.0}, "Q", JAN_2027), (q2, q2 - 3))
         self.assertIsNone(mac.pair({q2 - 3: 1.0, q2 - 6: 2.0}, "Q", JAN_2027))
         self.assertIsNone(mac.pair({}, "M", JAN_2027))
+        # Год назад (lag 12): пара — ровно тот же месяц; без него — нет пары.
+        yr = {nov: 3.0, nov - 3: 3.5, nov - 12: 4.0, nov - 13: 4.5}
+        self.assertEqual(mac.pair(yr, "M", JAN_2027, 12, 12), (nov, nov - 12))
+        self.assertIsNone(mac.pair({nov: 3.0, nov - 3: 3.5, nov - 13: 4.5}, "M", JAN_2027, 12, 12))
 
     def test_yoy_from_levels(self):
         k = ("KEN", "ip", "M", "wb")
@@ -269,7 +284,7 @@ class ParseTest(Base):
 
     def test_world_bank(self):
         got = mac.parse_wb(fake.PAGES["CPTOTSAXNZGY"], "cpi")
-        self.assertEqual({k[0] for k in got}, {"KEN", *fake.FILL_W})       # AME, пустой код, null, 2026Q5, 2026M13 — мимо
+        self.assertEqual({k[0] for k in got}, {"KEN", "BOL", *fake.FILL_W})       # AME, пустой код, null, 2026Q5, 2026M13 — мимо
         self.assertEqual(len(got[("KEN", "cpi", "M", "wb")]), len(fake.WB_MONTHS))
         self.assertEqual(got[("KEN", "cpi", "M", "wb")][2026 * 12 + 6], 5.0)
         # Промышленность — уровни; рост г/г считаем сами.
@@ -285,6 +300,22 @@ class ParseTest(Base):
         for bad in (None, b"", b"{}", b"[1]", b"[1, 2]", b'[{}, [1, "x", {"value": 1}]]', b'[{}, {"a": 1}, 3]'):
             self.assertEqual(mac.parse_wb(bad, "cpi"), {}, bad)
         self.assertEqual(self.err.getvalue(), "")
+
+    def test_ilo(self):
+        m = mac.SOURCES["ilo_une_m"][1](fake.PAGES["UNE_DEAP_SEX_AGE_RT_M"])
+        q = mac.SOURCES["ilo_une_q"][1](fake.PAGES["UNE_DEAP_SEX_AGE_RT_Q"])
+        # «U» (ненадёжное), агрегат X01, плохие период и число — мимо.
+        self.assertEqual({k[0] for k in m}, {"KEN", "DOM", *fake.FILL_I})
+        self.assertEqual({k[0] for k in q}, {"BOL", *fake.FILL_IQ})
+        self.assertEqual(max(m[("DOM", "une", "M", "ilo")]), 2026 * 12 + 10)          # 2026M12 с «U» — мимо
+        self.assertEqual(len(m[("DOM", "une", "M", "ilo")]), len(fake.MONTHS))
+        self.assertEqual(q[("BOL", "une", "Q", "ilo")][2026 * 12 + 8], 3.0)          # 2026Q3 → сентябрь
+        self.assertEqual(set(q), {(a, "une", "Q", "ilo") for a in ("BOL", *fake.FILL_IQ)})
+        for bad in (None, b"", b"\xff\xfe", b"ref_area,time,obs_value\nUSA,2026M01,", b"x\0y"):
+            self.assertEqual(mac.parse_ilo(bad, "une"), {}, bad)
+        row = b"ref_area,time,obs_value,obs_status\nUSA,2026M01,4.0,\nUSA,2026Q1,4.5,B\nUSA,2026M02,4.1,U\n"
+        self.assertEqual(mac.parse_ilo(row, "une"), {("USA", "une", "M", "ilo"): {2026 * 12: 4.0},
+                                                     ("USA", "une", "Q", "ilo"): {2026 * 12 + 2: 4.5}})
 
     def test_world_bank_second_page_is_not_silent(self):
         # Банк отдаёт не больше 32 000 строк; страниц больше одной — часть стран
@@ -339,7 +370,15 @@ class BuildTest(Base):
         # Инфляция ОЭСР старая — берётся Евростат; безработица есть у ОЭСР — она первая.
         self.assertEqual((c["FRA"]["i"]["cpi"]["s"], c["FRA"]["i"]["une"]["s"]), ("estat", "oecd"))
         self.assertEqual({i["s"] for i in c["BGR"]["i"].values()}, {"estat"})
-        self.assertEqual({i["s"] for i in c["KEN"]["i"].values()}, {"wb"})
+        self.assertEqual({i["s"] for i in c["KEN"]["i"].values()}, {"wb"})     # МОТ — последний: только пробелы
+        # МОТ: квартал к тому же кварталу год назад; у Боливии с инфляцией ВБ — индекс.
+        bol = c["BOL"]
+        self.assertEqual((bol["i"]["une"]["s"], bol["i"]["une"]["at"], bol["i"]["une"]["pat"]), ("ilo", "2026-Q3", "2025-Q3"))
+        self.assertEqual((bol["i"]["une"]["d"], bol["c"]), (1, "g"))
+        dom = c["DOM"]
+        self.assertEqual((dom["i"]["une"]["at"], dom["i"]["une"]["pat"], dom["i"]["une"]["d"]), ("2026-11", "2025-11", -1))
+        self.assertEqual((dom["c"], set(dom["i"])), ("n", {"une"}))
+        self.assertEqual(mac.SRC_ORDER[-1], "ilo")
         self.assertEqual((c["KEN"]["i"]["gdp"]["at"], c["KEN"]["i"]["gdp"]["d"]), ("2026-Q3", -1))
         self.assertIn("SRB", c)
         self.assertNotIn("XKX", c)       # Косово — только у Евростата, а его там брать нельзя

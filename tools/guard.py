@@ -2378,7 +2378,7 @@ say("календарь: фильтр по странам (решение ФРС
 # двойным касанием и кнопками.
 _wmac = read(f"{APP}/wt_macro.py")
 _mscr = read(f"{APP}/src/screens/MacroScreen.tsx")
-say("макро-глобус: модуль wt_macro (ОЭСР, Евростат, Всемирный банк — без опросов с чужими правами и без МВФ), своя модель — индекс страны 0–100 по норме страны и движению (правило владельца 30.12.2026), фаза цикла ОЭСР, «почему» и место среди стран, бесплатный, зум, контуры Natural Earth, тесты и мутации в CI",
+say("макро-глобус: модуль wt_macro (ОЭСР, Евростат, Всемирный банк, МОТ — без опросов с чужими правами и без МВФ), своя модель — индекс страны 0–100 по норме страны и движению (правило владельца 30.12.2026), фаза цикла ОЭСР, «почему» и место среди стран, бесплатный, зум, поиск страны словами, контуры Natural Earth, тесты и мутации в CI",
     "    if x >= GREEN:" in _wmac and "    if x <= RED:" in _wmac and "GREEN = 60" in _wmac and "RED = 40" in _wmac
     and '"growth": ("gdp", "ip", "cli"), "labor": ("une",), "prices": ("cpi",),' in _wmac
     and '"wb_gdp"' in _wmac and not re.search(r'WB \+ "(DXGSRMRCH|DMGSRMRCH|DPANUS|DSTKMKT|NEER|REER)', _wmac)
@@ -2392,13 +2392,16 @@ say("макро-глобус: модуль wt_macro (ОЭСР, Евростат,
     and not re.search(r"BCICP|CCICP|imf\.org", _wmac.split('"""', 2)[2])
     and "def phase(" in _wmac and "export function whyOf(" in read(f"{APP}/src/lib/macro.ts")
     and "export function rankOf(" in read(f"{APP}/src/lib/macro.ts") and "export function levelOf(" in read(f"{APP}/src/lib/macro.ts")
-    and 'HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})' in _wmac and "macro_data = wt_macro.data" in api
+    and 'HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org", "rplumber.ilo.org"})' in _wmac and "macro_data = wt_macro.data" in api
+    and 'SRC_ORDER = ("oecd", "estat", "wb", "ilo")' in _wmac and 'YOY_SOURCES = frozenset({"ilo"})' in _wmac
+    and "lag = YOY_LAG if src in YOY_SOURCES else LAG" in _wmac
+    and "export function findCountry(" in read(f"{APP}/src/lib/macro.ts") and "<CountryFind " in _mscr and "setZoom(fitZoom(s))" in _mscr
     and "wt_macro.set_cache_dir(CACHE_DIR)" in api and "macro_data()" in pybody(api, "def liq_warm_refresher(")
     and '"macro"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]
     and '"macro"' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]
     and all(x in _mscr for x in ("pinch(", "wheel(", "dragView(", 'aria-label={t(lang, "mg_zoom_in")}', "LABEL_ZOOM"))
     and os.path.isfile(f"{APP}/src/assets/globe.json")
-    and all(x in read(f"{APP}/LICENSE") for x in ("Natural Earth", "Eurostat", "World Bank", "i18n-iso-countries"))
+    and all(x in read(f"{APP}/LICENSE") for x in ("Natural Earth", "Eurostat", "World Bank", "ILOSTAT", "i18n-iso-countries"))
     and all(os.path.exists(f"{APP}/tests/{x}") for x in ("test_macro_api.py", "test_macro_fuzz.py", "test_macro_security.py",
                                                         "test_macro_policy.py", "macro.test.ts", "macro.props.test.ts",
                                                         "e2e/macro.e2e.test.ts", "fixtures/macro.json"))
