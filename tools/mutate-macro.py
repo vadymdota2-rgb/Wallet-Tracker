@@ -122,7 +122,10 @@ PY = [
     ('area = country.get("id") if isinstance(country, dict) else None', 'area = r.get("countryiso3code")',
      "Всемирный банк: код — в country.id"),
     ("100 * (v / ser[m - 12] - 1)", "100 * (v / ser[m - 12])", "рост г/г — в процентах"),
-    ('        got = {m: v for m, v in got.items() if IND["ip"][1] <= v <= IND["ip"][2]}\n', "", "рост г/г — правдоподобный"),
+    ('        got = {m: v for m, v in got.items() if IND[ind][1] <= v <= IND[ind][2]}\n', "", "рост г/г — правдоподобный"),
+    ('if IND[ind][1] <= v <= IND[ind][2]}', 'if IND["ip"][1] <= v <= IND["ip"][2]}', "рост г/г — пределы своего показателя"),
+    ("{m.group(2) or 'Q' + m.group(3)}", "{m.group(2)}", "Всемирный банк: квартал «2026Q3»"),
+    ('lambda raw: yoy(parse_wb(raw, "gdp", LEVEL), "gdp")', 'lambda raw: parse_wb(raw, "gdp", LEVEL)', "ВВП банка — рост из уровней"),
     # Ревизия прав и кода 31.12.2026.
     ("if area in ESTAT_OK and isinstance(t, str):", "if area and isinstance(t, str):", "Евростат — только ЕС, ЕАСТ и кандидаты"),
     ('return (parts[3] != "estat" or parts[0] in ESTAT_OK) and all(', "return all(", "копия: Евростат — только разрешённые страны"),

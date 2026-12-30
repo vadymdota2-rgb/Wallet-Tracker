@@ -113,6 +113,11 @@ class ServerPolicyTest(unittest.TestCase):
         # Опросы доверия (BCICP, CCICP) — с правами третьих лиц: их нет (30.12.2026).
         self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"BCICP|CCICP|bci|cci")
         self.assertIn("LI.IX", mac.CLI_URL)
+        # Из Global Economic Monitor — только показатели без пометки «по данным
+        # МВФ» (у экспорта, импорта, курсов, фондовых рынков, NEER и REER она
+        # есть, 31.12.2026): МВФ коммерческое использование — только с разрешения.
+        wb_ids = set(re.findall(r"WB \+ \"([A-Z_]+)\?", read("wt_macro.py")))
+        self.assertEqual(wb_ids, {"CPTOTSAXNZGY", "UNEMPSA_", "IPTOTSAKD", "NYGDPMKTPSAKD"})
         # МВФ не используется: коммерческое использование — только с разрешения.
         self.assertNotRegex(read("wt_macro.py").split('"""', 2)[2], r"(?i)imf\.org")
         self.assertEqual({n.split("_")[0] for n in mac.SOURCES}, set(mac.SRC_ORDER))

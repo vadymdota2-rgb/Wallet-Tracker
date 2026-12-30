@@ -59,8 +59,8 @@ for name, part in sorted(s.items()):
 PY
 ```
 
-Ожидаю: десять наборов `estat_cpi estat_gdp estat_une oecd_cli oecd_cpi
-oecd_gdp oecd_une wb_cpi wb_ip wb_une`, у каждого не меньше 10 рядов
+Ожидаю: одиннадцать наборов `estat_cpi estat_gdp estat_une oecd_cli oecd_cpi
+oecd_gdp oecd_une wb_cpi wb_gdp wb_ip wb_une`, у каждого не меньше 10 рядов
 (обычно десятки, у `wb_cpi` — больше сотни); последний месяц у ОЭСР и
 Евростата — не старше трёх-четырёх месяцев от текущего, у Всемирного банка —
 пяти-шести. Файл — около 2 МБ (10 лет истории). Страны Евростата — только

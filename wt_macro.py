@@ -180,10 +180,16 @@ E_CPI_URL = ESTAT + "prc_hicp_minr?format=JSON&lang=EN&unit=RCH_A&coicop18=TOTAL
 E_UNE_URL = ESTAT + "une_rt_m?format=JSON&lang=EN&s_adj=SA&age=TOTAL&sex=T&unit=PC_ACT"
 E_GDP_URL = ESTAT + "namq_10_gdp?format=JSON&lang=EN&unit=CLV_PCH_SM&s_adj=SCA&na_item=B1GQ"
 WB = "https://api.worldbank.org/v2/country/all/indicator/"
-# Global Economic Monitor (source=15): инфляция г/г, безработица, промышленность (уровень).
+# Global Economic Monitor (source=15): инфляция г/г, безработица, промышленность и ВВП (уровни).
 W_CPI_URL = WB + "CPTOTSAXNZGY?source=15&format=json&per_page=32000"
 W_UNE_URL = WB + "UNEMPSA_?source=15&format=json&per_page=32000"
 W_IP_URL = WB + "IPTOTSAKD?source=15&format=json&per_page=32000"
+# ВВП в постоянных долларах 2010 года, квартальный, сезонно сглаженный (уровень):
+# рост г/г считаем сами. Даёт блок роста странам, где ВВП нет у ОЭСР и
+# Евростата (Казахстан, Кения, Нигерия, Украина, Марокко…). Показатели GEM с
+# пометкой «по данным МВФ» (экспорт, импорт, курсы, фондовые рынки, NEER,
+# REER) не берём: МВФ коммерческое использование разрешает только письменно.
+W_GDP_URL = WB + "NYGDPMKTPSAKD?source=15&format=json&per_page=32000"
 
 HOSTS = frozenset({"sdmx.oecd.org", "ec.europa.eu", "api.worldbank.org"})
 SCHEMES = frozenset({"https"})
@@ -236,10 +242,10 @@ IND: dict[str, tuple[int, float, float]] = {
     "cpi": (0, -50.0, 1000.0), "une": (-1, 0.0, 60.0), "gdp": (1, -50.0, 50.0),
     "ip": (1, -60.0, 60.0), "cli": (1, 50.0, 150.0),
 }
-# Уровень промышленности Всемирного банка (индекс, у части стран — в валюте): положительный.
-IP_LEVEL = (1e-6, 1e15)
+# Уровни Всемирного банка (промышленность, ВВП — в постоянных долларах): положительные.
+LEVEL = (1e-6, 1e15)
 PERIOD = re.compile(r"(\d{4})-(?:(0[1-9]|1[0-2])|Q([1-4]))")
-WB_PERIOD = re.compile(r"(\d{4})M(0[1-9]|1[0-2])")
+WB_PERIOD = re.compile(r"(\d{4})(?:M(0[1-9]|1[0-2])|Q([1-4]))")
 SAVED = "macro_src.json"
 
 Ev = dict[str, Any]
@@ -438,20 +444,21 @@ def parse_wb(raw: bytes | None, ind: str, lim: tuple[float, float] | None = None
         if not isinstance(r, dict) or r.get("value") is None:
             continue
         m = WB_PERIOD.fullmatch(str(r.get("date") or ""))
-        when = month_of(f"{m.group(1)}-{m.group(2)}") if m else None
+        when = month_of(f"{m.group(1)}-{m.group(2) or 'Q' + m.group(3)}") if m else None
         country = r.get("country")
         area = country.get("id") if isinstance(country, dict) else None
         _put(out, area, ind, when, r.get("value"), "wb", lim)
     return out
 
 
-def yoy(levels: Series) -> Series:
-    """Уровни промышленности → рост к тому же месяцу год назад, %. Нет уровня
-    год назад или он не положительный — месяца нет."""
+def yoy(levels: Series, ind: str) -> Series:
+    """Уровни (промышленность, ВВП) → рост к тому же месяцу или кварталу год
+    назад, %. Нет уровня год назад или он не положительный — месяца нет;
+    рост вне пределов показателя ind — тоже."""
     out: Series = {}
     for key, ser in levels.items():
         got = {m: 100 * (v / ser[m - 12] - 1) for m, v in ser.items() if ser.get(m - 12, 0) > 0}
-        got = {m: v for m, v in got.items() if IND["ip"][1] <= v <= IND["ip"][2]}
+        got = {m: v for m, v in got.items() if IND[ind][1] <= v <= IND[ind][2]}
         if got:
             out[key] = got
     return out
@@ -484,6 +491,10 @@ def _wb_dates(now: int, back: int) -> str:
     return f"&date={_since(now, back, 'M')}:{_since(now, 0, 'M')}"
 
 
+def _wb_quarters(now: int, back: int) -> str:
+    return f"&date={_quarter(now, back).replace('-', '')}:{_quarter(now, 0).replace('-', '')}"
+
+
 # Набор → (адрес с параметрами по времени, разбор). Адрес собирается только
 # из констант и сегодняшней даты — снаружи модуль ничего не принимает.
 SOURCES: dict[str, tuple[Callable[[int], str], Callable[[bytes | None], Series]]] = {
@@ -496,7 +507,8 @@ SOURCES: dict[str, tuple[Callable[[int], str], Callable[[bytes | None], Series]]
     "estat_gdp": (lambda now: f"{E_GDP_URL}&sinceTimePeriod={_quarter(now, HISTORY_M)}", lambda raw: parse_estat(raw, "gdp")),
     "wb_cpi": (lambda now: W_CPI_URL + _wb_dates(now, HISTORY_M), lambda raw: parse_wb(raw, "cpi")),
     "wb_une": (lambda now: W_UNE_URL + _wb_dates(now, HISTORY_M), lambda raw: parse_wb(raw, "une")),
-    "wb_ip": (lambda now: W_IP_URL + _wb_dates(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "ip", IP_LEVEL))),
+    "wb_ip": (lambda now: W_IP_URL + _wb_dates(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "ip", LEVEL), "ip")),
+    "wb_gdp": (lambda now: W_GDP_URL + _wb_quarters(now, HISTORY_IP), lambda raw: yoy(parse_wb(raw, "gdp", LEVEL), "gdp")),
 }
 # Меньше этого рядов — ответ не тот (источник переделал набор), прошлое лучше
 # (на 30.12.2026 в каждом наборе — от 17 до 160 рядов).

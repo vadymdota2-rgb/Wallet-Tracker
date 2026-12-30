@@ -173,6 +173,7 @@ class RuleTest(Base):
         self.assertEqual(mac._quarter(fake.NOW, mac.HISTORY_M), "2017-Q1")
         self.assertEqual(mac._quarter(fake.NOW, 4), "2026-Q3")
         self.assertEqual(mac._wb_dates(fake.NOW, mac.HISTORY_IP), "&date=2016M01:2027M01")
+        self.assertEqual(mac._wb_quarters(fake.NOW, mac.HISTORY_IP), "&date=2016Q1:2027Q1")
 
     def test_pair_freshness_and_lag(self):
         nov = 2026 * 12 + 10
@@ -193,12 +194,15 @@ class RuleTest(Base):
 
     def test_yoy_from_levels(self):
         k = ("KEN", "ip", "M", "wb")
-        got = mac.yoy({k: {0: 100.0, 1: 50.0, 12: 105.0, 13: 40.0, 14: 7.0}})
+        got = mac.yoy({k: {0: 100.0, 1: 50.0, 12: 105.0, 13: 40.0, 14: 7.0}}, "ip")
         self.assertAlmostEqual(got[k][12], 5.0)
         self.assertNotIn(14, got[k])     # года назад нет
-        self.assertEqual(mac.yoy({k: {0: 100.0, 12: 300.0}}), {})        # +200 % — неправдоподобно
-        self.assertEqual(mac.yoy({k: {0: 0.0, 12: 1.0}}), {})            # база не положительная
-        self.assertAlmostEqual(mac.yoy({k: {1: 50.0, 13: 40.0}})[k][13], -20.0)
+        self.assertEqual(mac.yoy({k: {0: 100.0, 12: 300.0}}, "ip"), {})        # +200 % — неправдоподобно
+        self.assertEqual(mac.yoy({k: {0: 0.0, 12: 1.0}}, "ip"), {})            # база не положительная
+        self.assertAlmostEqual(mac.yoy({k: {1: 50.0, 13: 40.0}}, "ip")[k][13], -20.0)
+        # У ВВП — свои пределы (±50 %): −55 % — неправдоподобно, у промышленности (±60 %) — ещё нет.
+        self.assertEqual(mac.yoy({k: {0: 100.0, 12: 45.0}}, "gdp"), {})
+        self.assertIn(12, mac.yoy({k: {0: 100.0, 12: 45.0}}, "ip")[k])
 
 
 class ParseTest(Base):
@@ -265,7 +269,7 @@ class ParseTest(Base):
 
     def test_world_bank(self):
         got = mac.parse_wb(fake.PAGES["CPTOTSAXNZGY"], "cpi")
-        self.assertEqual({k[0] for k in got}, {"KEN", *fake.FILL_W})       # AME, пустой код, null, 2026Q3 — мимо
+        self.assertEqual({k[0] for k in got}, {"KEN", *fake.FILL_W})       # AME, пустой код, null, 2026Q5, 2026M13 — мимо
         self.assertEqual(len(got[("KEN", "cpi", "M", "wb")]), len(fake.WB_MONTHS))
         self.assertEqual(got[("KEN", "cpi", "M", "wb")][2026 * 12 + 6], 5.0)
         # Промышленность — уровни; рост г/г считаем сами.
@@ -273,6 +277,11 @@ class ParseTest(Base):
         self.assertAlmostEqual(ip[("USA", "ip", "M", "wb")][2026 * 12 + 6], 3.0)
         self.assertEqual(len(ip[("USA", "ip", "M", "wb")]), len(fake.WB_MONTHS) - 12)
         self.assertEqual(mac.parse_wb(fake.PAGES["IPTOTSAKD"], "ip"), {})          # уровни — вне пределов роста
+        # ВВП — квартальные уровни («2026Q3»), рост г/г — к тому же кварталу год назад.
+        gdp = mac.SOURCES["wb_gdp"][1](fake.PAGES["NYGDPMKTPSAKD"])
+        self.assertEqual(len(gdp[("KEN", "gdp", "Q", "wb")]), len(fake.QUARTERS) - 4)
+        self.assertAlmostEqual(gdp[("KEN", "gdp", "Q", "wb")][2026 * 12 + 8], -0.5)
+        self.assertNotIn(("KEN", "gdp", "M", "wb"), gdp)
         for bad in (None, b"", b"{}", b"[1]", b"[1, 2]", b'[{}, [1, "x", {"value": 1}]]', b'[{}, {"a": 1}, 3]'):
             self.assertEqual(mac.parse_wb(bad, "cpi"), {}, bad)
         self.assertEqual(self.err.getvalue(), "")
@@ -331,6 +340,7 @@ class BuildTest(Base):
         self.assertEqual((c["FRA"]["i"]["cpi"]["s"], c["FRA"]["i"]["une"]["s"]), ("estat", "oecd"))
         self.assertEqual({i["s"] for i in c["BGR"]["i"].values()}, {"estat"})
         self.assertEqual({i["s"] for i in c["KEN"]["i"].values()}, {"wb"})
+        self.assertEqual((c["KEN"]["i"]["gdp"]["at"], c["KEN"]["i"]["gdp"]["d"]), ("2026-Q3", -1))
         self.assertIn("SRB", c)
         self.assertNotIn("XKX", c)       # Косово — только у Евростата, а его там брать нельзя
         # Короткая история — нормы нет, движение есть; «сейчас» без двух блоков уровней — нет.
@@ -370,6 +380,7 @@ class BuildTest(Base):
         self.assertTrue(got["estat_gdp"].endswith("&sinceTimePeriod=2017-Q1"))
         self.assertTrue(got["wb_cpi"].endswith("per_page=32000&date=2017M01:2027M01"))
         self.assertTrue(got["wb_ip"].endswith("&date=2016M01:2027M01"))
+        self.assertTrue(got["wb_gdp"].endswith("per_page=32000&date=2016Q1:2027Q1"))
         self.build(net)
         self.assertEqual(len(net.urls), len(mac.SOURCES))
 

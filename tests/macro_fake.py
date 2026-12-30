@@ -86,7 +86,7 @@ PROFILE = {
     "GRC": [("e", "cpi", "M", B), ("e", "une", "M", B)],
     "SRB": [("e", "cpi", "M", F), ("e", "gdp", "Q", F)],
     # Только Всемирный банк, всё плохо.
-    "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B)],
+    "KEN": [("w", "cpi", "M", B), ("w", "une", "M", B), ("w", "ip", "M", B), ("w", "gdp", "Q", B)],
     # Безработица — всего 12 месяцев: нормы страны нет, только движение.
     "CHL": [("o", "cpi", "M", G), ("o", "une", "S", G)],
 }
@@ -99,7 +99,7 @@ for _c in FILL_O:
 for _c in FILL_E:
     PROFILE[_c] = [("e", i, "Q" if i == "gdp" else "M", F) for i in ("cpi", "une", "gdp")]
 for _c in FILL_W:
-    PROFILE[_c] = [("w", i, "M", F) for i in ("cpi", "une", "ip")]
+    PROFILE[_c] = [("w", i, "M", F) for i in ("cpi", "une", "ip")] + [("w", "gdp", "Q", F)]
 A2 = {"GRC": "EL", "SRB": "RS", "XKX": "XK", "USA": "US", "JPN": "JP", "GBR": "UK", "FRA": "FR", "BGR": "BG", "BEL": "BE", "AUT": "AT", "PRT": "PT", "IRL": "IE",
       "FIN": "FI", "SWE": "SE", "DNK": "DK", "CZE": "CZ", "HUN": "HU", "ROU": "RO"}
 
@@ -158,32 +158,33 @@ def wb_json(rows):
     return json.dumps([{"page": 1, "pages": 1, "per_page": 32000, "total": len(body)}, body]).encode()
 
 
-def levels(points):
-    """Рост г/г по месяцам → уровни (первые 12 месяцев — 100): yoy() сервера
-    вернёт из них тот же рост."""
+def levels(points, lag=12):
+    """Рост г/г по месяцам (кварталам: lag=4) → уровни (первый год — 100):
+    yoy() сервера вернёт из них тот же рост."""
     out, lv = [], []
     for k, (p, v) in enumerate(points):
-        lv.append(100.0 if k < 12 else lv[k - 12] * (1 + v / 100))
+        lv.append(100.0 if k < lag else lv[k - lag] * (1 + v / 100))
         out.append((p, lv[-1]))
     return out
 
 
 def wb_date(p):
-    return p.replace("-", "M")
+    return p.replace("-Q", "Q") if "Q" in p else p.replace("-", "M")
 
 
 def build_pages():
     s = series()
     o = {i: [] for i in ("cpi", "une", "gdp", "cli")}
     e = {i: [] for i in ("cpi", "une", "gdp")}
-    w = {i: [] for i in ("cpi", "une", "ip")}
+    w = {i: [] for i in ("cpi", "une", "ip", "gdp")}
     for (src, ind, area), pts in s.items():
         if src == "o":
             o[ind] += [(area, "Q" if "Q" in p else "M", "LI" if ind == "cli" else "", p, f"{v:.4f}") for p, v in pts]
         elif src == "e":
             e[ind] += [(A2[area], p, round(v, 4)) for p, v in pts]
         else:
-            w[ind] += [(area, wb_date(p), v) for p, v in (levels(pts) if ind == "ip" else pts)]
+            lv = levels(pts) if ind == "ip" else levels(pts, 4) if ind == "gdp" else pts
+            w[ind] += [(area, wb_date(p), v) for p, v in lv]
     # Мусор, который разбор обязан пропустить: агрегат, чужая страна, плохие
     # период и числа, чужой показатель.
     junk = [("OECD", "M", "LI", "2026-11", "100"), ("XXX", "M", "LI", "2026-11", "100"),
@@ -194,7 +195,7 @@ def build_pages():
     # Евростата их данные — только некоммерческие, разбор обязан их отбросить.
     for a2 in ("XK", "US", "JP", "UK"):
         e_junk += [(a2, p, v) for p, v in zip(MONTHS, values("cpi", "G", len(MONTHS)), strict=True)]
-    w_junk = [("AME", "2026M07", 2.0), ("", "2026M07", 2.0), ("USA", "2026M07", None), ("USA", "2026Q3", 2.0)]
+    w_junk = [("AME", "2026M07", 2.0), ("", "2026M07", 2.0), ("USA", "2026M07", None), ("USA", "2026Q5", 2.0), ("USA", "2026M13", 2.0)]
     return {
         "DF_CLI": csv_bytes(o["cli"] + junk, measure=True),
         "DF_PRICES_ALL": csv_bytes([*o["cpi"], ("USA", "M", "", "2026-11", "inf")]),
@@ -206,6 +207,7 @@ def build_pages():
         "CPTOTSAXNZGY": wb_json(w["cpi"] + w_junk),
         "UNEMPSA_": wb_json(w["une"]),
         "IPTOTSAKD": wb_json(w["ip"]),
+        "NYGDPMKTPSAKD": wb_json(w["gdp"]),
     }
 
 
@@ -213,7 +215,7 @@ PAGES = build_pages()
 # Набор источника → часть его адреса (ключ PAGES).
 PART = {"oecd_cli": "DF_CLI", "oecd_cpi": "DF_PRICES_ALL", "oecd_une": "DF_IALFS_UNE_M", "oecd_gdp": "DF_QNA",
         "estat_cpi": "prc_hicp_minr", "estat_une": "une_rt_m", "estat_gdp": "namq_10_gdp",
-        "wb_cpi": "CPTOTSAXNZGY", "wb_une": "UNEMPSA_", "wb_ip": "IPTOTSAKD"}
+        "wb_cpi": "CPTOTSAXNZGY", "wb_une": "UNEMPSA_", "wb_ip": "IPTOTSAKD", "wb_gdp": "NYGDPMKTPSAKD"}
 
 
 class Net:

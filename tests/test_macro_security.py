@@ -206,7 +206,7 @@ class TextTest(unittest.TestCase):
         # Число вне пределов показателя (1e9 % безработицы) — мимо, у всех источников.
         self.assertEqual(cal.parse_wb(fake.wb_json([("USA", "2026M07", 1e9)]), "une"), {})
         self.assertEqual(cal.parse_estat(fake.jsonstat([("FR", "2026-11", -1.0)]), "une"), {})
-        self.assertEqual(cal.yoy({("USA", "ip", "M", "wb"): {0: 1.0, 12: 1e12}}), {})
+        self.assertEqual(cal.yoy({("USA", "ip", "M", "wb"): {0: 1.0, 12: 1e12}}, "ip"), {})
 
 
 class HostileJsonTest(unittest.TestCase):
