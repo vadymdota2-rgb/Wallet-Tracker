@@ -159,6 +159,12 @@ PY = [
     ("build_opener(urllib.request.ProxyHandler({}), ", "build_opener(", "прокси из окружения не берётся"),
     ('        _log(f"{host}: {type(e).__name__}")\n', '        _log(f"{host}: {type(e).__name__}: {e}")\n', "в журнал — без текста ошибки"),
     ("if r is not None and r[\"countries\"]:", "if r is not None:", "пустая сборка — прошлый ответ"),
+    # Ревизия 31.12.2026: перезапуск и ожидание первого ответа.
+    ("        _from_copy()\n", "", "после перезапуска — сразу ответ из копии"),
+    ('            _st.hit = (time.monotonic() - TTL, {"ok": True, "at": now, "countries": got})\n            _st.wake.set()\n',
+     '            _st.hit = (time.monotonic() - TTL, {"ok": True, "at": now, "countries": got})\n', "ответ из копии будит ждущих"),
+    ("        _st.job = None\n        _st.wake.set()\n", "        _st.job = None\n", "сборка кончилась — ждать нечего"),
+    ("COLD_WAIT = 8.0\n", "COLD_WAIT = 50.0\n", "ждать меньше таймаута nginx"),
     ("        if not fresh and job is None and not _busy.is_set():", "        if not fresh:", "сборка — одним потоком"),
     ("fresh = hit is not None and time.monotonic() - hit[0] < TTL", "fresh = False", "свежий ответ — из кэша"),
 ]

@@ -490,6 +490,65 @@ class CacheTest(Base):
         mac._save()
 
 
+class RestartTest(Base):
+    """Ревизия 31.12.2026: выпуск — это перезапуск службы. Раньше глобус после
+    него до 2,5 минут был «нет данных» (первая сборка ходила во все источники),
+    а запрос ждал 50 с при таймауте nginx в 30 с."""
+
+    def setUp(self):
+        super().setUp()
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir, True)
+
+    def test_copy_answers_at_once_network_follows(self):
+        mac.set_cache_dir(self.dir)
+        self.addCleanup(mac.set_cache_dir, None)
+        good = self.build()
+        # Перезапуск: память пуста, копия на диске, сеть отвечает медленно.
+        mac._st = mac._State(dir=self.dir)
+        gate = threading.Event()
+        net = fake.Net()
+
+        def slow(url, limit):
+            gate.wait(10)
+            return net.fetch(url, limit)
+        with mock.patch.object(mac, "_fetch", slow):
+            t0 = time.monotonic()
+            first = mac.data()
+            self.assertLess(time.monotonic() - t0, 2)          # не ждал сеть
+            self.assertEqual(first["countries"], good["countries"])
+            # Ответ из копии — устаревший: свежий уже собирается, второго потока нет.
+            job = mac._st.job
+            self.assertIsNotNone(job)
+            self.assertIs(mac.data(), first)
+            self.assertIs(mac._st.job, job)
+            gate.set()
+            job.join(10)
+        self.assertIsNot(mac.data(), first)
+        self.assertEqual(mac.data()["countries"], good["countries"])
+
+    def test_no_copy_waits_at_most_cold_wait(self):
+        self.assertEqual(mac.COLD_WAIT, 8.0)
+        with open(os.path.join(ROOT, "nginx.conf"), encoding="utf-8") as f:
+            nginx = f.read()
+        api = nginx[nginx.index("location /api/ {"):]
+        limit = float(api[api.index("proxy_read_timeout") + len("proxy_read_timeout"):].split("s;")[0])
+        self.assertLess(mac.COLD_WAIT, limit)                  # ответ раньше, чем nginx сдастся
+        gate = threading.Event()
+        with mock.patch.object(mac, "build", lambda: gate.wait(5) and {"ok": True, "at": 3, "countries": {"USA": {}}}):
+            t0 = time.monotonic()
+            self.assertEqual(mac.data(wait=0.2), {"ok": False, "error": "no_data"})
+            self.assertLess(time.monotonic() - t0, 1)
+            gate.set()
+            mac._st.job and mac._st.job.join(5)
+
+    def test_failed_build_wakes_waiters_at_once(self):
+        with mock.patch.object(mac, "_fetch", fake.Net({k: None for k in fake.PAGES}).fetch):
+            t0 = time.monotonic()
+            self.assertEqual(mac.data(wait=5), {"ok": False, "error": "no_data"})
+            self.assertLess(time.monotonic() - t0, 2)          # сборка кончилась — ждать нечего
+
+
 class DataTest(Base):
     def test_cold_start_waits_then_serves_from_memory(self):
         net = fake.Net()

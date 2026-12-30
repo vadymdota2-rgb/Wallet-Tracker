@@ -91,12 +91,14 @@ TTL = 1800.0
 SRC_TTL = 12 * 3600.0
 RETRY = 1800.0
 # Бюджет одной сборки и предел на один запрос, с (ОЭСР и Евростат отвечают
-# за 1–3 с, Всемирный банк — до 50 с, пока ответ не в его кэше). Первый ответ
-# после запуска человек ждёт не дольше WAIT — дальше «нет данных», а сборка
-# идёт своим чередом.
+# за 1–3 с, Всемирный банк — до 50 с, пока ответ не в его кэше).
 BUDGET = 150.0
 HOP = 60.0
-WAIT = 50.0
+# Сколько запрос без готового ответа ждёт сборку, с (как COLD_WAIT у страха
+# и жадности и доминации; ревизия 31.12.2026: было 50 с — дольше таймаута
+# nginx для /api/ в 30 с, человек получал 504). После перезапуска ответ
+# сначала собирается из копии рядов на диске — без сети, за доли секунды.
+COLD_WAIT = 8.0
 MIN_LEFT = 0.2
 LOG_MAX = 300
 CHUNK = 65_536
@@ -301,6 +303,8 @@ class _State:
     dir: str | None = None
     loaded: bool = False
     job: threading.Thread | None = None
+    # Будит ждущих первый ответ: ответ появился (хоть из копии) или сборка кончилась.
+    wake: threading.Event = field(default_factory=threading.Event)
 
 
 _st = _State()
@@ -763,6 +767,12 @@ def _sources(now: int) -> Series:
                 _st.src[name] = (mono + RETRY, _st.src.get(name, (0.0, {}))[1])
     if changed:
         _save()
+    return _stored()
+
+
+def _stored() -> Series:
+    """Все ряды, что уже есть в памяти (и в копии с диска), — без сети."""
+    _load()
     out: Series = {}
     with _lock:
         for _, ser in _st.src.values():
@@ -781,8 +791,24 @@ def build() -> Ev:
     return {"ok": True, "at": now, "countries": countries(series, now)}
 
 
+def _from_copy() -> None:
+    """После перезапуска (выпуск — это перезапуск) ответа ещё нет: сначала —
+    из копии рядов на диске, сразу, а сеть — следом в той же сборке. Ответ из
+    копии помечен устаревшим: свежий заменит его, как только соберётся."""
+    with _lock:
+        if _st.hit is not None:
+            return
+    now = _now()
+    got = countries(_stored(), now)
+    with _lock:
+        if got and _st.hit is None:
+            _st.hit = (time.monotonic() - TTL, {"ok": True, "at": now, "countries": got})
+            _st.wake.set()
+
+
 def _run() -> None:
     try:
+        _from_copy()
         r = build()
     except Exception as e:  # noqa: BLE001 — сбой сборки не роняет сервер: остаётся прошлый ответ
         _log(f"сборка: {type(e).__name__}: {e}")
@@ -793,10 +819,11 @@ def _run() -> None:
         elif r is not None:
             _log("сборка: ни одной страны — прошлый ответ")
         _st.job = None
+        _st.wake.set()
     _busy.clear()
 
 
-def data(wait: float = WAIT) -> Ev:
+def data(wait: float = COLD_WAIT) -> Ev:
     """Ответ /api/macro. Свежий — из кэша; устаревший — сразу, а новый
     собирается в фоне одним потоком; первого ещё нет — ждём его не дольше wait."""
     with _lock:
@@ -805,6 +832,7 @@ def data(wait: float = WAIT) -> Ev:
         job = _st.job
         if not fresh and job is None and not _busy.is_set():
             _busy.set()
+            _st.wake = threading.Event()
             job = threading.Thread(target=_run, name="macro", daemon=True)
             _st.job = job
             try:
@@ -815,8 +843,9 @@ def data(wait: float = WAIT) -> Ev:
                 _log(f"сборка: поток не запустился ({type(e).__name__})")
                 _st.job = job = None
                 _busy.clear()
+        wake = _st.wake
     if hit is None and job is not None:
-        job.join(wait)
+        wake.wait(wait)
         with _lock:
             hit = _st.hit
     return hit[1] if hit else {"ok": False, "error": "no_data"}
