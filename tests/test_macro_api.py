@@ -279,10 +279,10 @@ class ParseTest(Base):
         # прошлым не сравним — только с разрыва; «ненадёжно» (U) — мимо.
         oecd = (b"REF_AREA,FREQ,MEASURE,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n"
                 b"ISR,M,,2024-10,3.0,A\nISR,M,,2024-11,3.1,\nISR,M,,2024-12,2.8,B\nISR,M,,2025-01,2.9,A\n"
-                b"ISR,M,,2023-06,3.3,B\nHRV,M,,2020-04,-0.2,U\nHRV,M,,2020-05,0.1,A\n")
+                b"ISR,M,,2023-06,3.3,B\nHRV,M,,2020-04,9.9,U\nHRV,M,,2020-05,4.1,A\n")
         got = mac.parse_oecd(oecd, "une")
         self.assertEqual(got[("ISR", "une", "M", "oecd")], {2024 * 12 + 11: 2.8, 2025 * 12: 2.9})
-        self.assertEqual(got[("HRV", "une", "M", "oecd")], {2020 * 12 + 4: 0.1})
+        self.assertEqual(got[("HRV", "une", "M", "oecd")], {2020 * 12 + 4: 4.1})
         # Разрыв у отброшенного значения (не число) — не разрыв.
         self.assertEqual(len(mac.parse_oecd(b"REF_AREA,TIME_PERIOD,OBS_VALUE,OBS_STATUS\nISR,2024-10,3,A\nISR,2024-12,x,B\n", "une")
                              [("ISR", "une", "M", "oecd")]), 1)
@@ -642,7 +642,7 @@ class RestartTest(Base):
         mac.set_cache_dir(self.dir)
         self.addCleanup(mac.set_cache_dir, None)
         good = self.build()
-        # Перезапуск: память пуста, копия на диске, сеть отвечает медленно.
+        # Перезапуск через час: память пуста, копия на диске, сеть отвечает медленно.
         mac._st = mac._State(dir=self.dir)
         gate = threading.Event()
         net = fake.Net()
@@ -650,11 +650,13 @@ class RestartTest(Base):
         def slow(url, limit):
             gate.wait(10)
             return net.fetch(url, limit)
-        with mock.patch.object(mac, "_fetch", slow):
+        with mock.patch.object(mac, "_fetch", slow), mock.patch.object(mac, "_now", lambda: fake.NOW + 3600):
             t0 = time.monotonic()
             first = mac.data()
             self.assertLess(time.monotonic() - t0, 2)          # не ждал сеть
             self.assertEqual(first["countries"], good["countries"])
+            # Ответ из копии — с датой, когда данные скачаны, а не «сейчас».
+            self.assertEqual(first["at"], fake.NOW)
             # Ответ из копии — устаревший: свежий уже собирается, второго потока нет.
             job = mac._st.job
             self.assertIsNotNone(job)
