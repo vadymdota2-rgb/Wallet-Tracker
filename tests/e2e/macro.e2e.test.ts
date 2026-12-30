@@ -247,6 +247,9 @@ describe("Макро-глобус", () => {
     const { ctx, page, errors } = await open();
     await ready(page);
     const cv = page.locator("canvas.mg-globe");
+    // Глобус — целиком на экране (над ним текст и поиск: на узком экране и с
+    // другими шрифтами его низ уходит за край, касание туда не попало бы).
+    await cv.evaluate((el) => el.scrollIntoView({ block: "center" }));
     const box = (await cv.boundingBox())!;
     // Начальный вид: центр — 10° в. д., 20° с. ш. (движение уменьшено — глобус стоит).
     const p = project(10.4, 51.1, 10, 20);
