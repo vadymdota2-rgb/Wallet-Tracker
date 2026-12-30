@@ -4,9 +4,12 @@
  *
  * Договор с сервером — wt_macro.py: {"ok": true, "at": время сборки,
  * "countries": {ISO3: {"c": цвет, "i": {показатель: {v, p, at, pat, d}}}}}.
- * Цвет считает сервер (правило владельца 29.12.2026: доля хорошего не
- * меньше 2/3 — зелёный, не больше 1/3 — красный, между — жёлтый, меньше трёх
- * показателей — серый). Страна не того вида отбрасывается целиком,
+ * Цвет и фазу считает сервер (правила владельца 29.12.2026 и 30.12.2026:
+ * четыре блока — рост, работа, цены, настроения; доля улучшения не меньше
+ * 2/3 — зелёный, не больше 1/3 — красный, между — жёлтый, меньше трёх блоков
+ * — серый; фаза — «часы делового цикла» ОЭСР). Здесь — то, что видит
+ * человек: что улучшается и что ухудшается (whyOf) и где страна среди
+ * остальных (rankOf) — подсказкой, а не цветом. Страна не того вида отбрасывается целиком,
  * ответ не того вида — null («нет данных»), а не падение экрана.
  *
  * Глобус — ортографическая проекция без библиотек: точка (долгота, широта)
@@ -25,6 +28,10 @@ export const INDS: readonly (readonly [IndKey, boolean])[] = [
   ["cpi", true], ["une", true], ["gdp", true], ["cli", false], ["bci", false], ["cci", false],
 ];
 export const COLORS: readonly MacroColor[] = ["g", "y", "r", "n"];
+export type MacroPhase = NonNullable<MacroCountry["ph"]>;
+export const PHASES: readonly MacroPhase[] = ["up", "slow", "down", "rec"];
+/** Меньше этого стран с показателем — места среди стран не показываем. */
+export const RANK_MIN = 5;
 
 /** Страны глобуса: ISO 3166-1 alpha-3 (как у сервера и в контурах) → alpha-2
  *  (по нему браузер называет страну на языке человека — Intl.DisplayNames). */
@@ -72,7 +79,13 @@ export function validCountry(code: string, r: unknown): MacroCountry | null {
     i[key] = ind;
   }
   if (!Object.keys(i).length) return null;
-  return { c: r["c"] as MacroColor, i };
+  const out: MacroCountry = { c: r["c"] as MacroColor, i };
+  const ph = r["ph"];
+  if (ph !== undefined) {
+    if (typeof ph !== "string" || !(PHASES as readonly string[]).includes(ph)) return null;
+    out.ph = ph as MacroPhase;
+  }
+  return out;
 }
 
 /** Ответ /api/macro: того вида — с годными странами, иначе null. */
@@ -85,6 +98,30 @@ export function validMacro(raw: unknown): MacroReply | null {
     if (c) countries[code] = c;
   }
   return { ok: true, at: raw["at"], countries };
+}
+
+/** Почему такой цвет: какие показатели улучшаются и какие ухудшаются — в
+ *  порядке карточки. «Без изменений» — ни туда, ни сюда. */
+export function whyOf(c: MacroCountry): { up: IndKey[]; dn: IndKey[] } {
+  const up: IndKey[] = [];
+  const dn: IndKey[] = [];
+  for (const [k] of INDS) {
+    const d = c.i[k]?.d;
+    if (d === 1) up.push(k);
+    else if (d === -1) dn.push(k);
+  }
+  return { up, dn };
+}
+
+/** Место страны среди остальных по показателю: у какой доли других стран
+ *  значение ниже (0–100 %). Стран с показателем меньше RANK_MIN — null:
+ *  сравнивать не с чем. Это подсказка, а не оценка: у стран разная норма. */
+export function rankOf(reply: MacroReply, code: string, k: IndKey): number | null {
+  const mine = reply.countries[code]?.i[k];
+  if (!mine) return null;
+  const others = Object.entries(reply.countries).filter(([c, x]) => c !== code && x.i[k]).map(([, x]) => x.i[k]!.v);
+  if (others.length + 1 < RANK_MIN) return null;
+  return Math.round((100 * others.filter((v) => v < mine.v).length) / others.length);
 }
 
 /** Сколько стран каждого цвета (легенда). */

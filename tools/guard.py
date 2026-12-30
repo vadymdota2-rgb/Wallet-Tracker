@@ -2378,8 +2378,11 @@ say("календарь: фильтр по странам (решение ФРС
 # двойным касанием и кнопками.
 _wmac = read(f"{APP}/wt_macro.py")
 _mscr = read(f"{APP}/src/screens/MacroScreen.tsx")
-say("макро-глобус: модуль wt_macro (ОЭСР, CC BY 4.0), цвет по правилу владельца, бесплатный, зум, контуры Natural Earth, тесты и мутации в CI",
-    "if 3 * score >= 4 * n:" in _wmac and "if 3 * score <= 2 * n:" in _wmac and "score = 2 * dirs.count(1) + dirs.count(0)" in _wmac
+say("макро-глобус: модуль wt_macro (ОЭСР, CC BY 4.0), цвет по четырём блокам (правила владельца 29 и 30.12.2026), фаза цикла ОЭСР, «почему» и место среди стран, бесплатный, зум, контуры Natural Earth, тесты и мутации в CI",
+    "if share >= Fraction(2, 3):" in _wmac and "if share <= Fraction(1, 3):" in _wmac
+    and '"growth": ("gdp", "cli"), "labor": ("une",), "prices": ("cpi",), "mood": ("bci", "cci"),' in _wmac
+    and "def phase(" in _wmac and "export function whyOf(" in read(f"{APP}/src/lib/macro.ts")
+    and "export function rankOf(" in read(f"{APP}/src/lib/macro.ts")
     and 'HOSTS = frozenset({"sdmx.oecd.org"})' in _wmac and "macro_data = wt_macro.data" in api
     and "wt_macro.set_cache_dir(CACHE_DIR)" in api and "macro_data()" in pybody(api, "def liq_warm_refresher(")
     and '"macro"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]

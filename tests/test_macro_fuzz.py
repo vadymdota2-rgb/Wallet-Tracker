@@ -73,9 +73,8 @@ class FuzzTest(unittest.TestCase):
         self.assertEqual((reply["ok"], reply["at"]), (True, fake.NOW), n)
         for code, c in reply["countries"].items():
             self.assertIn(code, mac.COUNTRIES, n)
-            self.assertEqual(set(c), {"c", "i"}, n)
             self.assertTrue(c["i"], n)
-            dirs = []
+            dirs = {}
             for k, ind in c["i"].items():
                 self.assertIn(k, mac.IND, n)
                 self.assertEqual(set(ind), {"v", "p", "at", "pat", "d"}, n)
@@ -84,9 +83,11 @@ class FuzzTest(unittest.TestCase):
                     self.assertTrue(math.isfinite(ind[x]) and lo - 0.01 <= ind[x] <= hi + 0.01, (n, k, ind))
                 self.assertLess(mac.month_of(ind["pat"])[0], mac.month_of(ind["at"])[0], n)
                 self.assertEqual(ind["d"], mac.direction(k, ind["v"], ind["p"]), n)
-                dirs.append(ind["d"])
-            # Цвет — всегда по правилу владельца из тех же показателей.
+                dirs[k] = ind["d"]
+            # Цвет — всегда по правилу владельца из тех же показателей, фаза — по индикатору.
             self.assertEqual(c["c"], mac.color(dirs), (n, code))
+            self.assertEqual(c.get("ph"), mac.phase(c["i"].get("cli")), (n, code))
+            self.assertLessEqual(set(c), {"c", "i", "ph"}, n)
         json.dumps(reply, allow_nan=False)
 
     def test_any_source_never_breaks_the_build(self):
@@ -137,18 +138,22 @@ class FuzzTest(unittest.TestCase):
             if t:
                 self.assertGreaterEqual(mac.month_of(t["at"])[0] - mac.month_of(t["pat"])[0], mac.LAG, n)
                 self.assertLessEqual(now - max(ser), mac.FRESH_Q if freq == "Q" else mac.FRESH_M, n)
-            dirs = [r.choice([-1, 0, 1]) for _ in range(r.randrange(0, 7))]
+            dirs = {k: r.choice([-1, 0, 1]) for k in mac.IND if r.random() < 0.7}
             c = mac.color(dirs)
-            share = (2 * dirs.count(1) + dirs.count(0)) / (2 * len(dirs)) if dirs else 0
-            want = "n" if len(dirs) < mac.MIN_IND else "g" if share >= 2 / 3 - 1e-12 else "r" if share <= 1 / 3 + 1e-12 else "y"
+            # Свой расчёт в дробях с плавающей точкой — независимо от модуля.
+            shares = []
+            for members in mac.PILLARS.values():
+                got = [dirs[i] for i in members if i in dirs]
+                if got:
+                    shares.append((sum(got) / len(got) + 1) / 2)
+            share = sum(shares) / len(shares) if shares else 0
+            want = "n" if len(shares) < mac.MIN_PILLARS else "g" if share >= 2 / 3 - 1e-12 else "r" if share <= 1 / 3 + 1e-12 else "y"
             self.assertEqual(c, want, (n, dirs))
-            # Больше хорошего — цвет не хуже.
-            if dirs and -1 in dirs:
-                better = list(dirs)
-                better[better.index(-1)] = 1
-                self.assertGreaterEqual("rnyg".index(mac.color(better)) if c != "n" else 0,
-                                        "rnyg".index(c) if c != "n" else 0, n)
-
+            # Улучшение одного показателя цвет не ухудшает.
+            worse = [k for k, d in dirs.items() if d < 1]
+            if worse and c != "n":
+                better = dict(dirs, **{worse[0]: dirs[worse[0]] + 1})
+                self.assertGreaterEqual("ryg".index(mac.color(better)), "ryg".index(c), (n, dirs))
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,19 +45,42 @@ class RuleTest(Base):
     ≥ 2/3 — зелёный, ≤ 1/3 — красный, между — жёлтый, меньше трёх — серый."""
 
     def test_color_thresholds(self):
-        self.assertEqual(mac.color([1, 1, 1, 1, 1, 1]), "g")
-        self.assertEqual(mac.color([-1, -1, -1, -1, -1, -1]), "r")
-        self.assertEqual(mac.color([1, 1, 1, -1, -1, -1]), "y")
-        self.assertEqual(mac.color([0, 0, 0, 0, 0, 0]), "y")       # всё стоит на месте — не красный
+        every = {k: 1 for k in mac.IND}
+        self.assertEqual(mac.color(every), "g")
+        self.assertEqual(mac.color({k: -1 for k in mac.IND}), "r")
+        self.assertEqual(mac.color({k: 0 for k in mac.IND}), "y")      # всё стоит на месте — не красный
+        # Правило 30.12.2026: голосуют блоки, а не показатели. Настроения
+        # (два опроса) — один голос: два «плохо» в настроениях не перевешивают.
+        self.assertEqual(mac.color({"gdp": 1, "cli": 1, "une": 1, "bci": -1, "cci": -1}), "g")   # (1 + 1 + 0) / 3
+        self.assertEqual(mac.color({"gdp": -1, "cli": -1, "une": -1, "bci": 1, "cci": 1}), "r")
+        # Внутри блока — поровну: рост (+1 и -1) — половина.
+        self.assertEqual(mac.color({"gdp": 1, "cli": -1, "une": 1, "cpi": 1}), "g")             # (½ + 1 + 1) / 3 = 5/6
+        self.assertEqual(mac.color({"gdp": 1, "cli": -1, "une": -1, "cpi": 1}), "y")            # (½ + 0 + 1) / 3 = ½
         # Ровно 2/3 и ровно 1/3 — уже зелёный и красный.
-        self.assertEqual(mac.color([1, 1, -1]), "g")
-        self.assertEqual(mac.color([1, -1, -1]), "r")
-        self.assertEqual(mac.color([1, 1, 1, 0, -1, -1]), "y")      # 7/12 — жёлтый
-        self.assertEqual(mac.color([1, 1, 1, 1, 0, -1]), "g")      # 9/12 — зелёный
-        self.assertEqual(mac.color([0, 0, -1, -1, -1, 1]), "r")    # 4/12 — красный
-        self.assertEqual(mac.color([1, 1, 0, 0, -1]), "y")         # 6/10
-        self.assertEqual(mac.color([1, 1]), "n")
-        self.assertEqual(mac.color([]), "n")
+        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": -1}), "g")
+        self.assertEqual(mac.color({"gdp": 1, "une": -1, "cpi": -1}), "r")
+        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": -1, "bci": -1}), "y")              # 2/4
+        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": 0, "bci": -1}), "y")               # 2.5/4
+        self.assertEqual(mac.color({"gdp": 1, "une": 1, "cpi": 1, "bci": -1}), "g")               # 3/4
+        self.assertEqual(mac.color({"gdp": 0, "une": -1, "cpi": -1, "bci": 1, "cci": 0}), "r")   # (½ + 0 + 0 + ¾) / 4 = 5/16
+        # Блоков меньше трёх — серый, сколько бы ни было показателей.
+        self.assertEqual(mac.color({"gdp": 1, "cli": 1, "bci": 1, "cci": 1}), "n")
+        self.assertEqual(mac.color({"cpi": 1, "gdp": 1}), "n")
+        self.assertEqual(mac.color({}), "n")
+        self.assertEqual(set(mac.PILLARS), {"growth", "labor", "prices", "mood"})
+        self.assertEqual(sorted(i for m in mac.PILLARS.values() for i in m), sorted(mac.IND))
+
+    def test_phase_by_the_oecd_clock(self):
+        ind = {"v": 101.0, "p": 100.5}
+        self.assertEqual(mac.phase(ind), "up")
+        self.assertEqual(mac.phase({"v": 100.5, "p": 101.0}), "slow")
+        self.assertEqual(mac.phase({"v": 99.0, "p": 99.5}), "down")
+        self.assertEqual(mac.phase({"v": 99.5, "p": 99.0}), "rec")
+        self.assertEqual(mac.phase({"v": 100.0, "p": 99.9}), "up")       # ровно норма — уже выше
+        self.assertEqual(mac.phase({"v": 100.0, "p": 100.1}), "slow")
+        self.assertIsNone(mac.phase({"v": 101.0, "p": 101.0}))           # не сдвинулся — фазы нет
+        self.assertIsNone(mac.phase({"v": 100.1, "p": 100.10000000001}))
+        self.assertIsNone(mac.phase(None))
 
     def test_direction_by_indicator(self):
         self.assertEqual(mac.direction("cpi", 2.5, 3.0), 1)       # инфляция ниже — хорошо
@@ -131,9 +154,13 @@ class BuildTest(Base):
         self.assertEqual((r["ok"], r["at"]), (True, fake.NOW))
         c = r["countries"]
         self.assertEqual({k: c[k]["c"] for k in ("USA", "DEU", "JPN", "AUS", "FRA", "ARG")},
-                         {"USA": "g", "DEU": "r", "JPN": "y", "AUS": "g", "FRA": "y", "ARG": "n"})
+                         {"USA": "g", "DEU": "r", "JPN": "y", "AUS": "g", "FRA": "g", "ARG": "n"})
+        # Фаза цикла — только у стран, где опережающий индикатор сдвинулся.
+        self.assertEqual({k: c[k].get("ph") for k in ("USA", "DEU", "GBR", "ITA", "AUS", "ARG")},
+                         {"USA": "up", "DEU": "down", "GBR": "slow", "ITA": "rec", "AUS": None, "ARG": None})
         # Всё без изменений — жёлтый, а не красный.
         self.assertEqual(c["CAN"]["c"], "y")
+        self.assertNotIn("ph", c["CAN"])
         # Нет у ОЭСР — нет и страны (приложение покажет «нет данных»).
         self.assertNotIn("NZL", c)
         self.assertEqual(set(c), set(fake.PROFILE) | set(fake.FILLER))

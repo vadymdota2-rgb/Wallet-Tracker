@@ -10,8 +10,10 @@
  * пальцем по горизонтали (по вертикали страница листается), приближается
  * щипком, колесом мыши, двойным касанием и кнопками «+» и «−» (приближенный
  * тянется во все стороны, на крупном масштабе подписаны страны), касание
- * страны открывает её карточку: каждый показатель — сейчас и периодом раньше, и
- * хорошо это или плохо. Ниже — те же страны списком по цветам: для тех, кто
+ * страны открывает её карточку: фаза цикла по ОЭСР, одной строкой — что
+ * улучшается и что ухудшается (с цифрами), и каждый показатель — сейчас и
+ * периодом раньше, улучшается он или ухудшается, и где страна среди
+ * остальных (подсказкой: у стран разная норма, поэтому цвет — не по месту). Ниже — те же страны списком по цветам: для тех, кто
  * не различает цвета или не видит экран, и для маленьких стран.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,7 +23,7 @@ import type { DictKey } from "../i18n/types";
 import { haptic } from "../lib/telegram";
 import { fetchMacro, peekMacro } from "../lib/api";
 import {
-  COLORS, INDS, ISO2, LABEL_ZOOM, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
+  COLORS, INDS, ISO2, LABEL_ZOOM, rankOf, whyOf, type IndKey, type MacroPhase, center, clampZoom, dragView, hit, invert, pinch, project, ringPath, tally, validShapes, wheel,
   wrap, type MacroColor, type Shape,
 } from "../lib/macro";
 import { Card, Empty, Skeleton } from "../components/ui";
@@ -80,7 +82,23 @@ function num(lang: Lang, v: number, pct: boolean): string {
   return pct ? `${s}\u00a0%` : s;
 }
 
-function CountryCard({ lang, code, c }: { lang: Lang; code: string; c: MacroCountry | undefined }) {
+const PHASE_KEY: Record<MacroPhase, DictKey> = { up: "mg_ph_up", slow: "mg_ph_slow", down: "mg_ph_down", rec: "mg_ph_rec" };
+const SHORT_KEY: Record<IndKey, DictKey> = {
+  cpi: "mg_s_cpi", une: "mg_s_une", gdp: "mg_s_gdp", cli: "mg_s_cli", bci: "mg_s_bci", cci: "mg_s_cci",
+};
+const PCT: Record<IndKey, boolean> = Object.fromEntries(INDS) as Record<IndKey, boolean>;
+
+/** «инфляция 3,7 → 3,4 %, безработица 4,1 → 4,0 %» — для строки «почему». */
+function whyList(lang: Lang, c: MacroCountry, keys: IndKey[]): string {
+  return keys.map((k) => {
+    const ind = c.i[k]!;
+    // Неразрывные пробелы: «2,3 → 1,1 %» не рвётся на две строки.
+    return `${t(lang, SHORT_KEY[k])} ${num(lang, ind.p, false)}\u00a0→\u00a0${num(lang, ind.v, PCT[k])}`;
+  }).join(", ");
+}
+
+function CountryCard({ lang, code, c, reply }: { lang: Lang; code: string; c: MacroCountry | undefined; reply: MacroReply }) {
+  const why = c ? whyOf(c) : null;
   return (
     <Card>
       <div className="mg-card" aria-live="polite">
@@ -90,28 +108,40 @@ function CountryCard({ lang, code, c }: { lang: Lang; code: string; c: MacroCoun
           {c ? <em className={`mg-badge ${c.c}`}>{t(lang, COLOR_KEY[c.c])}</em> : null}
         </div>
         {c ? (
-          <ul className="mg-inds">
-            {INDS.map(([k, pct]) => {
-              const ind = c.i[k];
-              return (
-                <li key={k} className={ind ? `mg-ind d${ind.d + 1}` : "mg-ind miss"}>
-                  <span className="mg-ind-n">{t(lang, IND_KEY[k]!)}</span>
-                  {ind ? (
-                    <>
-                      <b>{num(lang, ind.v, pct)}</b>
-                      <small>{t(lang, "mg_was", { x: num(lang, ind.p, pct), d: periodLabel(lang, ind.pat) })} → {periodLabel(lang, ind.at)}</small>
-                      <span className="mg-mark">
-                        {ind.d > 0 ? "▲ " : ind.d < 0 ? "▼ " : "• "}
-                        {t(lang, ind.d > 0 ? "mg_good" : ind.d < 0 ? "mg_bad" : "mg_flat")}
-                      </span>
-                    </>
-                  ) : (
-                    <small>{t(lang, "mg_miss")}</small>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {/* Почему такой цвет — сначала главное, с цифрами. */}
+            <div className="mg-why">
+              {c.ph ? <p className={`mg-phase ${c.ph}`}>{t(lang, "mg_phase", { x: t(lang, PHASE_KEY[c.ph]) })}</p> : null}
+              {why?.up.length ? <p className="mg-why-up">{t(lang, "mg_why_up", { x: whyList(lang, c, why.up) })}</p> : null}
+              {why?.dn.length ? <p className="mg-why-dn">{t(lang, "mg_why_dn", { x: whyList(lang, c, why.dn) })}</p> : null}
+            </div>
+            <ul className="mg-inds">
+              {INDS.map(([k, pct]) => {
+                const ind = c.i[k];
+                const rank = ind ? rankOf(reply, code, k) : null;
+                return (
+                  <li key={k} className={ind ? `mg-ind d${ind.d + 1}` : "mg-ind miss"}>
+                    <span className="mg-ind-n">{t(lang, IND_KEY[k]!)}</span>
+                    {ind ? (
+                      <>
+                        <b>{num(lang, ind.v, pct)}</b>
+                        <small>
+                          {t(lang, "mg_was", { x: num(lang, ind.p, pct), d: periodLabel(lang, ind.pat) })} → {periodLabel(lang, ind.at)}
+                          {rank !== null ? <span className="mg-rank"> · {t(lang, "mg_rank", { p: rank })}</span> : null}
+                        </small>
+                        <span className="mg-mark">
+                          <i aria-hidden="true" />
+                          {t(lang, ind.d > 0 ? "mg_good" : ind.d < 0 ? "mg_bad" : "mg_flat")}
+                        </span>
+                      </>
+                    ) : (
+                      <small>{t(lang, "mg_miss")}</small>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ) : (
           <p className="mg-none">{t(lang, "mg_none")}</p>
         )}
@@ -388,7 +418,7 @@ export function MacroScreen() {
           </div>
           <p className="cal-tz">👆 {t(lang, "mg_tap")}</p>
           <p className="cal-tz">🔍 {t(lang, "mg_zoom_hint")}</p>
-          {sel ? <CountryCard lang={lang} code={sel} c={reply.countries[sel]} /> : null}
+          {sel ? <CountryCard lang={lang} code={sel} c={reply.countries[sel]} reply={reply} /> : null}
           {groups.map(([c, list]) => (list.length ? (
             <section key={c} className="mg-group">
               <h3><i className={`mg-dot ${c}`} />{t(lang, COLOR_KEY[c])}</h3>

@@ -8,8 +8,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import type { MacroCountry, MacroReply } from "../src/lib/types.ts";
 import {
-  COLORS, INDS, ISO2, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
+  COLORS, INDS, ISO2, PHASES, RANK_MIN, rankOf, whyOf, LABEL_ZOOM, ZOOM_MAX, ZOOM_MIN, center, clampZoom, dragView, hit, pinch, wheel, inRing, invert, limbArc, project, ringPath, tally, validCountry, validInd,
   validMacro, validShapes, wrap,
 } from "../src/lib/macro.ts";
 
@@ -17,7 +18,7 @@ const REAL = JSON.parse(readFileSync(new URL("./fixtures/macro.json", import.met
   ok: true; at: number; countries: Record<string, unknown>; now: number;
 };
 const GLOBE = JSON.parse(readFileSync(new URL("../src/assets/globe.json", import.meta.url), "utf8")) as unknown;
-const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 };
+const IND = { v: 2.6, p: 2.9, at: "2026-11", pat: "2026-08", d: 1 as const };
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
 test("образец сервера принимается целиком", () => {
@@ -27,8 +28,10 @@ test("образец сервера принимается целиком", () =
   assert.equal(r.at, REAL.at);
   assert.equal("now" in r, false);
   // Цвета образца — по правилу владельца (сервер): США — зелёный, Германия — красный…
-  assert.deepEqual(["USA", "DEU", "JPN", "ARG"].map((k) => r.countries[k]!.c), ["g", "r", "y", "n"]);
-  assert.deepEqual(tally(r), { g: 2, y: 14, r: 1, n: 1 });
+  assert.deepEqual(["USA", "DEU", "JPN", "ARG", "FRA"].map((k) => r.countries[k]!.c), ["g", "r", "y", "n", "g"]);
+  assert.deepEqual(tally(r), { g: 3, y: 13, r: 1, n: 1 });
+  // …фазы цикла — все четыре.
+  assert.deepEqual(["USA", "GBR", "DEU", "ITA", "CAN"].map((k) => r.countries[k]!.ph), ["up", "slow", "down", "rec", undefined]);
 });
 
 test("ответ не того вида — null", () => {
@@ -53,6 +56,8 @@ test("показатель: числа, периоды, тренд; лишнее
 test("страна: известный код, цвет из четырёх, показатели — только известные", () => {
   const good = { c: "g", i: { cpi: IND, une: IND } };
   assert.deepEqual(validCountry("USA", good), good);
+  for (const ph of PHASES) assert.deepEqual(validCountry("USA", { ...good, ph }), { ...good, ph });
+  for (const ph of ["x", 1, null, ""]) assert.equal(validCountry("USA", { ...good, ph }), null, String(ph));
   for (const [code, bad] of [["XXX", good], ["constructor", good], ["USA", { ...good, c: "x" }], ["USA", { ...good, c: 1 }],
     ["USA", { c: "g" }], ["USA", { c: "g", i: [] }], ["USA", { c: "g", i: {} }], ["USA", { c: "g", i: { zzz: IND } }],
     ["USA", { c: "g", i: { cpi: { ...IND, v: NaN } } }], ["USA", { c: "g", i: { cpi: IND, une: { ...IND, d: 5 } } }], ["USA", null], ["USA", { c: "g", i: { toString: IND } }]] as const) {
@@ -165,4 +170,34 @@ test("приближение: щипок, колесо, пределы; пере
   assert.equal(dragView(0, 70, 0, 100 * R, R)[1], 80);
   assert.equal(dragView(0, -70, 0, -100 * R, R)[1], -80);
   near(dragView(170, 0, -(Math.PI / 9) * R, 0, R)[0], -170);
+});
+
+test("почему такой цвет: что улучшается и что ухудшается — по порядку карточки", () => {
+  const c = { c: "y" as const, i: { cpi: { ...IND, d: -1 as const }, une: { ...IND, d: 1 as const }, gdp: { ...IND, d: 0 as const },
+    cci: { ...IND, d: 1 as const } } };
+  assert.deepEqual(whyOf(c), { up: ["une", "cci"], dn: ["cpi"] });
+  assert.deepEqual(whyOf({ c: "n", i: {} }), { up: [], dn: [] });
+});
+
+test("место среди стран: доля стран с меньшим значением; мало стран — не сравниваем", () => {
+  const mk = (v: number): MacroCountry => ({ c: "y", i: { cpi: { ...IND, v } } });
+  const reply: MacroReply = { ok: true, at: REAL.at, countries: { USA: mk(3), DEU: mk(2), JPN: mk(1), FRA: mk(4), ITA: mk(5) } };
+  assert.equal(rankOf(reply, "USA", "cpi"), 50);   // ниже у двух из четырёх
+  assert.equal(rankOf(reply, "ITA", "cpi"), 100);
+  assert.equal(rankOf(reply, "JPN", "cpi"), 0);
+  assert.equal(rankOf(reply, "USA", "une"), null); // показателя нет
+  assert.equal(rankOf(reply, "XXX", "cpi"), null);
+  const few = { ...reply, countries: { USA: mk(3), DEU: mk(2), JPN: mk(1), FRA: mk(4) } };
+  assert.equal(RANK_MIN, 5);
+  assert.equal(rankOf(few, "USA", "cpi"), null);
+  // Округление — до целого процента.
+  const six = { ...reply, countries: { ...reply.countries, KOR: mk(0) } };
+  assert.equal(rankOf(six, "USA", "cpi"), 60);
+  const seven = { ...six, countries: { ...six.countries, CHN: mk(9) } };
+  assert.equal(rankOf(seven, "USA", "cpi"), 50);
+  const eight = { ...seven, countries: { ...seven.countries, IND: mk(-1) } };
+  assert.equal(rankOf(eight, "USA", "cpi"), 57); // 4 из 7
+  // Равное значение — не «ниже»: выше, чем у тех, у кого строго меньше.
+  const tie = { ...reply, countries: { ...reply.countries, KOR: mk(3) } };
+  assert.equal(rankOf(tie, "USA", "cpi"), 40); // ниже — у двух из пяти, KOR — наравне
 });

@@ -62,9 +62,13 @@ PROFILE = {
     "FRA": {"cpi_stale": DN, "une": DN, "gdp": UP, "cli": UP, "bci": DN, "cci": DN},
     # Только два показателя → мало данных.
     "ARG": {"cpi": DN, "gdp": DN},
+    # Фазы цикла: опережающий индикатор выше нормы, но падает — замедление;
+    # ниже нормы, но растёт — восстановление (cli_base — начало ряда).
+    "GBR": {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": DN, "cli_base": 102.0, "bci": FLAT, "cci": FLAT},
+    "ITA": {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": UP, "cli_base": 97.0, "bci": FLAT, "cci": FLAT},
 }
 # Заполнение, чтобы наборов было столько, сколько у настоящей ОЭСР (SOURCE_MIN).
-FILLER = ["CAN", "MEX", "BRA", "GBR", "ITA", "ESP", "KOR", "CHN", "IND", "TUR", "POL", "NLD"]
+FILLER = ["CAN", "MEX", "BRA", "ESP", "KOR", "CHN", "IND", "TUR", "POL", "NLD"]
 STES = {"cli": "LI", "bci": "BCICP", "cci": "CCICP"}
 
 
@@ -75,8 +79,10 @@ def build_pages():
         prof[c] = {"cpi": FLAT, "une": FLAT, "gdp": FLAT, "cli": FLAT, "bci": FLAT, "cci": FLAT}
     for area, p in prof.items():
         for ind, s in p.items():
+            if ind == "cli_base":
+                continue
             if ind in STES:
-                stes += line(area, "M", STES[ind], MONTHS, 100.0, s)
+                stes += line(area, "M", STES[ind], MONTHS, p.get("cli_base", 100.0) if ind == "cli" else 100.0, s)
             elif ind == "cpi":
                 cpi += line(area, "M", "", MONTHS, 3.0, s)
             elif ind == "cpi_q":

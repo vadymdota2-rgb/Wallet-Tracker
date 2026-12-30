@@ -86,12 +86,14 @@ c = r.get('countries') or {}
 print('ok:', r.get('ok'), 'стран:', len(c))
 print('цвета:', dict(collections.Counter(x['c'] for x in c.values())))
 print('показателей у страны:', dict(collections.Counter(len(x['i']) for x in c.values())))
+print('фазы:', dict(collections.Counter(x.get('ph', '—') for x in c.values())))
 print('США:', c.get('USA', {}).get('c'), sorted(c.get('USA', {}).get('i', {})))
 "; rm -f "$C"
 ```
 
 Ожидаю: код 200, `ok: True`, стран 40–48; все четыре цвета встречаются (или
-почти все); у большинства стран 4–6 показателей. Код 401/403 — выкат не
+почти все); у большинства стран 4–6 показателей; фаза (`up`, `slow`, `down`,
+`rec`) — у 15–20 стран (у остальных у ОЭСР нет опережающего индикатора — `—`). Код 401/403 — выкат не
 дошёл или nginx закрывает путь: напиши.
 
 ## 6. Тесты модуля на сервере

@@ -21,7 +21,7 @@ sys.path.insert(0, ROOT)
 import wt_macro as mac  # noqa: E402 — модуль лежит в корне репозитория
 
 SERVER = os.path.join(ROOT, "wt_macro.py")
-IMPORTS = {"__future__", "contextlib", "csv", "http.client", "io", "json", "math", "os", "re", "ssl", "sys", "threading",
+IMPORTS = {"__future__", "contextlib", "csv", "fractions", "http.client", "io", "json", "os", "re", "ssl", "sys", "threading",
            "time", "urllib.error", "urllib.parse", "urllib.request", "dataclasses", "typing", "collections.abc"}
 BANNED_CALLS = {"eval", "exec", "compile", "__import__", "input", "breakpoint", "globals", "locals", "vars",
                 "setattr", "delattr"}

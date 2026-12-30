@@ -164,6 +164,22 @@ describe("Макро-глобус", () => {
     const cpi = sp(await card.locator(".mg-ind").first().innerText());
     assert.ok(cpi.includes(tr("mg_i_cpi")) && cpi.includes(tr(usa.i["cpi"]!.d > 0 ? "mg_good" : "mg_bad")), cpi);
     assert.ok(cpi.includes(usa.i["cpi"]!.v.toFixed(1).replace(".", ",")), cpi);
+    // Почему такой цвет: фаза цикла ОЭСР и строка «что улучшается» с цифрами.
+    assert.equal(sp(await card.locator(".mg-phase").innerText()), sp(tr("mg_phase").replace("{x}", tr("mg_ph_up"))));
+    const up = sp(await card.locator(".mg-why-up").innerText());
+    for (const k of ["cpi", "une", "gdp", "cli", "bci"]) assert.ok(up.includes(tr(`mg_s_${k}`)), `${k}: ${up}`);
+    assert.ok(!up.includes(tr("mg_s_cci")), up); // без изменений — не в списке
+    assert.equal(await card.locator(".mg-why-dn").count(), 0);
+    // Место среди стран — у каждого показателя (стран в образце достаточно).
+    assert.equal(await card.locator(".mg-rank").count(), 6);
+    assert.match(sp(await card.locator(".mg-rank").first().innerText()), /\d+/);
+    // Германия: ухудшается почти всё, фаза — спад.
+    await page.locator(".mg-chips .chip", { hasText: NAME("DE") }).click();
+    assert.ok(sp(await card.locator(".mg-why-dn").innerText()).includes(tr("mg_s_cpi")));
+    assert.ok(sp(await card.locator(".mg-phase").innerText()).includes(tr("mg_ph_down")));
+    // У Канады индикатор стоит на месте — фазы нет (не выдумываем).
+    await page.locator(".mg-chips .chip", { hasText: NAME("CA") }).click();
+    assert.equal(await card.locator(".mg-phase").count(), 0);
     // У Японии нет инфляции — «нет свежих данных».
     await page.locator(".mg-chips .chip", { hasText: NAME("JP") }).click();
     assert.equal(await card.locator(".mg-ind.miss").count(), 1);
