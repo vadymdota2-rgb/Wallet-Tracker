@@ -487,6 +487,38 @@ describe("Макро-глобус", () => {
     await ctx.close();
   });
 
+  test("холст на миг схлопнулся (Telegram сжал окно, пока закрывалась клавиатура) — глобус рисуется снова, без ошибок", async () => {
+    const { ctx, page, errors } = await open({ motion: true });
+    await ready(page);
+    const find = page.locator(".mg-find input");
+    await find.fill("Азербайджан");
+    await find.press("Enter");
+    await page.locator(".mg-head", { hasText: NAME("AZ") }).waitFor();
+    const cv = page.locator("canvas.mg-globe");
+    const painted = () => cv.evaluate((c: HTMLCanvasElement) => {
+      if (!c.width || !c.height) return 0;
+      const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let k = 3; k < d.length; k += 4) if (d[k]) n++;
+      return n / (d.length / 4);
+    });
+    // Окно на миг сжалось: холст — нулевой ширины, потом вернулся.
+    await cv.evaluate((c: HTMLCanvasElement) => { c.style.width = "0px"; });
+    await page.waitForTimeout(300);
+    await cv.evaluate((c: HTMLCanvasElement) => { c.style.width = ""; });
+    await page.waitForTimeout(500);
+    assert.ok(await painted() > 0.5, String(await painted()));
+    // Совсем низкое окно (клавиатура заняла почти всё) — глобус не меньше 200px.
+    await page.setViewportSize({ width: 360, height: 120 });
+    await page.waitForTimeout(200);
+    assert.ok((await cv.boundingBox())!.width >= 199, String((await cv.boundingBox())!.width));
+    await page.setViewportSize({ width: 360, height: 780 });
+    await page.waitForTimeout(500);
+    assert.ok(await painted() > 0.5);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
+
   test("поиск на другом языке и по-английски; страна без контура на глобусе — только карточка", async () => {
     const { ctx, page, errors } = await open({ lang: "de" });
     await ready(page);

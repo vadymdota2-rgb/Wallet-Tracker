@@ -2398,6 +2398,7 @@ say("макро-глобус: модуль wt_macro (ОЭСР, Евростат,
     and "def seasonal_level(" in _wmac and 'BREAK = frozenset({"B", "b"})' in _wmac and "def _fetched(" in _wmac
     and '"at": _fetched(got, now)' in _wmac and "export function turnStep(" in read(f"{APP}/src/lib/macro.ts")
     and "export function findCountry(" in read(f"{APP}/src/lib/macro.ts") and "<CountryFind " in _mscr and "setZoom(fitZoom(s))" in _mscr
+    and "      raf = requestAnimationFrame(draw);\n      const ctx" in _mscr and "if (w < 1) {" in _mscr
     and "wt_macro.set_cache_dir(CACHE_DIR)" in api and "macro_data()" in pybody(api, "def liq_warm_refresher(")
     and '"macro"' not in api.split("PAID_PATHS = frozenset(")[1].split(") for p in")[0]
     and '"macro"' in read(f"{APP}/src/lib/upsell.ts").split("export const LOCK_OPEN_SCREENS")[1].split("\n")[0]

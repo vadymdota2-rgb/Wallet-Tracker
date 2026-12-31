@@ -310,6 +310,9 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang, focus }: {
     // Фон океана (градиент на весь круг — самое дорогое в кадре) — один раз на размер.
     let ocean: { key: string; img: HTMLCanvasElement } | null = null;
     const draw = (now: number) => {
+      // Следующий кадр — сразу: сбой одного кадра не останавливает глобус
+      // навсегда (31.12.2026: на телефоне после поиска глобус чернел).
+      raf = requestAnimationFrame(draw);
       const ctx = cv.getContext("2d");
       const v = view.current;
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -328,6 +331,12 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang, focus }: {
       if (auto) v.lon = wrap(v.lon + SPEED * dt);
       const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
       const w = cv.clientWidth;
+      // Холст схлопнулся (Telegram сжимает окно, пока закрывается клавиатура):
+      // рисовать некуда — ждём, а когда размер вернётся, кадр нарисуется заново.
+      if (w < 1) {
+        drawn = "";
+        return;
+      }
       const key = `${v.lon},${v.lat},${v.k},${w},${dpr}`;
       if (ctx && key !== drawn && !(auto && now - drawnAt < AUTO_FRAME)) {
         drawn = key;
@@ -359,76 +368,79 @@ function Globe({ shapes, reply, sel, onPick, label, names, lang, focus }: {
         }
         ctx.drawImage(ocean.img, 0, 0, w, w);
         ctx.save();
-        ctx.beginPath();
-        ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
-        ctx.clip();
-        // Страны одного цвета — одним контуром и одной заливкой (5 заливок на
-        // кадр вместо 177), границы — одной обводкой; выбранная — поверх.
-        const fills = new Map<string, Path2D>();
-        const borders = new Path2D();
-        const chosen = new Path2D();
-        const labels: [string, number, number, number][] = [];
-        for (const s of shapes) {
-          const col = (s.id ? reply.countries[s.id]?.c : undefined) ?? "none";
-          const path = new Path2D();
-          let any = false;
-          for (const ring of s.r) {
-            const pts = ringPath(ring, v.lon, v.lat);
-            if (!pts) continue;
-            any = true;
-            pts.forEach(([x, y], k) => (k ? path.lineTo(w / 2 + x * R, w / 2 - y * R) : path.moveTo(w / 2 + x * R, w / 2 - y * R)));
-            path.closePath();
+        // Сбой посреди кадра не оставляет обрезку круга на следующие кадры.
+        try {
+          ctx.beginPath();
+          ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
+          ctx.clip();
+          // Страны одного цвета — одним контуром и одной заливкой (5 заливок на
+          // кадр вместо 177), границы — одной обводкой; выбранная — поверх.
+          const fills = new Map<string, Path2D>();
+          const borders = new Path2D();
+          const chosen = new Path2D();
+          const labels: [string, number, number, number][] = [];
+          for (const s of shapes) {
+            const col = (s.id ? reply.countries[s.id]?.c : undefined) ?? "none";
+            const path = new Path2D();
+            let any = false;
+            for (const ring of s.r) {
+              const pts = ringPath(ring, v.lon, v.lat);
+              if (!pts) continue;
+              any = true;
+              pts.forEach(([x, y], k) => (k ? path.lineTo(w / 2 + x * R, w / 2 - y * R) : path.moveTo(w / 2 + x * R, w / 2 - y * R)));
+              path.closePath();
+            }
+            if (!any) continue;
+            if (!fills.has(col)) fills.set(col, new Path2D());
+            fills.get(col)!.addPath(path);
+            (s.id && s.id === sel ? chosen : borders).addPath(path);
+            if (s.id && v.k >= LABEL_ZOOM) {
+              const [cl, ct] = centers.get(s) ?? center(s);
+              const p = project(cl, ct, v.lon, v.lat);
+              // Выбранная страна — всегда первой, дальше — крупные.
+              if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R, s.id === sel ? Infinity : sizes.get(s) ?? 0]);
+            }
           }
-          if (!any) continue;
-          if (!fills.has(col)) fills.set(col, new Path2D());
-          fills.get(col)!.addPath(path);
-          (s.id && s.id === sel ? chosen : borders).addPath(path);
-          if (s.id && v.k >= LABEL_ZOOM) {
-            const [cl, ct] = centers.get(s) ?? center(s);
-            const p = project(cl, ct, v.lon, v.lat);
-            // Выбранная страна — всегда первой, дальше — крупные.
-            if (p.front) labels.push([names[s.id] ?? s.id, w / 2 + p.x * R, w / 2 - p.y * R, s.id === sel ? Infinity : sizes.get(s) ?? 0]);
+          for (const [col, path] of fills) {
+            ctx.fillStyle = FILL[col as MacroColor | "none"];
+            ctx.fill(path, "evenodd");
           }
+          ctx.lineWidth = 0.6;
+          ctx.strokeStyle = "rgba(255,255,255,0.28)";
+          ctx.stroke(borders);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke(chosen);
+          // Подписи стран — поверх всех контуров, с тёмной обводкой (читаются на любом цвете).
+          ctx.font = "600 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineJoin = "round";
+          // Подписи не налезают друг на друга: тесно — мелкая страна без
+          // подписи (её видно в карточке и в списке ниже).
+          const placed: [number, number, number, number][] = [];
+          labels.sort((a, b) => b[3] - a[3]);
+          for (const [text, x, y] of labels) {
+            if (x < 0 || x > w || y < 0 || y > w) continue;
+            const half = ctx.measureText(text).width / 2 + 2;
+            const box: [number, number, number, number] = [x - half, y - 8, x + half, y + 8];
+            if (placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
+            placed.push(box);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = "rgba(4,12,24,0.85)";
+            ctx.strokeText(text, x, y);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillText(text, x, y);
+          }
+        } finally {
+          ctx.restore();
         }
-        for (const [col, path] of fills) {
-          ctx.fillStyle = FILL[col as MacroColor | "none"];
-          ctx.fill(path, "evenodd");
-        }
-        ctx.lineWidth = 0.6;
-        ctx.strokeStyle = "rgba(255,255,255,0.28)";
-        ctx.stroke(borders);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#ffffff";
-        ctx.stroke(chosen);
-        // Подписи стран — поверх всех контуров, с тёмной обводкой (читаются на любом цвете).
-        ctx.font = "600 11px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineJoin = "round";
-        // Подписи не налезают друг на друга: тесно — мелкая страна без
-        // подписи (её видно в карточке и в списке ниже).
-        const placed: [number, number, number, number][] = [];
-        labels.sort((a, b) => b[3] - a[3]);
-        for (const [text, x, y] of labels) {
-          if (x < 0 || x > w || y < 0 || y > w) continue;
-          const half = ctx.measureText(text).width / 2 + 2;
-          const box: [number, number, number, number] = [x - half, y - 8, x + half, y + 8];
-          if (placed.some((b) => box[0] < b[2] && b[0] < box[2] && box[1] < b[3] && b[1] < box[3])) continue;
-          placed.push(box);
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = "rgba(4,12,24,0.85)";
-          ctx.strokeText(text, x, y);
-          ctx.fillStyle = "#ffffff";
-          ctx.fillText(text, x, y);
-        }
-        ctx.restore();
         ctx.beginPath();
         ctx.arc(w / 2, w / 2, R, 0, Math.PI * 2);
         ctx.strokeStyle = "rgba(120,180,255,0.35)";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
-      raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     // Колесо мыши — приблизить и отдалить (обработчик не пассивный: страница при этом не листается).
