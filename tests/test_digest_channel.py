@@ -1,8 +1,11 @@
-"""Дайджест в Telegram-канал — только на английском (npm test).
+"""Дайджест и Telegram-канал (npm test).
 
-Язык канала не настраивается: в коде он один — "en". Каждая строка словаря,
-из которой собираются картинки альбома и подпись к посту, есть по-английски
-(без подмены русским), и в готовой подписи нет ни одной кириллической буквы.
+Правило владельца 31.12.2026: «отключи публикацию дайджеста в тг канал
+полностью» — сервер выпуск в канал не шлёт ни картинкой, ни текстом, и
+переменной окружения это не включить (ChannelOffTest).
+
+Картинки выпуска (wt_digest_img) — на английском: каждая строка словаря, из
+которой они собираются, есть по-английски, и в подписи нет кириллицы.
 """
 import os
 import re
@@ -12,7 +15,8 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import wt_digest_img as dgi  # noqa: E402 — модуль лежит в корне репозитория
+import whale_api as api  # noqa: E402 — модули лежат в корне репозитория
+import wt_digest_img as dgi  # noqa: E402
 
 CYR = re.compile("[Ѐ-ӿ]")
 DAY = 1_792_108_800
@@ -41,18 +45,36 @@ def item() -> dict:
     }
 
 
-class ChannelEnglishTest(unittest.TestCase):
-    def test_language_is_fixed_to_english(self):
-        api = read("whale_api.py")
-        self.assertIn('DIGEST_CHANNEL_LANG = "en"', api)
-        self.assertNotIn("WHALE_DIGEST_CHANNEL_LANG", api)
-        # И подпись, и картинки — на этом языке.
-        body = api[api.index("def digest_channel_post()"):]
-        body = body[:body.index("\ndef ")]
-        self.assertIn("dgi.caption(body, DIGEST_CHANNEL_LANG)", body)
-        self.assertIn("dgi.render_album(body, DIGEST_CHANNEL_LANG)", body)
-        self.assertEqual(len(re.findall(r"dgi\.\w+\(", body)), 2)
+class ChannelOffTest(unittest.TestCase):
+    """Правило владельца 31.12.2026: выпуск в канал не публикуется вовсе."""
 
+    def test_refresher_sends_nothing_to_telegram(self):
+        # Один круг фонового цикла: выпуск собран — и ни одного обращения к Telegram.
+        sent = []
+        with mock.patch.object(api, "digest_make", lambda: None), \
+                mock.patch.object(api, "digest_upgrade_today", lambda: False), \
+                mock.patch.object(api, "tg_api", lambda *a, **k: sent.append(("api", a)) or {"ok": True}), \
+                mock.patch.object(api, "tg_send_document", lambda *a, **k: sent.append(("doc", a)) or True), \
+                mock.patch.object(api.urllib.request, "urlopen", lambda *a, **k: sent.append(("url", a))), \
+                mock.patch.object(api.time, "sleep", side_effect=[None, StopIteration]), \
+                self.assertRaises(StopIteration):
+            api.digest_refresher()
+        self.assertEqual(sent, [])
+
+    def test_no_channel_posting_in_code(self):
+        code = read("whale_api.py")
+        body = code[code.index("def digest_refresher() -> None:"):]
+        body = body[:body.index("\ndef ")]
+        # Цикл выпуска не зовёт Telegram и не знает про канал.
+        self.assertNotRegex(body, r"\btg_\w+\(|TG_CHANNEL|send")
+        # Включить обратно переменной окружения нельзя: её никто не читает.
+        self.assertNotIn('os.environ.get("WHALE_DIGEST_CHANNEL"', code)
+        self.assertNotIn("sendMediaGroup", code)
+        self.assertNotIn("def digest_channel_post(", code)
+        self.assertIn("Правило владельца 31.12.2026: «отключи публикацию дайджеста в тг канал", code)
+
+
+class ChannelEnglishTest(unittest.TestCase):
     def test_every_dictionary_line_of_the_channel_is_english(self):
         # Ключи, из которых строится выпуск: прямые tr(lang, "…"), сигналы,
         # зоны страха и жадности, события календаря.

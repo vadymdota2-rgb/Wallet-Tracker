@@ -405,6 +405,12 @@ DMT = [
 
 # Общие ответы /api/dom и /api/mcap по HTTP и раздел «Рынок» дайджеста (whale_api.py).
 AP = [
+    # Правило владельца 31.12.2026: выпуск в Telegram-канал не публикуется вовсе.
+    ("            digest_upgrade_today()\n", '            digest_upgrade_today()\n            tg_api("sendMessage", {"chat_id": TG_CHANNEL, "text": "digest"})\n',
+     "канал: выпуск не уходит в Telegram"),
+    ("# остаётся в приложении и у подписчиков бота.\n",
+     '# остаётся в приложении и у подписчиков бота.\nDIGEST_CHANNEL = os.environ.get("WHALE_DIGEST_CHANNEL", "")\n',
+     "канал: переменной окружения не включить"),
     ("    wire()\n    threading.Thread(target=warmup", "    threading.Thread(target=warmup", "служба привязывает кэш и сообщения при запуске"),
     ("def _disk_save(name: str, key, val) -> None:\n    if not CACHE_DIR:\n        return\n", "def _disk_save(name: str, key, val) -> None:\n", "без каталога кэш не пишется"),
     ("    if not CACHE_DIR:\n        return None\n", "", "без каталога кэш не читается"),
@@ -602,7 +608,7 @@ def server():
             + run(f"{ROOT}/wt_treasury.py", [sys.executable, "-m", "unittest", "tests.test_treasury",
                                              "tests.test_treasury_security", "tests.test_disk_cache"], TR)
             + run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_etf_day_alert"], AL)
-            + run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_dom_http", "tests.test_digest_sources", "tests.test_disk_cache", "tests.test_cache_refresher"], AP)
+            + run(f"{ROOT}/whale_api.py", [sys.executable, "-m", "unittest", "tests.test_dom_http", "tests.test_digest_sources", "tests.test_digest_channel", "tests.test_disk_cache", "tests.test_cache_refresher"], AP)
             + run(f"{ROOT}/wt_dom.py", [sys.executable, "-m", "unittest", "tests.test_dom", "tests.test_dom_fuzz",
                                         "tests.test_dom_policy"], DM)
             + run(f"{ROOT}/wt_mcap.py", [sys.executable, "-m", "unittest", "tests.test_mcap", "tests.test_mcap_fuzz"], MC)

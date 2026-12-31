@@ -14460,12 +14460,6 @@ CREATE TABLE IF NOT EXISTS digest_subs (
     chat_id TEXT PRIMARY KEY,
     at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS digest_channel (
-    day TEXT PRIMARY KEY,
-    at INTEGER NOT NULL,
-    ok INTEGER NOT NULL DEFAULT 0,
-    tries INTEGER NOT NULL DEFAULT 0
-);
 CREATE TABLE IF NOT EXISTS digest_mute (
     chat_id TEXT PRIMARY KEY,
     at INTEGER NOT NULL
@@ -14951,25 +14945,17 @@ def digest_make() -> bool:
         con.close()
 
 
-# Автопостинг в Telegram-канал: свежий выпуск картинкой с подписью, раз в
-# день, сразу как он собран. Бот — админ канала. Пустой WHALE_DIGEST_CHANNEL
-# выключает постинг. Картинку рисует wt_digest_img (Pillow); без Pillow
-# в канал уходит тот же выпуск текстом — пост не пропадает.
-DIGEST_CHANNEL = os.environ.get("WHALE_DIGEST_CHANNEL", "@WalletTrackerOfficial").strip()
-# Канал — только на английском: язык не настраивается (переменной окружения
-# нет), картинки и подпись к посту всегда по-английски.
-DIGEST_CHANNEL_LANG = "en"
-# Не вышло (Telegram не ответил, бот не админ) — снова через десять минут,
-# но не больше шести попыток за выпуск: дальше ошибка не случайная.
-DIGEST_CHANNEL_RETRY = 600
-DIGEST_CHANNEL_TRIES = 6
+# Правило владельца 31.12.2026: «отключи публикацию дайджеста в тг канал
+# полностью». Выпуск в канал не уходит вовсе — ни картинкой, ни текстом, ни
+# по переменной окружения (WHALE_DIGEST_CHANNEL больше не читается). Выпуск
+# остаётся в приложении и у подписчиков бота.
 
 
 def digest_upgrade_today() -> bool:
     """Сегодняшний выпуск в старом формате (до v3) — пересобрать в полный.
 
     Так бывает один раз — в день, когда сервер обновили после полудня: выпуск
-    уже вышел коротким, а в канал и в приложение должен попасть полный.
+    уже вышел коротким, а в приложение должен попасть полный.
     Лайки, просмотры и комментарии остаются — меняется только содержимое."""
     con = _digest_con()
     if not con:
@@ -15008,58 +14994,9 @@ def digest_upgrade_today() -> bool:
         con.close()
 
 
-def digest_channel_post() -> bool:
-    """Свежий выпуск — в канал, если он там ещё не появился. True — опубликован."""
-    if not DIGEST_CHANNEL or not BOT_TOKEN:
-        return False
-    con = _digest_con()
-    if not con:
-        return False
-    try:
-        row = con.execute("SELECT day, body FROM digests ORDER BY day DESC LIMIT 1").fetchone()
-        if not row:
-            return False
-        day = row[0]
-        # Только сегодняшний (по Лондону) выпуск: после простоя сервера
-        # вчерашний в канал задним числом не уходит.
-        if day != time.strftime("%Y-%m-%d", london_now()):
-            return False
-        done = con.execute("SELECT ok, tries, at FROM digest_channel WHERE day=?", (day,)).fetchone()
-        if done and (done[0] or done[1] >= DIGEST_CHANNEL_TRIES or now() - done[2] < DIGEST_CHANNEL_RETRY):
-            return False
-        try:
-            body = json.loads(row[1])
-        except ValueError:
-            return False
-        body["to"] = body.get("to") or now()
-        cap = dgi.caption(body, DIGEST_CHANNEL_LANG)
-        try:
-            # Весь выпуск — альбомом: обложка и страницы по разделам.
-            pages = dgi.render_album(body, DIGEST_CHANNEL_LANG)
-        except Exception as e:  # noqa: BLE001 — шрифт, Pillow: текстом
-            sys.stderr.write(f"[api] канал: картинки не нарисовались: {e}\n")
-            pages = []
-        png = pages[0] if pages else None
-        if len(pages) > 1:
-            ok = tg_send_album(DIGEST_CHANNEL, pages, cap, f"wallet-tracker-digest-{day}")
-        elif png:
-            ok = tg_send_document(DIGEST_CHANNEL, f"wallet-tracker-digest-{day}.png", png, cap, "sendPhoto", "photo")
-        else:
-            ok = tg_api("sendMessage", {"chat_id": DIGEST_CHANNEL, "text": cap,
-                                        "disable_web_page_preview": True}) is not None
-        con.execute("INSERT INTO digest_channel(day, at, ok, tries) VALUES(?,?,?,1) "
-                    "ON CONFLICT(day) DO UPDATE SET at=excluded.at, ok=excluded.ok, tries=tries+1",
-                    (day, now(), 1 if ok else 0))
-        con.commit()
-        sys.stderr.write(f"[api] канал {DIGEST_CHANNEL}: выпуск {day} {'опубликован' if ok else 'не ушёл'}"
-                         f"{'' if png else ' (текстом — нет Pillow)'}\n")
-        return ok
-    finally:
-        con.close()
-
-
 def digest_refresher() -> None:
-    """Раз в минуту: наступили новые сутки — собрать выпуск и выложить в канал."""
+    """Раз в минуту: наступили новые сутки — собрать выпуск (в канал он не
+    уходит: правило владельца 31.12.2026)."""
     time.sleep(90)  # дать общему кэшу и разлокам собраться после запуска
     while True:
         try:
@@ -15070,10 +15007,6 @@ def digest_refresher() -> None:
             digest_upgrade_today()
         except Exception as e:  # noqa: BLE001
             sys.stderr.write(f"[api] digest upgrade failed: {e}\n")
-        try:
-            digest_channel_post()
-        except Exception as e:  # noqa: BLE001
-            sys.stderr.write(f"[api] digest channel failed: {e}\n")
         time.sleep(60)
 
 
@@ -15262,34 +15195,6 @@ def tg_send_document(chat: str, name: str, data: bytes, caption: str = "", metho
         return False
     if not isinstance(out, dict) or not out.get("ok"):
         sys.stderr.write(f"[api] {method}: {str(out)[:200]}\n")
-        return False
-    return True
-
-
-def tg_send_album(chat: str, pages: list, caption: str, stem: str) -> bool:
-    """sendMediaGroup: до десяти фото одним альбомом, подпись — у первого."""
-    if not BOT_TOKEN or not pages:
-        return False
-    edge = "----wt" + secrets.token_hex(12)
-    media = [{"type": "photo", "media": f"attach://p{i}", **({"caption": caption} if i == 0 and caption else {})}
-             for i in range(len(pages[:10]))]
-    parts = [f'--{edge}\r\nContent-Disposition: form-data; name="chat_id"\r\n\r\n{chat}\r\n'.encode(),
-             f'--{edge}\r\nContent-Disposition: form-data; name="media"\r\n\r\n'.encode()
-             + json.dumps(media, ensure_ascii=False).encode() + b"\r\n"]
-    for i, data in enumerate(pages[:10]):
-        parts.append(f'--{edge}\r\nContent-Disposition: form-data; name="p{i}"; filename="{stem}-{i + 1}.png"\r\n'
-                     f'Content-Type: image/png\r\n\r\n'.encode() + data + b"\r\n")
-    parts.append(f"--{edge}--\r\n".encode())
-    req = urllib.request.Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMediaGroup", data=b"".join(parts),
-                                 headers={"Content-Type": f"multipart/form-data; boundary={edge}"})
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            out = json.loads(r.read().decode())
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError, OSError) as e:
-        sys.stderr.write(f"[api] sendMediaGroup: {e}\n")
-        return False
-    if not isinstance(out, dict) or not out.get("ok"):
-        sys.stderr.write(f"[api] sendMediaGroup: {str(out)[:200]}\n")
         return False
     return True
 

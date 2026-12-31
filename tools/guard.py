@@ -2291,14 +2291,11 @@ say("RODO ст. 13: в политике на 16 языках — админис�
                              and re.search(r"(?<!\d)6(?!\d)", v) for v in _priv.values())
     and "MaxRetentionSec=14day" in read(f"{APP}/tools/autodeploy-install.sh"))
 _dgi = read(f"{APP}/wt_digest_img.py") if os.path.exists(f"{APP}/wt_digest_img.py") else ""
-say("автопостинг выпуска в канал: картинка на сервере (Pillow + IBM Plex), раз в день, повтор при сбое",
+say("выпуск в Telegram-канал не публикуется (правило владельца 31.12.2026), картинки выпуска — на сервере (Pillow + IBM Plex)",
     "def render(it: dict, lang: str = \"ru\", page: str = \"\") -> bytes | None:" in _dgi and "def caption(" in _dgi
     and all(os.path.exists(f"{APP}/fonts/IBMPlexSans-{w}.ttf") for w in ("Regular", "Medium", "SemiBold", "Bold"))
-    and "def digest_channel_post() -> bool:" in api and "digest_channel_post()" in pybody(api, "def digest_refresher(")
-    and 'os.environ.get("WHALE_DIGEST_CHANNEL", "@WalletTrackerOfficial")' in api
-    and "CREATE TABLE IF NOT EXISTS digest_channel (" in api
-    # Канал — на английском, весь выпуск альбомом; сегодняшний короткий выпуск пересобирается в полный.
-    and 'DIGEST_CHANNEL_LANG = "en"' in api and "WHALE_DIGEST_CHANNEL_LANG" not in api and "def tg_send_album(" in api
+    and "def digest_channel_post(" not in api and "WHALE_DIGEST_CHANNEL\"" not in api and "sendMediaGroup" not in api
+    and not re.search(r"\btg_\w+\(|TG_CHANNEL", pybody(api, "def digest_refresher("))
     and "def render_album(" in _dgi and all(f"def _page_{x}(" in _dgi for x in ("deriv", "pos", "flows", "week"))
     and "def digest_upgrade_today() -> bool:" in api and "digest_upgrade_today()" in pybody(api, "def digest_refresher(")
     # Ключи словаря, по которым сервер собирает выводы, есть в словаре приложения.
